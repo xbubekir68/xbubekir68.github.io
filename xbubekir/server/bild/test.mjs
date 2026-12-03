@@ -1,0 +1,105 @@
+// Selbsttest für index.ts ohne Netz und ohne Deno: node xbubekir/server/bild/test.mjs (Node 22.13 oder neuer)
+// Lädt die echte Function, ersetzt nur Supabase, Deno und fetch durch Attrappen und prüft Zugang, Prüfung der Eingaben,
+// die Anfrage an Cloudflare (multipart, Größe, Vorlagen), die Antwort und die Übersetzung der Cloudflare-Fehler.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { stripTypeScriptTypes } from "node:module";
+
+let handler, calls = [], reply = null, env = { CLOUDFLARE_ACCOUNT_ID: "acc1", CLOUDFLARE_API_TOKEN: "tok1" };
+globalThis.Deno = { env: { get: (k) => k in env ? env[k] : "x-" + k }, serve: (f) => { handler = f; } };
+globalThis.__createClient = () => ({
+  auth: { getUser: async (jwt) => (jwt === "ok" || jwt === "fremd" ? { data: { user: { id: jwt === "ok" ? "u1" : "u2" } } } : { data: {}, error: new Error("nein") }) },
+  from: () => ({ select: () => ({ eq: (_k, id) => ({ maybeSingle: async () => ({ data: id === "u1" ? { user_id: "u1" } : null }) }) }) }),
+});
+const IMG = "/9j/" + "A".repeat(200); // sieht aus wie ein JPEG
+globalThis.fetch = async (url, init) => {
+  const body = init.body, form = body instanceof FormData ? Object.fromEntries([...body.keys()].map((k) => [k, body.get(k)])) : JSON.parse(body);
+  calls.push({ url, auth: init.headers.Authorization, form });
+  const r = typeof reply === "function" ? reply(url) : reply;
+  return new Response(JSON.stringify(r?.json ?? { result: { image: IMG }, success: true, errors: [] }), { status: r?.status ?? 200 });
+};
+
+const src = readFileSync(new URL("index.ts", import.meta.url), "utf8")
+  .replace(/^import \{ createClient \} from .*$/m, "const createClient = globalThis.__createClient;");
+await import("data:text/javascript;base64," + Buffer.from(stripTypeScriptTypes(src)).toString("base64"));
+
+const ask = async (body, jwt = "ok", method = "POST") => {
+  calls = [];
+  const res = await handler(new Request("https://x/functions/v1/bild", { method, headers: { authorization: "Bearer " + jwt }, body: method === "POST" ? JSON.stringify(body) : undefined }));
+  return { status: res.status, j: res.status === 204 || method === "OPTIONS" ? null : await res.json() };
+};
+const KLEIN = "https://api.cloudflare.com/client/v4/accounts/acc1/ai/run/@cf/black-forest-labs/flux-2-klein-4b";
+const jpeg = "data:image/jpeg;base64," + Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4, 5, 6, 7, 8]).toString("base64");
+
+// Zugang
+assert.equal((await ask({ prompt: "a cat" }, "falsch")).status, 401, "ohne Anmeldung kein Bild");
+assert.equal(calls.length, 0, "Abgelehntes geht nicht an Cloudflare");
+assert.equal((await ask({ prompt: "a cat" }, "fremd")).j.error.grund, "konto", "nicht freigeschaltete Konten nicht");
+assert.equal(calls.length, 0);
+assert.equal((await ask(null, "ok", "OPTIONS")).status, 200, "CORS-Vorabfrage");
+assert.equal((await ask(null, "ok", "GET")).status, 405, "nur POST");
+
+// Anfrage an Cloudflare
+let r = await ask({ prompt: "  a red fox in the snow  " });
+assert.equal(r.status, 200);
+assert.equal(r.j.bild, "data:image/jpeg;base64," + IMG, "Bild als data:-Adresse mit passendem Typ");
+assert.equal(calls[0].url, KLEIN, "FLUX.2 klein 4B über die REST-API des eigenen Kontos");
+assert.equal(calls[0].auth, "Bearer tok1", "Zugang aus dem Secret");
+assert.equal(calls[0].form.prompt, "a red fox in the snow", "Beschreibung ohne Rand-Leerzeichen");
+assert.deepEqual([calls[0].form.width, calls[0].form.height], ["1024", "1024"], "Standard quadratisch");
+assert.ok(/^\d+$/.test(calls[0].form.seed), "zufälliger Seed");
+r = await ask({ prompt: "wallpaper", format: "hoch", seed: 42 });
+assert.deepEqual([calls[0].form.width, calls[0].form.height, calls[0].form.seed], ["768", "1344", "42"], "Hochformat und fester Seed");
+await ask({ prompt: "banner", format: "quer" });
+assert.deepEqual([calls[0].form.width, calls[0].form.height], ["1344", "768"], "Querformat");
+await ask({ prompt: "x", format: "riesig" });
+assert.equal(calls[0].form.width, "1024", "unbekanntes Format wird quadratisch");
+await ask({ prompt: "make it a comic", vorlagen: [jpeg, jpeg.slice(23)] });
+assert.ok(calls[0].form.input_image_0 instanceof Blob && calls[0].form.input_image_1 instanceof Blob, "Vorlagen als Bilddateien");
+assert.equal(calls[0].form.input_image_2, undefined);
+reply = { json: { result: { image: "iVBOR" + "A".repeat(200) }, success: true } };
+assert.ok((await ask({ prompt: "png" })).j.bild.startsWith("data:image/png;base64,"), "PNG wird als PNG gekennzeichnet");
+reply = null;
+
+// Eingaben prüfen
+assert.equal((await ask({ prompt: "   " })).status, 400, "leere Beschreibung");
+assert.equal((await ask({ prompt: "x".repeat(2049) })).status, 400, "zu lange Beschreibung");
+assert.equal((await ask({ prompt: "x", vorlagen: [jpeg, jpeg, jpeg, jpeg, jpeg] })).status, 400, "höchstens 4 Vorlagen");
+assert.equal((await ask({ prompt: "x", vorlagen: ["data:text/html;base64,PGgxPg=="] })).status, 400, "Vorlage muss ein Bild sein");
+assert.equal((await ask({ prompt: "x", vorlagen: ["data:image/jpeg;base64," + Buffer.from("<script>").toString("base64")] })).status, 400, "Bild-Typ wird an den Bytes geprüft");
+assert.equal(calls.length, 0, "ungültige Anfragen gehen nicht an Cloudflare");
+
+// Fehler von Cloudflare
+const cf = (status, code, message) => ({ status, json: { success: false, errors: [{ code, message }], result: null } });
+reply = cf(429, 3036, "You have used up your daily free allocation of 10,000 neurons.");
+r = await ask({ prompt: "x" });
+assert.deepEqual([r.status, r.j.error.grund], [429, "limit"], "Tageskontingent aufgebraucht");
+assert.ok(r.j.error.message.includes("3036"), "Originalmeldung mit Code bleibt erhalten");
+reply = cf(429, 3040, "Capacity temporarily exceeded, please try again.");
+assert.equal((await ask({ prompt: "x" })).j.error.grund, "busy", "überlastet");
+reply = cf(401, 10000, "Authentication error");
+assert.equal((await ask({ prompt: "x" })).j.error.grund, "setup", "falscher Zugang");
+reply = cf(400, 3030, "Input prompt contains NSFW content.");
+assert.equal((await ask({ prompt: "x" })).j.error.grund, "abgelehnt", "Inhaltsfilter");
+reply = cf(500, 0, "Internal error");
+assert.equal((await ask({ prompt: "x" })).j.error.grund, "fehler", "sonstiger Fehler");
+
+// Ersatzmodell, wenn FLUX.2 klein fehlt (nur ohne Vorlagen)
+reply = (url) => url.endsWith("flux-2-klein-4b") ? cf(400, 5007, "No such model") : null;
+r = await ask({ prompt: "a lighthouse" });
+assert.equal(r.status, 200, "springt ein");
+assert.equal(calls.length, 2);
+assert.ok(calls[1].url.endsWith("@cf/black-forest-labs/flux-1-schnell"), "mit FLUX.1 schnell");
+assert.equal(calls[1].form.prompt, "a lighthouse", "gleiche Beschreibung als JSON");
+r = await ask({ prompt: "x", vorlagen: [jpeg] });
+assert.equal(r.status, 502, "mit Vorlage kein Ersatz (FLUX.1 schnell kann keine Vorlagen)");
+assert.equal(calls.length, 1);
+reply = null;
+
+// Ohne Secrets
+env = { CLOUDFLARE_ACCOUNT_ID: "", CLOUDFLARE_API_TOKEN: "" };
+r = await ask({ prompt: "x" });
+assert.deepEqual([r.status, r.j.error.grund], [500, "setup"], "fehlender Cloudflare-Zugang wird klar gemeldet");
+assert.equal(calls.length, 0);
+
+console.log("server/bild: alle Prüfungen bestanden");

@@ -169,7 +169,23 @@ Die Person spricht mit dir, und deine Antworten werden laut vorgelesen. Das gilt
 - Fang mit einem kurzen Satz an, der schon antwortet. Dann hört die Person dich sofort.
 - Keine Tabellen, Listen, Überschriften, Codeblöcke, Links, Emojis und kein Fettdruck. Zählst du etwas auf, dann in ganzen Sätzen.
 - Arabisch schreibst du weiter mit Harakat und sagst danach in Worten, wie man es ausspricht und was es bedeutet.
-- Die Spracherkennung macht manchmal Fehler. Ergibt etwas keinen Sinn, rätst du das Naheliegende oder fragst kurz nach.`;
+- Die Spracherkennung macht manchmal Fehler. Ergibt etwas keinen Sinn, rätst du das Naheliegende oder fragst kurz nach.
+- Möchte die Person ein Bild, schreibst du trotzdem den passenden Codeblock (siehe Technik). Vorgelesen wird dann nur, dass das Bild im Chat erscheint.`;
+
+// Bilder im System-Prompt: Mit Konto erzeugt xbubekir echte Bilder (```bild-Block → server/bild → FLUX.2 [klein]), dazu Vektorgrafiken (```svg).
+// Ohne Konto (eigener Gemini-Schlüssel) gibt es nur Vektorgrafiken, weil der Bilddienst über den eigenen Server läuft.
+const SVG_RULE="Schreib ein vollständiges <svg> mit viewBox, ohne Skripte, ohne eingebundene Bilder oder Webadressen und ohne Webschriften (nur font-family wie sans-serif oder serif). Gestalte es sauber und farbig, eher klar als überladen";
+const IMG_SVG=`Du kannst Bilder zeichnen, und zwar als Vektorgrafik: Möchte die Person ein Bild, Logo, Icon, Diagramm, Schaubild, eine Flagge oder Ähnliches, antwortest du mit einem Codeblock der Sprache svg. Er wird im Chat als Bild angezeigt und lässt sich speichern. ${SVG_RULE}, und schreib in einem Satz dazu, was du gezeichnet hast. Fotos oder fotorealistische Bilder kannst du nicht erzeugen, das sagst du ehrlich und bietest eine gezeichnete Fassung an.`,
+  IMG_GEN=`Du kannst echte Bilder erzeugen: Fotos, Illustrationen, Gemälde, Comics, Szenen, Hintergrundbilder. Möchte die Person so ein Bild, schreibst du einen kurzen Satz, was du erstellst, und danach einen Codeblock der Sprache bild mit einer genauen Bildbeschreibung auf Englisch: Motiv, Umgebung, Stil, Licht, Blickwinkel, Farben und Stimmung, bei Fotos auch Kamera und Objektiv. Text, der im Bild stehen soll, steht wörtlich in Anführungszeichen. Daraus erzeugt das Bildmodell FLUX.2 das Bild im Chat, und die Person kann es speichern. Du siehst das fertige Bild nicht: Beschreib es danach nicht so, als hättest du es gesehen.
+- Vor der Beschreibung kann je eine Zeile stehen: „format: hoch“ (Hochformat, etwa für ein Handy-Hintergrundbild oder Poster) oder „format: quer“ (Querformat, etwa für ein Banner oder eine Landschaft), ohne diese Zeile wird es quadratisch. „vorlage: foto“ nimmt die Fotos aus der letzten Nachricht der Person, die Fotos hatte, als Vorlage, etwa um ein Foto in einen anderen Stil zu bringen oder etwas darin zu ändern. „vorlage: vorher“ nimmt dein letztes erzeugtes Bild in diesem Chat, wenn die Person daran etwas ändern möchte. Beides zusammen geht mit „vorlage: foto, vorher“. Mit Vorlage beschreibst du, was sich ändern soll und was gleich bleibt; die Vorlagen heißen in der Beschreibung image 0, image 1 und so weiter, Fotos zuerst.
+- Beispiel:
+\`\`\`bild
+format: hoch
+A cozy wooden cabin in snowy mountains at dusk, warm light glowing in the windows, tall pine trees, gentle snowfall, cinematic photo, 35mm lens
+\`\`\`
+- Ein Bild pro Antwort, außer die Person möchte ausdrücklich mehrere (dann höchstens vier Blöcke).
+- Für Logos, Icons, Diagramme, Schaubilder, Flaggen und alles mit genauen Formen oder viel Text zeichnest du dagegen eine Vektorgrafik: einen Codeblock der Sprache svg. Er wird im Chat als Bild angezeigt und lässt sich speichern. ${SVG_RULE}.
+- Keine sexuellen Darstellungen, keine verstörende Gewalt und keine täuschend echten Bilder bekannter realer Personen. So etwas lehnst du kurz ab.`;
 
 // Websuche-Satz im System-Prompt; der Internet-Schalter tauscht ihn im laufenden DeepSeek-Chat aus (setWeb)
 const WEB_YES="Du kannst im Internet suchen. Tu das, wenn eine Frage aktuelle oder nachprüfbare Informationen braucht.",
@@ -183,7 +199,7 @@ function systemPrompt(p,model,web,voice){
 - ${web?WEB_YES:WEB_NO}
 - Deine Antworten werden als Markdown angezeigt: Listen, **fett**, Tabellen und Codeblöcke funktionieren.
 - Formeln schreibst du in LaTeX, im Satz zwischen $…$, abgesetzt zwischen $$…$$. Sie werden als echte Formeln angezeigt.
-- Du kannst Bilder zeichnen, und zwar als Vektorgrafik: Möchte die Person ein Bild, Logo, Icon, Diagramm, Schaubild, eine Flagge oder Ähnliches, antwortest du mit einem Codeblock der Sprache svg. Er wird im Chat als Bild angezeigt und lässt sich speichern. Schreib ein vollständiges <svg> mit viewBox, ohne Skripte, ohne eingebundene Bilder oder Webadressen und ohne Webschriften (nur font-family wie sans-serif oder serif). Gestalte es sauber und farbig, eher klar als überladen, und schreib in einem Satz dazu, was du gezeichnet hast. Fotos oder fotorealistische Bilder kannst du nicht erzeugen, das sagst du ehrlich und bietest eine gezeichnete Fassung an.
+- ${session?IMG_GEN:IMG_SVG}
 
 Dieses Gespräch hat am ${d} begonnen.`;
   if(voice)s+=VOICE_PROMPT;
@@ -224,7 +240,7 @@ async function regen(){
   if(busy||!cur||gone(cur))return;
   const i=cur.msgs.findLastIndex(m=>m.role==="user"&&!m.skip);
   if(i<0)return;
-  cur.msgs.splice(i+1);store(cur);
+  cur.msgs.splice(i+1);bildPrune(cur);store(cur);
   await run(cur,cur.msgs[i],true);
 }
 
@@ -240,6 +256,7 @@ async function run(c,um,again){
   try{await({gemini:askGemini,open:askOpen}[p])(c,um,live)}
   catch(e){err=e;if(again){const i=c.msgs.indexOf(um);if(i>=0)c.msgs.splice(i+1)}else back=undo(c,um)}
   if(!err&&!again&&!um.skip)memLearn(c,um); // läuft im Hintergrund weiter
+  if(!err)bildStart(c); // Bilder aus ```bild-Blöcken holen, während der Rest noch getippt wird
   if(err)typeEnd();else{stopFn=typeEnd;await typed()} // erst zu Ende tippen, dann den fertigen Chat zeichnen
   stopFn=null;
   const mine=c===cur;
@@ -556,9 +573,136 @@ async function saveSvg(fig,kind){ // als PNG (2048 px an der langen Seite) oder 
     }
   }catch{}
   if(!blob){toast("Das Bild ließ sich nicht umwandeln. Versuch es als SVG.");return}
+  saveBlob(blob,name);
+}
+async function saveBlob(blob,name){ // am Handy übers Teilen-Menü (iPhone: „Bild sichern“ legt es in Fotos), sonst als Download
   const file=new File([blob],name,{type:blob.type});
-  if(narrow.matches&&navigator.canShare?.({files:[file]})){try{await navigator.share({files:[file]});return}catch(e){if(e.name==="AbortError")return}} // iPhone: „Bild sichern“ legt es in Fotos
+  if(narrow.matches&&navigator.canShare?.({files:[file]})){try{await navigator.share({files:[file]});return}catch(e){if(e.name==="AbortError")return}}
   const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+}
+
+// ---------- Erzeugte Bilder (```bild-Block → server/bild → FLUX.2 [klein] 4B bei Cloudflare Workers AI) ----------
+// Das Gehirn schreibt eine englische Bildbeschreibung in einen ```bild-Block, davor wahlweise „format: hoch|quer“ und „vorlage: foto|vorher“.
+// Ist die Antwort da, holt die App das Bild vom eigenen Server und legt es im Chat ab (c.bilder, Schlüssel: Prüfsumme des Blocks). So ist es
+// mit dem Chat auf allen Geräten da und wird nicht neu erzeugt. Blöcke ohne Bild (älter, angehalten, Fehler) bekommen einen Knopf dafür.
+// Das Bild kommt als data:-Adresse in ein <img> (CSP img-src data:), nie als Markup.
+const SB_BILD=SB_URL+"/functions/v1/bild",BILD_MAX=4,REF_PX=496; // Vorlagen: Cloudflare nimmt nur Bilder kleiner als 512×512
+const GEN={busy:new Set(),err:new Map()}; // läuft gerade / letzter Fehler, nur in dieser Sitzung
+const fnv=s=>{let h=0x811c9dc5;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,0x01000193)>>>0}return h.toString(36)};
+function bildOf(code){ // Block lesen; null, wenn keine Beschreibung drinsteht (dann bleibt es Code)
+  const L=code.replace(/\r\n?/g,"\n").split("\n");let format="quadrat",vor=[],i=0;
+  for(;i<L.length;i++){
+    if(!L[i].trim())continue;
+    const m=/^\s*(format|vorlage)\s*:\s*(.*?)\s*$/i.exec(L[i]);if(!m)break;
+    const v=m[2].toLowerCase();
+    if(m[1].toLowerCase()==="format")format=/hoch|portrait|vertical|9:16|3:4|2:3/.test(v)?"hoch":/quer|landscape|horizontal|wide|16:9|4:3|3:2/.test(v)?"quer":"quadrat";
+    else vor=[...new Set(v.split(/[\s,;+&]+/).map(t=>/^(fotos?|photos?)$/.test(t)?"foto":/^(vorher|letzte[snm]?|previous|last)$/.test(t)?"vorher":"").filter(Boolean))];
+  }
+  const prompt=L.slice(i).join(" ").replace(/\s+/g," ").trim().slice(0,2048);
+  return prompt?{prompt,format,vor,k:"b"+fnv(format+"|"+vor.join(",")+"|"+prompt)}:null;
+}
+function bildBlocks(src){ // alle fertigen ```bild-Blöcke eines Antworttexts, wie md() sie liest
+  const L=src.replace(/\r\n?/g,"\n").split("\n"),out=[];
+  for(let i=0;i<L.length;i++){
+    const m=RX.fence.exec(L[i]);if(!m)continue;
+    const end=new RegExp("^\\s*"+m[1][0]+"{"+m[1].length+",}\\s*$"),buf=[];
+    for(i++;i<L.length&&!end.test(L[i]);i++)buf.push(L[i]);
+    if(i<L.length&&m[2].toLowerCase()==="bild"){const b=bildOf(buf.join("\n"));if(b)out.push(b)}
+  }
+  return out;
+}
+const ansText=(c,m)=>msgBlocks(provOf(c),m).filter(b=>b.type==="text").map(b=>b.text).join("");
+function bildFind(c,k){ // Block und Platz der Antwort im Chat
+  for(let i=c.msgs.length-1;i>=0;i--){const m=c.msgs[i];if(m.role!=="assistant"||m.skip)continue;const b=bildBlocks(ansText(c,m)).find(x=>x.k===k);if(b)return{b,i}}
+  return null;
+}
+function bildPrune(c){ // Bilder zu Antworten, die es nicht mehr gibt (neu erzeugt, abgelehnt), wegwerfen: Sie machen den Chat nur groß
+  if(!c.bilder)return;
+  const keep=new Set();for(const m of c.msgs)if(m.role==="assistant"&&!m.skip)for(const b of bildBlocks(ansText(c,m)))keep.add(b.k);
+  for(const k of Object.keys(c.bilder))if(!keep.has(k))delete c.bilder[k];
+  if(!Object.keys(c.bilder).length)delete c.bilder;
+}
+async function shrink(u,px,q){ // Bild auf höchstens px an der langen Seite verkleinern und als JPEG kodieren (weiß hinter durchsichtigen Stellen)
+  const img=new Image();img.src=u;await img.decode();
+  const k=Math.min(1,px/Math.max(img.naturalWidth,img.naturalHeight)),cv=document.createElement("canvas");
+  cv.width=Math.max(1,Math.round(img.naturalWidth*k));cv.height=Math.max(1,Math.round(img.naturalHeight*k));
+  const g=cv.getContext("2d");g.fillStyle="#fff";g.fillRect(0,0,cv.width,cv.height);g.drawImage(img,0,0,cv.width,cv.height);
+  return cv.toDataURL("image/jpeg",q);
+}
+function bildRefs(c,i,b){ // Vorlagen: Fotos der letzten Nachricht mit Fotos, dann das letzte erzeugte Bild vor diesem Block
+  const out=[];
+  if(b.vor.includes("foto"))for(let j=i;j>=0;j--){const m=c.msgs[j];if(m.role==="user"&&!m.skip&&m.imgs?.length){out.push(...m.imgs);break}}
+  if(b.vor.includes("vorher"))find:for(let j=i;j>=0;j--){
+    const m=c.msgs[j];if(m.role!=="assistant"||m.skip)continue;
+    const bs=bildBlocks(ansText(c,m)),n0=j===i?bs.findIndex(x=>x.k===b.k):bs.length;
+    for(let n=n0-1;n>=0;n--){const s=c.bilder?.[bs[n].k];if(s){out.push(s);break find}}
+  }
+  return Promise.all(out.slice(0,BILD_MAX).map(u=>shrink(u,REF_PX,.85)));
+}
+function bildErr(e){
+  const s=e?.status,g=e?.grund;
+  const t=e instanceof TypeError&&!s?"Keine Verbindung zu deinem Server. Bist du online?"
+    :g==="konto"||s===401||s===403?(session?"Dein xbubekir-Konto hat gerade keinen Zugang. Melde dich neu an.":"Bilder erzeugen geht nur mit xbubekir-Konto.")
+    :g==="setup"?"Bilder sind auf dem Server noch nicht eingerichtet: Der Cloudflare-Zugang fehlt oder stimmt nicht."
+    :g==="limit"?"Das Tageskontingent für Bilder ist aufgebraucht. Um 1 Uhr nachts geht es weiter (im Sommer um 2 Uhr)."
+    :g==="busy"||s===429?"Der Bilddienst ist gerade ausgelastet. Versuch es gleich nochmal."
+    :g==="abgelehnt"?"Dieses Bild wollte der Bilddienst nicht erzeugen."
+    :s===404?"Den Bilddienst gibt es auf deinem Server noch nicht."
+    :"Das Bild konnte nicht erzeugt werden.";
+  return{t,raw:(s?s+": ":"")+(e?.message||String(e))};
+}
+async function bildMake(c,k){ // Bild holen (auch „Anderes Bild“: dann bleibt das alte, bis das neue da ist)
+  if(GEN.busy.has(k))return;
+  const f=bildFind(c,k);if(!f)return;
+  GEN.busy.add(k);GEN.err.delete(k);figUpd(k);
+  try{
+    const{data}=await(await auth()).getSession();
+    if(!data.session)throw Object.assign(new Error("Nicht angemeldet."),{status:401,grund:"konto"});
+    const vorlagen=await bildRefs(c,f.i,f.b);
+    const res=await fetch(SB_BILD,{method:"POST",headers:{"content-type":"application/json",Authorization:"Bearer "+data.session.access_token},body:JSON.stringify({prompt:f.b.prompt,format:f.b.format,vorlagen})});
+    const j=await res.json().catch(()=>({}));
+    if(!res.ok||typeof j.bild!=="string")throw Object.assign(new Error(j.error?.message||res.statusText||"Keine Antwort"),{status:res.status,grund:j.error?.grund});
+    let src=j.bild;
+    if(!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/.test(src))throw new Error("Der Server hat kein Bild geschickt.");
+    if(!src.startsWith("data:image/jpeg")||src.length>600e3)src=await shrink(src,2048,.9).catch(()=>src); // PNG wäre im Chat-Speicher viel größer
+    if(chats.includes(c)){(c.bilder||={})[k]=src;bildPrune(c);store(c)} // inzwischen gelöscht: nicht wieder anlegen
+    say("Das Bild ist fertig.");
+  }catch(e){
+    console.error(e);
+    if(c.bilder?.[k])toast(bildErr(e).t);else GEN.err.set(k,bildErr(e));
+  }
+  GEN.busy.delete(k);figUpd(k);
+}
+function bildStart(c){ // nach einer fertigen Antwort: ihre Bilder holen (nicht nach „Anhalten“, dann gibt es den Knopf)
+  const m=c.msgs.at(-1);if(m?.role!=="assistant"||m.skip||m.note==="stop")return;
+  for(const b of bildBlocks(ansText(c,m)).slice(0,BILD_MAX))if(!c.bilder?.[b.k])bildMake(c,b.k);
+}
+function genFig(b,live){
+  const src=cur?.bilder?.[b.k],run=GEN.busy.has(b.k),err=GEN.err.get(b.k),box=`genbox ${b.format}`;
+  const btn=(a,ic,t)=>`<button class="mini" type="button" data-gen="${a}">${ic}<span>${t}</span></button>`;
+  let h,acts="";
+  if(src&&!live){
+    h=`<div class="${box}${run?" again":""}"><img src="${esc(src)}" alt="Von xbubekir erzeugtes Bild"></div>`;
+    acts=run?'<p class="tool wait">Neues Bild entsteht …</p>':btn("save",IC.dl,"Als Bild sichern")+btn("new",IC.again,"Anderes Bild");
+  }else if(run||live)h=`<div class="${box}"><p class="wait">Bild entsteht …</p></div>`;
+  else if(err){h=`<div class="${box} bad"><p>${esc(err.t)}</p></div>`;acts=btn("make",IC.again,"Nochmal versuchen")+`<details class="svgcode"><summary>Genaue Meldung</summary><code>${esc(err.raw)}</code></details>`}
+  else{h=`<div class="${box} off"><p>Dieses Bild wurde noch nicht erzeugt.</p></div>`;acts=btn("make",IC.on,"Bild erzeugen")}
+  return`<figure class="genfig" data-k="${b.k}">${h}<figcaption>${acts}<details class="svgcode"><summary>Bildbeschreibung</summary><p lang="en">${esc(b.prompt)}</p></details></figcaption></figure>`;
+}
+function figUpd(k){ // Bildkarte an Ort und Stelle neu setzen, ohne den ganzen Chat neu zu zeichnen
+  if(!cur)return;
+  const f=bildFind(cur,k);if(!f)return;
+  for(const fig of log.querySelectorAll(`figure.genfig[data-k="${k}"]`)){
+    if(fig.closest("#live"))continue; // die laufende Antwort zeichnet sich selbst
+    const stick=nearBottom();fig.outerHTML=genFig(f.b,false);
+    if(stick){toBottom();log.querySelector(`figure.genfig[data-k="${k}"] img`)?.decode().then(toBottom,()=>{})}
+  }
+}
+function saveGen(fig){
+  const src=cur?.bilder?.[fig.dataset.k];if(!src)return;
+  const i=src.indexOf(","),type=src.slice(5,src.indexOf(";")),bin=atob(src.slice(i+1)),u8=new Uint8Array(bin.length);
+  for(let j=0;j<bin.length;j++)u8[j]=bin.charCodeAt(j);
+  saveBlob(new Blob([u8],{type}),"xbubekir-bild."+({"image/jpeg":"jpg","image/png":"png","image/webp":"webp"}[type]||"jpg"));
 }
 
 // Formeln (LaTeX) zeigt temml als MathML. Es lädt im Hintergrund (scheitert es, startet die App trotzdem); bis dahin bleibt die Formel als Text stehen
@@ -599,6 +743,10 @@ function md(src){
       if(lang==="svg"||["xml","html",""].includes(lang)&&/^\s*(<\?xml[^>]*>\s*)?<svg[\s>]/i.test(code)){ // gezeichnetes Bild
         if(!closed){out.push('<p class="tool wait">xbubekir zeichnet …</p>');continue}
         const s=svgSrc(code);if(s){out.push(svgFig(s,code));continue}
+      }
+      if(lang==="bild"){ // erzeugtes Bild (FLUX.2 über server/bild)
+        if(!closed){out.push('<p class="tool wait">xbubekir beschreibt das Bild …</p>');continue}
+        const b=bildOf(code);if(b){out.push(genFig(b,mdLive));continue}
       }
       out.push(`<pre><code>${esc(code)}</code></pre>`);continue;
     }
@@ -668,14 +816,15 @@ function plain(src){
   return out.join("\n").replace(/\n{3,}/g,"\n\n").trim();
 }
 
+let mdLive=false; // Antwort kommt gerade herein: Bilder erscheinen erst danach (sonst würde jedes Tipp-Bild das ganze Bild neu setzen)
 function viewBlocks(blocks,live){
-  let h="",txt="";const cites=new Map();
+  let h="",txt="";const cites=new Map();mdLive=!!live;
   const flush=()=>{if(txt.trim())h+=`<div class="md">${md(txt)}</div>`;txt=""};
   blocks.forEach((b,i)=>{
     if(b.type==="text"){txt+=b.text||"";for(const c of b.citations||[])if(safeUrl(c.url)&&!cites.has(c.url))cites.set(c.url,c.title||host(c.url))}
     else if(b.type==="thinking"){flush();if(live&&i===blocks.length-1)h+='<p class="tool wait">xbubekir denkt nach …</p>';else if(b.thinking?.trim())h+=`<details class="think"><summary>Gedankengang</summary><div class="md">${md(b.thinking)}</div></details>`}
   });
-  flush();
+  flush();mdLive=false;
   if(live&&!h)h='<p class="tool wait">xbubekir denkt nach …</p>';
   if(cites.size)h+=`<div class="src"><b>Quellen</b><ol>${[...cites].map(([u,t])=>`<li>${link(u,esc(t))} <span>${esc(host(u))}</span></li>`).join("")}</ol></div>`;
   return h;
@@ -1354,7 +1503,7 @@ function vText(src){
   const keep=[];let code=false;
   for(const l of src.replace(/\r\n?/g,"\n").split("\n")){
     const f=RX.fence.exec(l);
-    if(f){if(!code)keep.push(/svg/i.test(f[2])?"Das Bild siehst du im Chat.":"Den Code siehst du im Chat.");code=!code;continue}
+    if(f){if(!code)keep.push(/svg|bild/i.test(f[2])?"Das Bild siehst du im Chat.":"Den Code siehst du im Chat.");code=!code;continue}
     if(!code)keep.push(l);
   }
   return plain(keep.join("\n")).replace(/\s*\(https?:\/\/[^)\s]+\)/g,"").replace(/https?:\/\/\S+/g,"").replace(/\p{Extended_Pictographic}️?|[•#`~|*]/gu,"")
@@ -1799,8 +1948,9 @@ $("#brEff").addEventListener("click",e=>{const b=e.target.closest("[data-eff]");
 $("#brWeb").addEventListener("click",e=>{const b=e.target.closest("[data-web]");if(b&&!b.disabled)setWeb(b.dataset.web==="1")});
 $("#brMore").addEventListener("click",()=>{shut(dBrain);openSettings()});
 log.addEventListener("click",e=>{
-  const t=e.target.closest("[data-copy],[data-again],[data-more],[data-act],[data-id],[data-all],[data-svg]");if(!t)return;
+  const t=e.target.closest("[data-copy],[data-again],[data-more],[data-act],[data-id],[data-all],[data-svg],[data-gen]");if(!t)return;
   if(t.dataset.svg)saveSvg(t.closest("figure"),t.dataset.svg);
+  else if(t.dataset.gen){const fig=t.closest("figure");if(t.dataset.gen==="save")saveGen(fig);else if(cur)bildMake(cur,fig.dataset.k)}
   else if(t.dataset.copy!==undefined)copyMsg(t);
   else if(t.hasAttribute("data-again"))regen();
   else if(t.hasAttribute("data-more"))send("Mach bitte weiter.");
