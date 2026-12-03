@@ -121,7 +121,8 @@ Deno.serve(async (req) => {
   if (raw.length > MAX_REF) return fail(400, "fehler", `Höchstens ${MAX_REF} Vorlagen.`);
   const refs = raw.map(refOf);
   if (refs.some((r) => !r)) return fail(400, "fehler", "Eine Vorlage ist kein gültiges Bild.");
-  const seed = Number.isInteger(q.seed) && (q.seed as number) >= 0 && (q.seed as number) < 2 ** 31 ? q.seed as number : Math.floor(Math.random() * 2 ** 31);
+  const fixed = Number.isInteger(q.seed) && (q.seed as number) >= 0 && (q.seed as number) < 2 ** 31, newSeed = () => Math.floor(Math.random() * 2 ** 31);
+  let seed = fixed ? q.seed as number : newSeed();
 
   // FLUX.2 nimmt immer multipart/form-data, auch ohne Vorlage. Die Grenze im Content-Type setzt fetch selbst.
   const form = new FormData();
@@ -146,6 +147,14 @@ Deno.serve(async (req) => {
   try { r = await run(MODEL, form); } catch (e) {
     return fail(504, "busy", "Cloudflare hat nicht rechtzeitig geantwortet: " + (e instanceof Error ? e.message : String(e)));
   }
+  // 3030: Cloudflares Filter prüft das fertige Bild und schlägt auch bei harmlosen Motiven an, nicht immer gleich (das Bild hängt am Seed).
+  // Ohne festen Seed einmal mit neuem Seed nachfassen: gleiches Modell, gleicher Filter. Kostet das Kontingent ein zweites Mal.
+  const flagged = (x: typeof r) => Number(x.j?.errors?.[0]?.code) === 3030 || /flagged/i.test(String(x.j?.errors?.[0]?.message ?? ""));
+  if (!r.img && flagged(r) && !fixed) {
+    seed = newSeed();
+    form.set("seed", String(seed));
+    try { r = await run(MODEL, form); } catch { /* bleibt bei der ersten Meldung */ }
+  }
   if (r.img) return ok(r.img, MODEL);
 
   // Fehler von Cloudflare in kurzen Worten (Codes: developers.cloudflare.com/workers-ai/platform/errors/)
@@ -161,6 +170,6 @@ Deno.serve(async (req) => {
   if (code === 3036 || /daily free allocation|neurons/i.test(msg)) return fail(429, "limit", msg);
   if (code === 3040 || res.status === 429 || res.status === 408) return fail(429, "busy", msg);
   if (res.status === 401 || res.status === 403 || [10000, 9109, 7003, 7000].includes(code)) return fail(502, "setup", msg); // 7003: Account ID passt nicht
-  if (res.status === 400 && /nsfw|safety|moderat|flagged|inappropriate|not allowed|content/i.test(msg)) return fail(422, "abgelehnt", msg);
+  if (code === 3030 || (res.status === 400 && /nsfw|safety|moderat|flagged|inappropriate|not allowed/i.test(msg))) return fail(422, "abgelehnt", msg);
   return fail(502, "fehler", msg);
 });

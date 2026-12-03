@@ -85,6 +85,22 @@ reply = cf(401, 10000, "Authentication error");
 assert.equal((await ask({ prompt: "x" })).j.error.grund, "setup", "falscher Zugang");
 reply = cf(400, 3030, "Input prompt contains NSFW content.");
 assert.equal((await ask({ prompt: "x" })).j.error.grund, "abgelehnt", "Inhaltsfilter");
+// 3030 (Filter am fertigen Bild, schwankt mit dem Seed): einmal mit neuem Seed nachfassen
+const FLAG = "AiError: AiError: Your output has been flagged. Please choose another prompt / input image combination (x)";
+let n = 0; reply = () => (n++ === 0 ? cf(400, 3030, FLAG) : null);
+r = await ask({ prompt: "a black sports sedan" });
+assert.equal(r.status, 200, "zweiter Versuch mit neuem Seed klappt");
+assert.equal(calls.length, 2);
+assert.ok(calls[0].url === KLEIN && calls[1].url === KLEIN, "gleiches Modell, kein Umweg um den Filter");
+assert.notEqual(calls[0].form.seed, calls[1].form.seed, "neuer Seed");
+assert.equal(String(r.j.seed), calls[1].form.seed, "Antwort nennt den Seed des Bildes");
+reply = cf(400, 3030, FLAG);
+r = await ask({ prompt: "x" });
+assert.deepEqual([r.status, r.j.error.grund, calls.length], [422, "abgelehnt", 2], "zweimal aussortiert: Meldung, kein dritter Versuch");
+await ask({ prompt: "x", seed: 7 });
+assert.equal(calls.length, 1, "fester Seed: kein zweiter Versuch");
+reply = cf(400, 1000, "Invalid content-type header");
+assert.equal((await ask({ prompt: "x" })).j.error.grund, "fehler", "„content“ allein ist keine Ablehnung");
 reply = cf(500, 0, "Internal error");
 assert.equal((await ask({ prompt: "x" })).j.error.grund, "fehler", "sonstiger Fehler");
 

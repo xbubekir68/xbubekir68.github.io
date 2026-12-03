@@ -646,7 +646,7 @@ function bildErr(e){
     :g==="setup"?"Bilder sind auf dem Server noch nicht eingerichtet: Der Cloudflare-Zugang fehlt oder stimmt nicht."
     :g==="limit"?"Das Tageskontingent für Bilder ist aufgebraucht. Um 1 Uhr nachts geht es weiter (im Sommer um 2 Uhr)."
     :g==="busy"||s===429?"Der Bilddienst ist gerade ausgelastet. Versuch es gleich nochmal."
-    :g==="abgelehnt"?"Dieses Bild wollte der Bilddienst nicht erzeugen."
+    :g==="abgelehnt"?"Der Inhaltsfilter des Bilddienstes hat dieses Bild aussortiert. Das passiert manchmal auch bei harmlosen Motiven: Versuch es nochmal oder bitte um eine etwas andere Beschreibung."
     :s===404?"Den Bilddienst gibt es auf deinem Server noch nicht."
     :"Das Bild konnte nicht erzeugt werden.";
   return{t,raw:(s?s+": ":"")+(e?.message||String(e))};
