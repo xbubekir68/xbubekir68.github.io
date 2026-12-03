@@ -174,7 +174,7 @@ Die Person spricht mit dir, und deine Antworten werden laut vorgelesen. Das gilt
 
 // Bilder im System-Prompt: Mit Konto erzeugt xbubekir echte Bilder (```bild-Block → server/bild → FLUX.2 [klein]), dazu Vektorgrafiken (```svg).
 // Ohne Konto (eigener Gemini-Schlüssel) gibt es nur Vektorgrafiken, weil der Bilddienst über den eigenen Server läuft.
-const SVG_RULE="Schreib ein vollständiges <svg> mit viewBox, ohne Skripte, ohne eingebundene Bilder oder Webadressen und ohne Webschriften (nur font-family wie sans-serif oder serif). Gestalte es sauber und farbig, eher klar als überladen";
+const SVG_RULE="Das <svg> steht immer in einem Codeblock der Sprache svg (```svg am Anfang, ``` am Ende), auch bei jeder weiteren Zeichnung im selben Chat, nie als rohes <svg> im Text. Schreib ein vollständiges <svg> mit viewBox, ohne Skripte, ohne eingebundene Bilder oder Webadressen und ohne Webschriften (nur font-family wie sans-serif oder serif). Gestalte es sauber und farbig, eher klar als überladen";
 const IMG_SVG=`Du kannst Bilder zeichnen, und zwar als Vektorgrafik: Möchte die Person ein Bild, Logo, Icon, Diagramm, Schaubild, eine Flagge oder Ähnliches, antwortest du mit einem Codeblock der Sprache svg. Er wird im Chat als Bild angezeigt und lässt sich speichern. ${SVG_RULE}, und schreib in einem Satz dazu, was du gezeichnet hast. Fotos oder fotorealistische Bilder kannst du nicht erzeugen, das sagst du ehrlich und bietest eine gezeichnete Fassung an.`,
   IMG_GEN=`Du kannst echte Bilder erzeugen: Fotos, Illustrationen, Gemälde, Comics, Szenen, Hintergrundbilder. Möchte die Person so ein Bild, schreibst du einen kurzen Satz, was du erstellst, und danach einen Codeblock der Sprache bild mit einer genauen Bildbeschreibung auf Englisch: Motiv, Umgebung, Stil, Licht, Blickwinkel, Farben und Stimmung, bei Fotos auch Kamera und Objektiv. Text, der im Bild stehen soll, steht wörtlich in Anführungszeichen. Daraus erzeugt das Bildmodell FLUX.2 das Bild im Chat, und die Person kann es speichern. Du siehst das fertige Bild nicht: Beschreib es danach nicht so, als hättest du es gesehen.
 - Vor der Beschreibung kann je eine Zeile stehen: „format: hoch“ (Hochformat, etwa für ein Handy-Hintergrundbild oder Poster) oder „format: quer“ (Querformat, etwa für ein Banner oder eine Landschaft), ohne diese Zeile wird es quadratisch. „vorlage: foto“ nimmt die Fotos aus der letzten Nachricht der Person, die Fotos hatte, als Vorlage, etwa um ein Foto in einen anderen Stil zu bringen oder etwas darin zu ändern. „vorlage: vorher“ nimmt dein letztes erzeugtes Bild in diesem Chat, wenn die Person daran etwas ändern möchte. Beides zusammen geht mit „vorlage: foto, vorher“. Mit Vorlage beschreibst du, was sich ändern soll und was gleich bleibt; die Vorlagen heißen in der Beschreibung image 0, image 1 und so weiter, Fotos zuerst.
@@ -730,7 +730,39 @@ function inline(s){
 }
 const RX={fence:/^\s*(`{3,}|~{3,})\s*([\w+#.-]*)/,head:/^(#{1,6})\s+(.*?)\s*#*\s*$/,hr:/^\s*([-*_])(\s*\1){2,}\s*$/,quote:/^\s*>/,item:/^(\s*)([-*+]|(\d+)[.)])\s+(.*)$/,row:/^\s*\|.*\|\s*$/,sep:/^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/,math:/^\s*(\$\$|\\\[)/};
 function isBlock(L,i){const l=L[i];return RX.fence.test(l)||RX.math.test(l)||RX.head.test(l)||RX.hr.test(l)||RX.quote.test(l)||RX.item.test(l)||(RX.row.test(l)&&RX.sep.test(L[i+1]||""))}
+// Manche Modelle lassen bei Folgezeichnungen die ```svg-Klammer weg. Rohes <svg>…</svg> außerhalb von Codeblöcken bekommt sie hier,
+// damit es als Bild erscheint statt als Code-Wand (und nicht vorgelesen wird). Nur wenn <svg oder <?xml am Zeilenanfang steht;
+// ohne schließendes </svg> nur beim Streamen (dann „xbubekir zeichnet …“), sonst bleibt der Text, wie er ist.
+const SVG_START=/^[ \t]*<(svg[\s>]|\?xml)/i;
+function fenceSvg(src,live){
+  if(!/^[ \t]*<(svg[\s>]|\?xml)/im.test(src))return src;
+  const L=src.replace(/\r\n?/g,"\n").split("\n"),out=[];
+  let end=null;
+  for(let i=0;i<L.length;i++){
+    const l=L[i];
+    if(end){out.push(l);if(end.test(l))end=null;continue}
+    const f=RX.fence.exec(l);
+    if(f){end=new RegExp("^\\s*"+f[1][0]+"{"+f[1].length+",}\\s*$");out.push(l);continue}
+    if(!SVG_START.test(l)){out.push(l);continue}
+    let j=i,depth=0,open=false; // bis das äußere <svg> geschlossen ist (verschachtelte <svg> mitgezählt)
+    for(;j<L.length;j++){
+      const o=(L[j].match(/<svg[\s>]/gi)||[]).length,c=(L[j].match(/<\/svg\s*>/gi)||[]).length;
+      depth+=o-c;if(o)open=true;
+      if(open&&depth<=0)break;
+    }
+    const done=j<L.length;
+    if(!done&&!live){out.push(l);continue}
+    const body=L.slice(i,j+1);let after="";
+    if(done){const t=body.at(-1),k=t.search(/<\/svg\s*>(?![\s\S]*<\/svg\s*>)/i),e=k+t.slice(k).indexOf(">")+1;after=t.slice(e);body[body.length-1]=t.slice(0,e)}
+    out.push("```svg",...body);
+    if(done)out.push("```");
+    if(after.trim())out.push(after.trim());
+    i=j;
+  }
+  return out.join("\n");
+}
 function md(src){
+  src=fenceSvg(src,mdLive);
   const L=src.replace(/\u0000/g,"").replace(/\r\n?/g,"\n").split("\n"),out=[];
   let i=0,m;
   while(i<L.length){
@@ -1501,7 +1533,7 @@ function vFeedRaw(raw,end){
 // Vorlesetext: Code nur erwähnen, Links, Emojis und Markdown-Zeichen weg, jede Zeile endet als Satz
 function vText(src){
   const keep=[];let code=false;
-  for(const l of src.replace(/\r\n?/g,"\n").split("\n")){
+  for(const l of fenceSvg(src,true).replace(/\r\n?/g,"\n").split("\n")){
     const f=RX.fence.exec(l);
     if(f){if(!code)keep.push(/svg|bild/i.test(f[2])?"Das Bild siehst du im Chat.":"Den Code siehst du im Chat.");code=!code;continue}
     if(!code)keep.push(l);
