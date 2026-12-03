@@ -5,14 +5,18 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { stripTypeScriptTypes } from "node:module";
 
-let handler, calls = [], reply = null, env = { CLOUDFLARE_ACCOUNT_ID: "acc1", CLOUDFLARE_API_TOKEN: "tok1" };
-globalThis.Deno = { env: { get: (k) => k in env ? env[k] : "x-" + k }, serve: (f) => { handler = f; } };
+const ACC = "0123456789abcdef0123456789abcdef";
+let handler, calls = [], reply = null, env = { CLOUDFLARE_ACCOUNT_ID: ACC, CLOUDFLARE_API_TOKEN: "tok1" };
+const base = { SUPABASE_URL: "x", SUPABASE_SERVICE_ROLE_KEY: "x" };
+globalThis.Deno = { env: { get: (k) => ({ ...base, ...env })[k], toObject: () => ({ ...base, ...env }) }, serve: (f) => { handler = f; } };
 globalThis.__createClient = () => ({
   auth: { getUser: async (jwt) => (jwt === "ok" || jwt === "fremd" ? { data: { user: { id: jwt === "ok" ? "u1" : "u2" } } } : { data: {}, error: new Error("nein") }) },
   from: () => ({ select: () => ({ eq: (_k, id) => ({ maybeSingle: async () => ({ data: id === "u1" ? { user_id: "u1" } : null }) }) }) }),
 });
+let accReply = { result: [{ id: "fedcba9876543210fedcba9876543210" }], success: true };
 const IMG = "/9j/" + "A".repeat(200); // sieht aus wie ein JPEG
 globalThis.fetch = async (url, init) => {
+  if (url.includes("/accounts?")) { calls.push({ url, auth: init.headers.Authorization }); return new Response(JSON.stringify(accReply), { status: 200 }); }
   const body = init.body, form = body instanceof FormData ? Object.fromEntries([...body.keys()].map((k) => [k, body.get(k)])) : JSON.parse(body);
   calls.push({ url, auth: init.headers.Authorization, form });
   const r = typeof reply === "function" ? reply(url) : reply;
@@ -28,7 +32,7 @@ const ask = async (body, jwt = "ok", method = "POST") => {
   const res = await handler(new Request("https://x/functions/v1/bild", { method, headers: { authorization: "Bearer " + jwt }, body: method === "POST" ? JSON.stringify(body) : undefined }));
   return { status: res.status, j: res.status === 204 || method === "OPTIONS" ? null : await res.json() };
 };
-const KLEIN = "https://api.cloudflare.com/client/v4/accounts/acc1/ai/run/@cf/black-forest-labs/flux-2-klein-4b";
+const KLEIN = `https://api.cloudflare.com/client/v4/accounts/${ACC}/ai/run/@cf/black-forest-labs/flux-2-klein-4b`;
 const jpeg = "data:image/jpeg;base64," + Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4, 5, 6, 7, 8]).toString("base64");
 
 // Zugang
@@ -96,10 +100,24 @@ assert.equal(r.status, 502, "mit Vorlage kein Ersatz (FLUX.1 schnell kann keine 
 assert.equal(calls.length, 1);
 reply = null;
 
-// Ohne Secrets
-env = { CLOUDFLARE_ACCOUNT_ID: "", CLOUDFLARE_API_TOKEN: "" };
+// Zugang: nachsichtig bei Namen und Leerzeichen, Account ID notfalls über den Token
+env = { CLOUDFLARE_API_TOKEN: "  Bearer tok2\n" };
+r = await ask({ prompt: "x" });
+assert.equal(r.status, 200, "ohne Account ID: wird mit dem Token bei Cloudflare nachgeschlagen");
+assert.ok(calls[0].url.endsWith("/accounts?per_page=5") && calls[0].auth === "Bearer tok2", "Token ohne Leerzeichen und ohne doppeltes Bearer");
+assert.ok(calls[1].url.includes("/accounts/fedcba9876543210fedcba9876543210/ai/run/"), "nachgeschlagene Account ID wird benutzt");
+await ask({ prompt: "x" });
+assert.equal(calls.length, 1, "nachgeschlagene Account ID wird gemerkt");
+env = { CF_API_TOKEN: "tok3", CF_ACCOUNT_ID: ACC.toUpperCase() };
+await ask({ prompt: "x" });
+assert.ok(calls[0].url.includes(ACC) && calls[0].auth === "Bearer tok3", "andere übliche Namen gehen auch");
+
+// Ohne Token
+env = { CLOUDFLARE_ACCOUNT_ID: ACC, CLOUDFLARE_TOKN: "tippfehler" };
 r = await ask({ prompt: "x" });
 assert.deepEqual([r.status, r.j.error.grund], [500, "setup"], "fehlender Cloudflare-Zugang wird klar gemeldet");
+assert.ok(r.j.error.message.includes("CLOUDFLARE_API_TOKEN") && r.j.error.message.includes("CLOUDFLARE_TOKN"), "Meldung nennt den fehlenden und die ähnlichen Namen");
+assert.ok(!r.j.error.message.includes("tippfehler"), "nie die Werte");
 assert.equal(calls.length, 0);
 
 console.log("server/bild: alle Prüfungen bestanden");

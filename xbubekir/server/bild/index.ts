@@ -52,6 +52,31 @@ function refOf(s: unknown): Uint8Array | null {
 }
 const mimeOf = (b64: string) => b64.startsWith("iVBOR") ? "image/png" : b64.startsWith("UklGR") ? "image/webp" : "image/jpeg";
 
+// Zugang aus den Secrets: auch unter gängigen anderen Namen, ohne Leerzeichen am Rand und ohne mitkopiertes „Bearer “
+const secret = (...names: string[]) => {
+  for (const n of names) { const v = (Deno.env.get(n) ?? "").trim().replace(/^Bearer\s+/i, "").replace(/^["']|["']$/g, ""); if (v) return v; }
+  return "";
+};
+const TOKEN_NAMES = ["CLOUDFLARE_API_TOKEN", "CF_API_TOKEN", "CLOUDFLARE_TOKEN", "CF_TOKEN", "CLOUDFLARE_API_KEY", "WORKERS_AI_TOKEN"];
+const ACC_NAMES = ["CLOUDFLARE_ACCOUNT_ID", "CF_ACCOUNT_ID", "CLOUDFLARE_ACCOUNT", "ACCOUNT_ID"];
+// Fehlt die Account ID (oder ist sie keine 32-stellige Hex-Kennung), fragt der Server Cloudflare mit dem Token, zu welchem Konto er gehört
+let accSeen = "", accWhy = "";
+async function accountOf(token: string): Promise<string> {
+  const a = secret(...ACC_NAMES);
+  if (/^[0-9a-f]{32}$/i.test(a)) return a.toLowerCase();
+  if (accSeen) return accSeen;
+  try {
+    const r = await fetch("https://api.cloudflare.com/client/v4/accounts?per_page=5", { headers: { Authorization: "Bearer " + token }, signal: AbortSignal.timeout(15_000) });
+    const id = (await r.json().catch(() => null))?.result?.[0]?.id;
+    if (typeof id === "string" && /^[0-9a-f]{32}$/i.test(id)) accSeen = id;
+    else accWhy = r.status === 401 || r.status === 403 ? "Cloudflare lehnt den Token ab" : r.ok ? "der Token darf das Konto nicht nennen, bitte die Account ID eintragen" : `Cloudflare antwortet ${r.status}`;
+  } catch (e) { accWhy = "Cloudflare nicht erreichbar: " + (e instanceof Error ? e.message : String(e)); }
+  if (!accSeen) console.error("cloudflare accounts", accWhy);
+  return accSeen;
+}
+// Für die Fehlermeldung: welche Secrets mit ähnlichem Namen es gibt (nur Namen, nie Werte)
+const similar = () => Object.keys(Deno.env.toObject()).filter((k) => /cloud|^cf_|token|account/i.test(k) && !/^SUPABASE_/.test(k)).sort().join(", ") || "keine";
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: CORS });
   if (req.method !== "POST") return fail(405, "fehler", "Nur POST.");
@@ -61,8 +86,10 @@ Deno.serve(async (req) => {
   if (no === 401) return fail(401, "konto", "Nicht angemeldet. Bitte in xbubekir neu anmelden.");
   if (no === 403) return fail(403, "konto", "Dieses Konto ist für xbubekir nicht freigeschaltet.");
 
-  const acc = Deno.env.get("CLOUDFLARE_ACCOUNT_ID"), token = Deno.env.get("CLOUDFLARE_API_TOKEN");
-  if (!acc || !token) return fail(500, "setup", "Auf dem Server fehlt noch der Cloudflare-Zugang (Secrets CLOUDFLARE_ACCOUNT_ID und CLOUDFLARE_API_TOKEN).");
+  const token = secret(...TOKEN_NAMES);
+  if (!token) return fail(500, "setup", `Auf dem Server fehlt das Secret CLOUDFLARE_API_TOKEN. Ähnliche Secrets in diesem Projekt: ${similar()}.`);
+  const acc = await accountOf(token);
+  if (!acc) return fail(500, "setup", `Die Cloudflare-Account-ID fehlt (Secret CLOUDFLARE_ACCOUNT_ID, 32 Zeichen) und ließ sich mit dem Token nicht herausfinden (${accWhy}). Ähnliche Secrets in diesem Projekt: ${similar()}.`);
 
   let q: { prompt?: unknown; format?: unknown; vorlagen?: unknown; seed?: unknown };
   try { q = await req.json(); } catch { return fail(400, "fehler", "Die Anfrage ist kein JSON."); }
@@ -112,7 +139,7 @@ Deno.serve(async (req) => {
   }
   if (code === 3036 || /daily free allocation|neurons/i.test(msg)) return fail(429, "limit", msg);
   if (code === 3040 || res.status === 429 || res.status === 408) return fail(429, "busy", msg);
-  if (res.status === 401 || res.status === 403 || code === 10000 || code === 9109) return fail(502, "setup", msg);
+  if (res.status === 401 || res.status === 403 || [10000, 9109, 7003, 7000].includes(code)) return fail(502, "setup", msg); // 7003: Account ID passt nicht
   if (res.status === 400 && /nsfw|safety|moderat|flagged|inappropriate|not allowed|content/i.test(msg)) return fail(422, "abgelehnt", msg);
   return fail(502, "fehler", msg);
 });
