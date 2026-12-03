@@ -52,30 +52,46 @@ function refOf(s: unknown): Uint8Array | null {
 }
 const mimeOf = (b64: string) => b64.startsWith("iVBOR") ? "image/png" : b64.startsWith("UklGR") ? "image/webp" : "image/jpeg";
 
-// Zugang aus den Secrets: auch unter gängigen anderen Namen, ohne Leerzeichen am Rand und ohne mitkopiertes „Bearer “
-const secret = (...names: string[]) => {
-  for (const n of names) { const v = (Deno.env.get(n) ?? "").trim().replace(/^Bearer\s+/i, "").replace(/^["']|["']$/g, ""); if (v) return v; }
+// Zugang aus den Secrets, nachsichtig: Groß-/Kleinschreibung, Leerzeichen und Bindestriche im Namen sind egal, ebenso Leerzeichen
+// am Rand, Anführungszeichen und ein mitkopiertes „Bearer “ im Wert. Gängige andere Namen gehen auch.
+const norm = (k: string) => k.toUpperCase().replace(/[^A-Z0-9]/g, "");
+const clean = (v: string) => v.trim().replace(/^Bearer\s+/i, "").replace(/^["']|["']$/g, "").trim();
+const TOKEN_NAMES = ["CLOUDFLARE_API_TOKEN", "CF_API_TOKEN", "CLOUDFLARE_TOKEN", "CF_TOKEN", "CLOUDFLARE_API_KEY", "CLOUDFLARE_KEY", "WORKERS_AI_TOKEN", "WORKERS_AI_API_TOKEN"];
+const ACC_NAMES = ["CLOUDFLARE_ACCOUNT_ID", "CF_ACCOUNT_ID", "CLOUDFLARE_ACCOUNT", "CF_ACCOUNT", "ACCOUNT_ID", "CLOUDFLARE_ID"];
+const HEX32 = /^[0-9a-f]{32}$/i;
+function envList(): [string, string][] {
+  let all: Record<string, string>;
+  try { all = Deno.env.toObject(); } catch { all = Object.fromEntries([...TOKEN_NAMES, ...ACC_NAMES].map((n) => [n, Deno.env.get(n) ?? ""])); }
+  return Object.entries(all).filter(([k]) => !/^(SUPABASE_|SB_|DENO_)/i.test(k));
+}
+// Erst die bekannten Namen, dann jeder Name, der nach Cloudflare aussieht (loose)
+function secret(names: string[], loose: (n: string) => boolean): string {
+  const env = envList();
+  for (const n of names) for (const [k, v] of env) if (norm(k) === norm(n) && clean(v)) return clean(v);
+  for (const [k, v] of env) if (loose(norm(k)) && clean(v)) return clean(v);
+  for (const [k, v] of env) if (names.some((n) => norm(n) === norm(v)) && valueLike(k)) return clean(k); // Name und Wert vertauscht
   return "";
-};
-const TOKEN_NAMES = ["CLOUDFLARE_API_TOKEN", "CF_API_TOKEN", "CLOUDFLARE_TOKEN", "CF_TOKEN", "CLOUDFLARE_API_KEY", "WORKERS_AI_TOKEN"];
-const ACC_NAMES = ["CLOUDFLARE_ACCOUNT_ID", "CF_ACCOUNT_ID", "CLOUDFLARE_ACCOUNT", "ACCOUNT_ID"];
+}
+// Sieht eher wie ein Token oder eine ID aus als wie ein Name (dann nie ausgeben)
+const valueLike = (k: string) => HEX32.test(k) || (k.length >= 24 && /[a-z]/.test(k) && /\d/.test(k));
+const cfName = (n: string) => n.includes("CLOUDFLARE") || n.startsWith("CF") || n.includes("WORKERSAI");
 // Fehlt die Account ID (oder ist sie keine 32-stellige Hex-Kennung), fragt der Server Cloudflare mit dem Token, zu welchem Konto er gehört
 let accSeen = "", accWhy = "";
-async function accountOf(token: string): Promise<string> {
-  const a = secret(...ACC_NAMES);
-  if (/^[0-9a-f]{32}$/i.test(a)) return a.toLowerCase();
+async function accountOf(token: string, a: string): Promise<string> {
+  if (HEX32.test(a)) return a.toLowerCase();
   if (accSeen) return accSeen;
   try {
     const r = await fetch("https://api.cloudflare.com/client/v4/accounts?per_page=5", { headers: { Authorization: "Bearer " + token }, signal: AbortSignal.timeout(15_000) });
     const id = (await r.json().catch(() => null))?.result?.[0]?.id;
-    if (typeof id === "string" && /^[0-9a-f]{32}$/i.test(id)) accSeen = id;
+    if (typeof id === "string" && HEX32.test(id)) accSeen = id;
     else accWhy = r.status === 401 || r.status === 403 ? "Cloudflare lehnt den Token ab" : r.ok ? "der Token darf das Konto nicht nennen, bitte die Account ID eintragen" : `Cloudflare antwortet ${r.status}`;
   } catch (e) { accWhy = "Cloudflare nicht erreichbar: " + (e instanceof Error ? e.message : String(e)); }
-  if (!accSeen) console.error("cloudflare accounts", accWhy);
   return accSeen;
 }
-// Für die Fehlermeldung: welche Secrets mit ähnlichem Namen es gibt (nur Namen, nie Werte)
-const similar = () => Object.keys(Deno.env.toObject()).filter((k) => /cloud|^cf_|token|account/i.test(k) && !/^SUPABASE_/.test(k)).sort().join(", ") || "keine";
+// Für die Fehlermeldung: welche Secrets es gibt (nur Namen, nie Werte; leere sind markiert)
+const names = () => envList().map(([k, v]) => valueLike(k) ? "ein Name, der wie ein Token oder eine ID aussieht (Name und Wert vertauscht?)" : k + (clean(v) ? "" : " (leer)")).sort().slice(0, 40).join(", ") || "keine";
+// Einrichtungsfehler auch ins Log, damit man ihn ohne die App sieht (nur Namen, nie Werte)
+const setup = (message: string) => { console.error("setup", message); return fail(500, "setup", message); };
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: CORS });
@@ -86,10 +102,15 @@ Deno.serve(async (req) => {
   if (no === 401) return fail(401, "konto", "Nicht angemeldet. Bitte in xbubekir neu anmelden.");
   if (no === 403) return fail(403, "konto", "Dieses Konto ist für xbubekir nicht freigeschaltet.");
 
-  const token = secret(...TOKEN_NAMES);
-  if (!token) return fail(500, "setup", `Auf dem Server fehlt das Secret CLOUDFLARE_API_TOKEN. Ähnliche Secrets in diesem Projekt: ${similar()}.`);
-  const acc = await accountOf(token);
-  if (!acc) return fail(500, "setup", `Die Cloudflare-Account-ID fehlt (Secret CLOUDFLARE_ACCOUNT_ID, 32 Zeichen) und ließ sich mit dem Token nicht herausfinden (${accWhy}). Ähnliche Secrets in diesem Projekt: ${similar()}.`);
+  let token = secret(TOKEN_NAMES, (n) => cfName(n) && /TOKEN|KEY/.test(n));
+  let accRaw = secret(ACC_NAMES, (n) => n.includes("ACCOUNT") && (cfName(n) || n.startsWith("ACCOUNT")));
+  // Vertauscht eingetragen? Die Account ID hat 32 Hex-Zeichen, ein API Token nicht
+  if (HEX32.test(token) && accRaw && !HEX32.test(accRaw)) [token, accRaw] = [accRaw, token];
+  if (!token) return setup(`Auf dem Server fehlt das Secret CLOUDFLARE_API_TOKEN. Vorhandene Secrets: ${names()}.`);
+  if (HEX32.test(token)) return setup(`Im Secret CLOUDFLARE_API_TOKEN steht die Account ID statt des Tokens. Den Token gibt es in Cloudflare unter Workers AI → „Use REST API“ → „Create a Workers AI API Token“. Vorhandene Secrets: ${names()}.`);
+  if (/^[0-9a-f]{37}$/i.test(token)) return setup(`Im Secret CLOUDFLARE_API_TOKEN steht der „Global API Key“. Gebraucht wird ein API Token: Workers AI → „Use REST API“ → „Create a Workers AI API Token“.`);
+  const acc = await accountOf(token, accRaw);
+  if (!acc) return setup(`Die Cloudflare-Account-ID fehlt (Secret CLOUDFLARE_ACCOUNT_ID, 32 Zeichen aus 0–9 und a–f${accRaw ? `; eingetragen sind ${accRaw.length} Zeichen` : ""}) und ließ sich mit dem Token nicht herausfinden (${accWhy}). Vorhandene Secrets: ${names()}.`);
 
   let q: { prompt?: unknown; format?: unknown; vorlagen?: unknown; seed?: unknown };
   try { q = await req.json(); } catch { return fail(400, "fehler", "Die Anfrage ist kein JSON."); }

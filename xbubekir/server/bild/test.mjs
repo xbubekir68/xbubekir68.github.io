@@ -101,6 +101,7 @@ assert.equal(calls.length, 1);
 reply = null;
 
 // Zugang: nachsichtig bei Namen und Leerzeichen, Account ID notfalls über den Token
+const logs = []; console.error = (...a) => logs.push(a.join(" "));
 env = { CLOUDFLARE_API_TOKEN: "  Bearer tok2\n" };
 r = await ask({ prompt: "x" });
 assert.equal(r.status, 200, "ohne Account ID: wird mit dem Token bei Cloudflare nachgeschlagen");
@@ -111,13 +112,36 @@ assert.equal(calls.length, 1, "nachgeschlagene Account ID wird gemerkt");
 env = { CF_API_TOKEN: "tok3", CF_ACCOUNT_ID: ACC.toUpperCase() };
 await ask({ prompt: "x" });
 assert.ok(calls[0].url.includes(ACC) && calls[0].auth === "Bearer tok3", "andere übliche Namen gehen auch");
+env = { "cloudflare api token ": "tok4", "Cloudflare-Account-ID": ` "${ACC}" ` };
+await ask({ prompt: "x" });
+assert.ok(calls[0].url.includes(ACC) && calls[0].auth === "Bearer tok4", "Groß-/Kleinschreibung, Leerzeichen und Anführungszeichen egal");
+env = { MY_CLOUDFLARE_WORKERS_TOKEN: "tok5", CLOUDFLARE_ACCOUNT_ID: ACC };
+await ask({ prompt: "x" });
+assert.equal(calls[0].auth, "Bearer tok5", "unbekannter Name, der nach Cloudflare-Token aussieht");
+env = { CLOUDFLARE_API_TOKEN: ACC, CLOUDFLARE_ACCOUNT_ID: "tok6-abc_DEF" };
+await ask({ prompt: "x" });
+assert.ok(calls[0].url.includes(ACC) && calls[0].auth === "Bearer tok6-abc_DEF", "vertauschte Werte werden erkannt");
+env = { "Ab3dEf9hIjKlMn0pQr5tUvWxYz1234567890abcd": "CLOUDFLARE_API_TOKEN", "0123456789ABCDEF0123456789ABCDEF": "cloudflare_account_id" };
+await ask({ prompt: "x" });
+assert.ok(calls[0].url.includes(ACC) && calls[0].auth === "Bearer Ab3dEf9hIjKlMn0pQr5tUvWxYz1234567890abcd", "Name und Wert vertauscht wird erkannt");
 
-// Ohne Token
-env = { CLOUDFLARE_ACCOUNT_ID: ACC, CLOUDFLARE_TOKN: "tippfehler" };
-r = await ask({ prompt: "x" });
-assert.deepEqual([r.status, r.j.error.grund], [500, "setup"], "fehlender Cloudflare-Zugang wird klar gemeldet");
-assert.ok(r.j.error.message.includes("CLOUDFLARE_API_TOKEN") && r.j.error.message.includes("CLOUDFLARE_TOKN"), "Meldung nennt den fehlenden und die ähnlichen Namen");
-assert.ok(!r.j.error.message.includes("tippfehler"), "nie die Werte");
-assert.equal(calls.length, 0);
+// Einrichtungsfehler: klare Meldung, auch im Log, mit Namen, nie mit Werten
+const setupFail = async (e, needle, why) => {
+  env = e; logs.length = 0;
+  const r = await ask({ prompt: "x" });
+  assert.deepEqual([r.status, r.j.error.grund], [500, "setup"], why);
+  assert.ok(r.j.error.message.includes(needle), why + ": " + r.j.error.message);
+  assert.ok(logs.some((l) => l.includes(needle)), why + " (im Log)");
+  for (const v of Object.values(e)) if (v.length > 3) assert.ok(!r.j.error.message.includes(v) && !logs.join().includes(v), "nie die Werte");
+  return r;
+};
+r = await setupFail({ CLOUDFLARE_ACCOUNT_ID: ACC, GEMINI_KEY: "geheim123", LEER: " " }, "CLOUDFLARE_API_TOKEN", "fehlender Token");
+assert.ok(r.j.error.message.includes("GEMINI_KEY") && r.j.error.message.includes("LEER (leer)"), "Meldung nennt die vorhandenen Namen");
+assert.ok(!r.j.error.message.includes("SUPABASE_"), "ohne die Supabase-eigenen");
+r = await setupFail({ "Zz9yXx8wWv7uUt6sSr5qQp4oOn3": "irgendwas" }, "Name und Wert vertauscht?", "Token im Namensfeld");
+assert.ok(!r.j.error.message.includes("Zz9yXx8wWv7uUt6sSr5qQp4oOn3") && !logs.join().includes("Zz9yXx8w"), "Token im Namensfeld wird nie ausgegeben");
+await setupFail({ CLOUDFLARE_API_TOKEN: ACC, CLOUDFLARE_ACCOUNT_ID: ACC }, "Account ID statt des Tokens", "Account ID im Token-Feld");
+await setupFail({ CLOUDFLARE_API_TOKEN: "a".repeat(37), CLOUDFLARE_ACCOUNT_ID: ACC }, "Global API Key", "Global API Key statt Token");
+assert.equal(calls.length, 0, "Einrichtungsfehler gehen nicht an Cloudflare");
 
 console.log("server/bild: alle Prüfungen bestanden");
