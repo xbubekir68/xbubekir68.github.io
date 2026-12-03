@@ -74,7 +74,7 @@ function secret(names: string[], loose: (n: string) => boolean): string {
 }
 // Sieht eher wie ein Token oder eine ID aus als wie ein Name (dann nie ausgeben)
 const valueLike = (k: string) => HEX32.test(k) || (k.length >= 24 && /[a-z]/.test(k) && /\d/.test(k));
-const cfName = (n: string) => n.includes("CLOUDFLARE") || n.startsWith("CF") || n.includes("WORKERSAI");
+const cfName = (n: string) => n.includes("CLOUD") || n.startsWith("CF") || n.includes("WORKERSAI"); // CLOUD: auch Tippfehler wie CLOUDFARE
 // Fehlt die Account ID (oder ist sie keine 32-stellige Hex-Kennung), fragt der Server Cloudflare mit dem Token, zu welchem Konto er gehört
 let accSeen = "", accWhy = "";
 async function accountOf(token: string, a: string): Promise<string> {

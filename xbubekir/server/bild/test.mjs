@@ -118,6 +118,9 @@ assert.ok(calls[0].url.includes(ACC) && calls[0].auth === "Bearer tok4", "Groß-
 env = { MY_CLOUDFLARE_WORKERS_TOKEN: "tok5", CLOUDFLARE_ACCOUNT_ID: ACC };
 await ask({ prompt: "x" });
 assert.equal(calls[0].auth, "Bearer tok5", "unbekannter Name, der nach Cloudflare-Token aussieht");
+env = { CLOUDFARE_API_TOKEN: "tok7", CLOUDFARE_ACCOUNT_ID: ACC, GEMINI_API_KEY: "g", OPENROUTER_API_KEY: "o" };
+await ask({ prompt: "x" });
+assert.ok(calls[0].url.includes(ACC) && calls[0].auth === "Bearer tok7", "Tippfehler CLOUDFARE geht auch, fremde Schlüssel werden nicht genommen");
 env = { CLOUDFLARE_API_TOKEN: ACC, CLOUDFLARE_ACCOUNT_ID: "tok6-abc_DEF" };
 await ask({ prompt: "x" });
 assert.ok(calls[0].url.includes(ACC) && calls[0].auth === "Bearer tok6-abc_DEF", "vertauschte Werte werden erkannt");
