@@ -25,6 +25,9 @@ const COLORS = ['#1F1D24', '#1F4FBF', '#C62828', '#7c3aed', '#2E7D4F'];
 const MARKERS = ['#FFD640', '#7FE0A0', '#FF9EC4', '#8EC9FF', '#FFB36B'];
 const BLOCK_TYPES = ['text', 'heading', 'callout', 'list', 'table', 'code', 'exercise'];
 const SAMPLE_ID = 'nb-informatik';
+// Farben für Cover und Ordner in der Bibliothek
+const COVERS = [['#8b5cf6', 'Violett'], ['#b4a0e5', 'Lavendel'], ['#3b82f6', 'Blau'], ['#14b8a6', 'Türkis'], ['#2fc27a', 'Grün'], ['#f59e0b', 'Orange'], ['#ef4444', 'Rot'], ['#ec4899', 'Pink'], ['#4b4a52', 'Graphit']];
+const NONE = { id: '', title: '', pages: [], folder: '' }; // kein Notizbuch offen
 
 /* ---------- Zustand ---------- */
 const ui = {
@@ -39,7 +42,10 @@ const ui = {
   zoom: 1,
   currentPage: null,
   cardIdx: 0,
-  cardBack: false
+  cardBack: false,
+  view: 'lib', // 'lib' = Bibliothek, 'nb' = Notizbuch offen
+  sort: 'date', // Bibliothek: 'date' oder 'name'
+  pos: {} // zuletzt gelesene Seite je Notizbuch (nur auf diesem Gerät)
 };
 let store = load();
 const undoStack = [];
@@ -48,33 +54,44 @@ const redoStack = [];
 function load() {
   try {
     const s = JSON.parse(localStorage.getItem(KEY));
-    if (s && Array.isArray(s.notebooks) && s.notebooks.length) {
+    if (s && Array.isArray(s.notebooks) && (s.notebooks.length || Array.isArray(s.folders))) {
       s.notebooks.forEach(normNotebook);
+      s.folders = (Array.isArray(s.folders) ? s.folders : []).map(normFolder);
       Object.assign(ui, s.ui || {});
+      ui.pos = ui.pos && typeof ui.pos === 'object' ? ui.pos : {};
       s.sync = s.sync || { sig: {}, dirty: {}, pull: null };
       return s;
     }
   } catch (e) { /* neu anfangen */ }
   const nb = normNotebook(window.XNOTES_SAMPLE());
-  const s = { notebooks: [nb], current: nb.id, sync: { sig: {}, dirty: {}, pull: null } };
+  const s = { notebooks: [nb], folders: [], current: nb.id, sync: { sig: {}, dirty: {}, pull: null } };
   s.sync.sig = sigs(s); // das Beispiel geht erst in die Cloud, wenn man es ändert
   return s;
 }
 const isSample = n => n.id === SAMPLE_ID && JSON.stringify(n.pages) === JSON.stringify(normNotebook(window.XNOTES_SAMPLE()).pages);
 
-/* Zeilen für die Cloud: Notizbuch (Titel, Seitenreihenfolge) und jede Seite einzeln */
+/* Zeilen für die Cloud: Notizbuch (Titel, Seitenreihenfolge, Platz in der Bibliothek), jede Seite einzeln und jeder Ordner */
+function nbRow(n) { return JSON.stringify({ id: n.id, title: n.title, pages: n.pages.map(p => p.id), color: n.color, folder: n.folder, fav: n.fav, trashed: n.trashed, changed: n.changed }); }
 function rowsOf(s) {
   const out = {};
   for (const n of s.notebooks) {
-    out['nb:' + n.id] = JSON.stringify({ id: n.id, title: n.title, pages: n.pages.map(p => p.id) });
+    out['nb:' + n.id] = nbRow(n);
     for (const p of n.pages) out['pg:' + n.id + ':' + p.id] = JSON.stringify(p);
   }
+  for (const f of s.folders || []) out['fd:' + f.id] = JSON.stringify(f);
   return out;
 }
 function sigs(s) { const r = rowsOf(s), o = {}; for (const k in r) o[k] = XLib.hash(r[k]); return o; }
 // Geänderte und gelöschte Zeilen merken; konto.js lädt sie hoch
 function markDirty() {
-  const S = store.sync, now = Date.now(), cur = sigs(store);
+  const S = store.sync, now = Date.now(), cur = sigs(store), touched = new Set();
+  // Eine geänderte, neue oder gelöschte Seite zählt als Änderung des Notizbuchs (Datum in der Bibliothek)
+  for (const k in cur) if (k.startsWith('pg:') && S.sig[k] !== cur[k]) touched.add(k.split(':')[1]);
+  for (const k in S.sig) if (k.startsWith('pg:') && !(k in cur)) touched.add(k.split(':')[1]);
+  for (const id of touched) { // nur bekannte Notizbücher; neue (angelegt, importiert, aus dem Gastmodus) haben ihr Datum schon
+    const n = store.notebooks.find(x => x.id === id);
+    if (n && ('nb:' + id) in S.sig && n.changed < now) { n.changed = now; cur['nb:' + id] = XLib.hash(nbRow(n)); }
+  }
   for (const k in cur) if (S.sig[k] !== cur[k]) { S.sig[k] = cur[k]; S.dirty[k] = now; }
   for (const k in S.sig) if (!(k in cur)) { delete S.sig[k]; S.dirty[k] = now; }
 }
@@ -87,8 +104,8 @@ function save() {
 function persist(quiet) { // quiet: beim Abgleich selbst, damit er sich nicht neu anstößt
   clearTimeout(saveTimer);
   try {
-    const { penOnly, pen, size, zoom, mode, shapes } = ui;
-    store.ui = { penOnly, pen, size, zoom, mode, shapes };
+    const { penOnly, pen, size, zoom, mode, shapes, view, sort, pos } = ui;
+    store.ui = { penOnly, pen, size, zoom, mode, shapes, view, sort, pos };
     markDirty();
     localStorage.setItem(KEY, JSON.stringify(store));
     setStatus(typeof syncLabel === 'function' ? syncLabel() : 'Gespeichert');
@@ -98,7 +115,7 @@ function persist(quiet) { // quiet: beim Abgleich selbst, damit er sich nicht ne
     toast('Speichern fehlgeschlagen. Ist der Speicher voll? Exportiere das Notizbuch.', true);
   }
 }
-const nb = () => store.notebooks.find(n => n.id === store.current) || store.notebooks[0];
+const nb = () => store.notebooks.find(n => n.id === store.current) || NONE;
 const pageById = id => nb().pages.find(p => p.id === id);
 
 /* ---------- Format prüfen und ergänzen ---------- */
@@ -108,7 +125,33 @@ function normNotebook(n) {
   n.title = String(n.title || 'Notizbuch');
   n.pages = (Array.isArray(n.pages) ? n.pages : []).map(normPage);
   if (!n.pages.length) n.pages.push(blankPage());
+  n.color = coverColor(n.color, n.id);
+  n.folder = n.folder ? cleanId(n.folder) : ''; // Ordner in der Bibliothek, '' = oberste Ebene
+  n.fav = !!n.fav;
+  n.trashed = +n.trashed || 0; // Zeitpunkt, an dem es in den Papierkorb kam
+  n.changed = +n.changed || Date.now();
   return n;
+}
+// Platz in der Bibliothek aus einer Cloud-Zeile übernehmen; fehlt ein Feld (ältere App), bleibt der Wert
+function applyMeta(n, d) {
+  if ('color' in d) n.color = coverColor(d.color, n.id);
+  if ('folder' in d) n.folder = d.folder ? cleanId(d.folder) : '';
+  if ('fav' in d) n.fav = !!d.fav;
+  if ('trashed' in d) n.trashed = +d.trashed || 0;
+  if ('changed' in d) n.changed = +d.changed || n.changed;
+  return n;
+}
+function normFolder(f) {
+  f = f || {};
+  const id = cleanId(f.id);
+  return { id, title: String(f.title || 'Ordner'), color: coverColor(f.color, id), parent: f.parent ? cleanId(f.parent) : '', fav: !!f.fav, changed: +f.changed || Date.now() };
+}
+// Ohne gültige Farbe bekommt jedes Notizbuch eine feste aus der Palette, auf allen Geräten dieselbe
+function coverColor(c, id) {
+  if (/^#[0-9a-f]{6}$/i.test(c || '')) return c;
+  let h = 7;
+  for (const ch of String(id)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return COVERS[h % COVERS.length][0];
 }
 function normPage(p) {
   p = p || {};
@@ -829,13 +872,12 @@ function parseInput(text, name) {
 
 function insertPages(res, asNew, replaceSame) {
   if (!res || !res.pages.length) { toast('Keine Seiten gefunden.', true); return; }
-  if (asNew) {
-    const n = normNotebook({ id: uid(), title: res.title || 'Neues Notizbuch', pages: res.pages });
+  if (asNew || nb() === NONE) {
+    // Neues Notizbuch kommt in den Ordner, der gerade offen ist (Bibliothek) oder in dem das aktuelle liegt
+    const n = normNotebook({ id: uid(), title: res.title || 'Neues Notizbuch', pages: res.pages, folder: targetFolder() });
     store.notebooks.push(n);
-    store.current = n.id;
-    undoStack.length = redoStack.length = 0; updateUndo();
-    renderBook(); save();
-    toast(`Notizbuch „${n.title}“ mit ${n.pages.length} Seiten angelegt.`);
+    openNotebook(n.id);
+    toast(`Notizbuch „${n.title}“ mit ${n.pages.length} ${n.pages.length === 1 ? 'Seite' : 'Seiten'} angelegt.`);
     return;
   }
   const n = nb();
@@ -881,7 +923,8 @@ Hier ist mein Skript:
 /* ---------- Seitenleiste, Suche, Karteikarten ---------- */
 function renderSide() {
   const n = nb();
-  $('#nbList').innerHTML = store.notebooks.map(x => `<button data-nb="${esc(x.id)}" aria-current="${x.id === n.id}">${esc(x.title)}</button>`).join('');
+  $('#sideTitle').textContent = n.title;
+  $('#sideCover').style.setProperty('--c', n.color || COVERS[0][0]);
   let chap = null, html = '';
   n.pages.forEach((p, i) => {
     if (p.chapter && p.chapter !== chap) { html += `<div class="chap">${esc(plain(p.chapter))}</div>`; }
@@ -891,7 +934,7 @@ function renderSide() {
   $('#toc').innerHTML = html;
   renderCards();
 }
-function updateCrumb() { $('#crumb').textContent = nb().title + ' · ' + nb().pages.length + ' Seiten'; }
+function updateCrumb() { const k = nb().pages.length; $('#crumb').textContent = nb().title + ' · ' + k + (k === 1 ? ' Seite' : ' Seiten'); }
 
 function scrollToPage(pid, blockId) {
   const el = $(`.page[data-p="${CSS.escape(pid)}"]`, book);
@@ -1001,12 +1044,20 @@ function setZoom(z) {
   document.documentElement.style.setProperty('--zoom', ui.zoom);
   save();
 }
-function setStatus(t) { $('#statusText').textContent = t; }
+function setStatus(t) { $('#statusText').textContent = t; $('#libStatusText').textContent = t; }
 let toastTimer;
-function toast(msg, warn) {
+// action: { label, run } zeigt einen Knopf im Hinweis, z. B. „Rückgängig“
+function toast(msg, warn, action) {
   const t = $('#toast');
   t.textContent = msg; t.classList.toggle('warn', !!warn); t.classList.add('on');
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('on'), 3200);
+  t.classList.toggle('act', !!action);
+  if (action) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.textContent = action.label;
+    b.onclick = () => { t.classList.remove('on', 'act'); action.run(); };
+    t.append(' ', b);
+  }
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('on', 'act'), action ? 6000 : 3200);
 }
 function download(name, text) {
   const a = document.createElement('a');
@@ -1014,7 +1065,14 @@ function download(name, text) {
   a.download = name; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
-function openPaste() { closeDrawers(); $('#pasteDlg').showModal(); $('#pasteText').focus(); }
+function openPaste() {
+  closeDrawers(); closeMenu();
+  const fromLib = libOpen(); // aus der Bibliothek gibt es nur „Als neues Notizbuch“
+  $('#pasteDlg [value="add"]').hidden = fromLib;
+  $('#pasteDlg [value="new"]').classList.toggle('primary', fromLib);
+  $('#pasteReplace').closest('label').hidden = fromLib;
+  $('#pasteDlg').showModal(); $('#pasteText').focus();
+}
 
 document.addEventListener('click', e => {
   const t = e.target.closest('button, a');
@@ -1023,7 +1081,6 @@ document.addEventListener('click', e => {
   else if (t.dataset.sel) selAction(t.dataset.sel);
   else if (t.dataset.color) { if (ui.tool === 'marker') ui.marker = t.dataset.color; else { ui.color = t.dataset.color; if (!['pen', 'text', 'lasso'].includes(ui.tool)) setTool('pen'); } renderSwatches(); }
   else if (t.dataset.mode) setMode(t.dataset.mode);
-  else if (t.dataset.nb) { store.current = t.dataset.nb; ui.currentPage = null; undoStack.length = redoStack.length = 0; updateUndo(); renderBook(); book.scrollTop = 0; save(); closeDrawers(); }
   else if (t.dataset.goto) { e.preventDefault(); scrollToPage(t.dataset.goto, t.dataset.block || null); }
   else if (t.dataset.layout) setLayout(t.dataset.layout);
   else if (t.dataset.pen) { ui.pen = t.dataset.pen; $$('[data-pen]').forEach(b => b.setAttribute('aria-pressed', String(b === t))); save(); }
@@ -1071,15 +1128,6 @@ $('#exportBtn').onclick = () => {
   const n = nb();
   download(n.title.replace(/[^\wäöüÄÖÜß-]+/g, '_') + '.xnotes.json', JSON.stringify({ format: 'xnotes', version: 1, ...n }, null, 1));
 };
-$('#newNb').onclick = () => {
-  const title = prompt('Name des Notizbuchs:', 'Neues Notizbuch');
-  if (!title) return;
-  const n = normNotebook({ id: uid(), title: title.trim(), pages: [blankPage('Erste Seite')] });
-  store.notebooks.push(n); store.current = n.id;
-  undoStack.length = redoStack.length = 0; updateUndo();
-  renderBook(); save(); closeDrawers();
-  toast('Leeres Notizbuch angelegt. Füge Seiten von Claude ein oder schreib los.');
-};
 $('#addBlank').onclick = () => {
   const n = nb();
   const p = blankPage('Notizen');
@@ -1093,15 +1141,13 @@ $('#delPage').onclick = () => {
   const p = pageById(ui.currentPage);
   if (!p || !confirm(`Seite „${plain(p.title)}“ samt Handschrift löschen?`)) return;
   n.pages = n.pages.filter(x => x.id !== p.id);
-  if (!n.pages.length) {
-    if (store.notebooks.length > 1 && confirm('Das Notizbuch ist jetzt leer. Ganz löschen?')) {
-      store.notebooks = store.notebooks.filter(x => x.id !== n.id); store.current = store.notebooks[0].id;
-    } else n.pages.push(blankPage());
-  }
+  const empty = !n.pages.length;
+  if (empty) n.pages.push(blankPage());
   ui.currentPage = null;
   undoStack.splice(0, undoStack.length, ...undoStack.filter(u => u.pid !== p.id));
   redoStack.length = 0; updateUndo();
   renderBook(); save();
+  if (empty && confirm('Das Notizbuch ist jetzt leer. In den Papierkorb legen?')) trashItems([n]);
 };
 $('#clearInk').onclick = () => {
   const p = pageById(ui.currentPage);
@@ -1113,6 +1159,7 @@ $('#clearInk').onclick = () => {
 };
 document.addEventListener('keydown', e => {
   if (e.target.closest('input, textarea')) return;
+  if (libOpen() || $('#start').hidden === false) return; // Kürzel gelten nur im Notizbuch (die Bibliothek hat eigene)
   const mod = e.metaKey || e.ctrlKey;
   if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
   else if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); }
@@ -1124,25 +1171,13 @@ document.addEventListener('keydown', e => {
   }
 });
 $('#shapesOn').onchange = e => { ui.shapes = e.target.checked; save(); };
-$('#renameNb').onclick = () => {
-  const n = nb(), title = prompt('Neuer Name des Notizbuchs:', n.title);
-  if (!title || !title.trim()) return;
-  n.title = title.trim(); renderSide(); updateCrumb(); save();
-};
-$('#delNb').onclick = () => {
-  const n = nb();
-  if (!confirm(`Notizbuch „${n.title}“ mit allen ${n.pages.length} Seiten und der Handschrift löschen? Das gilt auf allen Geräten.`)) return;
-  store.notebooks = store.notebooks.filter(x => x !== n);
-  if (!store.notebooks.length) store.notebooks.push(normNotebook({ id: uid(), title: 'Mein Notizbuch', pages: [blankPage('Erste Seite')] }));
-  store.current = store.notebooks[0].id;
-  ui.currentPage = null; undoStack.length = redoStack.length = 0; updateUndo();
-  renderBook(); save();
-  toast('Notizbuch gelöscht.');
-};
+$('#renameNb').onclick = () => { closeDrawers(); renameItem(nb()); };
+$('#delNb').onclick = () => trashItems([nb()]);
 
 /* Alles neu zeichnen, z. B. nach dem Wechsel des Kontos oder neuen Daten aus der Cloud */
 function renderAll() {
-  if (!store.notebooks.some(n => n.id === store.current)) store.current = store.notebooks[0].id;
+  const cur = store.notebooks.find(n => n.id === store.current);
+  if (!cur || cur.trashed) store.current = null; // offenes Notizbuch gelöscht oder im Papierkorb: zurück in die Bibliothek
   $('#penOnly').checked = ui.penOnly;
   $('#shapesOn').checked = ui.shapes;
   $$('[data-pen]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.pen === ui.pen)));
@@ -1152,4 +1187,5 @@ function renderAll() {
   renderBook();
   syncPageControls();
   updateUndo();
+  applyView();
 }

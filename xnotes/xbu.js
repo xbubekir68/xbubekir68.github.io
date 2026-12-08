@@ -38,8 +38,12 @@ async function importFile(f) {
 
 /* ---------- Dialog „Mit xbu gestalten“ ---------- */
 let xbuFile = null, xbuTarget = 'new', xbuBusy = false;
+function setXbuTarget(t) { xbuTarget = t; $$('[data-target]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.target === t))); }
 function openXbu(file) {
-  closeDrawers();
+  closeDrawers(); closeMenu();
+  const fromLib = libOpen(); // aus der Bibliothek entsteht immer ein neues Notizbuch
+  $('#xbuForm [role="radiogroup"]').hidden = fromLib;
+  if (fromLib) setXbuTarget('new');
   setXbuFile(file || null);
   $('#xbuMsg').textContent = '';
   $('#xbuMsg').className = 'status-line';
@@ -152,7 +156,7 @@ $('#xbuClear').onclick = () => setXbuFile(null);
 $('#xbuCancel').onclick = () => $('#xbuDlg').close();
 $('#xbuLocal').onclick = localSlides;
 $('#xbuForm').onsubmit = e => { e.preventDefault(); runXbu(); };
-$$('[data-target]').forEach(b => b.onclick = () => { xbuTarget = b.dataset.target; $$('[data-target]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); });
+$$('[data-target]').forEach(b => b.onclick = () => setXbuTarget(b.dataset.target));
 $('#xbuDlg').addEventListener('cancel', e => { if (xbuBusy) e.preventDefault(); }); // nicht mitten im Gestalten schließen
 // Datei auf den Dialog ziehen
 const drop = $('#xbuDrop');

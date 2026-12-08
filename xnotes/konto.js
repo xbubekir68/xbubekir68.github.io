@@ -49,13 +49,17 @@ function switchStore(id) {
   undoStack.length = redoStack.length = 0;
   ui.currentPage = null;
   let moved = 0;
-  if (guest) { // was im Gastmodus entstanden ist, kommt mit ins Konto (das unveränderte Beispiel nicht)
+  if (guest) { // was im Gastmodus entstanden ist, kommt mit ins Konto (das unveränderte Beispiel nicht), Ordner eingeschlossen
+    const fmap = {};
+    for (const f of guest.folders || []) fmap[f.id] = store.folders.some(x => x.id === f.id) ? uid() : f.id;
+    for (const f of guest.folders || []) store.folders.push({ ...f, id: fmap[f.id], parent: fmap[f.parent] ?? f.parent });
     for (const n of guest.notebooks) {
       if (isSample(n)) continue;
       if (store.notebooks.some(x => x.id === n.id)) n.id = uid();
+      if (n.folder in fmap) n.folder = fmap[n.folder];
       store.notebooks.push(n); moved++;
     }
-    if (moved) localStorage.removeItem(GUEST_KEY);
+    if (moved || (guest.folders || []).length) localStorage.removeItem(GUEST_KEY);
   }
   renderAll();
   persist(true);
@@ -214,7 +218,7 @@ function syncDetail(left) {
 const dotClass = () => ({ guest: 'off', busy: 'busy', offline: 'off', locked: 'bad', error: 'bad' }[syncState] || '');
 function setSync(state) {
   syncState = state;
-  $('#dot').className = 'dot ' + dotClass();
+  $('#dot').className = $('#libDot').className = 'dot ' + dotClass();
   setStatus(syncLabel());
 }
 function onSaved() { // nach jedem Speichern: kurz warten, dann hochladen
@@ -283,9 +287,18 @@ async function syncRun() {
 // Zeilen vom Server übernehmen. Die neuere Fassung gewinnt (updated); was hier neuer ist, geht danach hoch.
 function applyRows(rows) {
   const S = store.sync, applied = new Set(), touchedNb = new Set(), changedPages = new Set(), gone = new Set();
+  let touchedFd = false;
   S.order = S.order || {};
   for (const r of rows) {
     if (S.dirty[r.id] && S.dirty[r.id] >= r.updated) continue;
+    if (r.id.startsWith('fd:')) { // Ordner der Bibliothek
+      const fid = r.id.slice(3), i = store.folders.findIndex(f => f.id === fid);
+      if (r.deleted) { if (i >= 0) store.folders.splice(i, 1); }
+      else if (r.data) { const f = normFolder({ ...r.data, id: fid }); if (i >= 0) store.folders[i] = f; else store.folders.push(f); }
+      delete S.dirty[r.id];
+      applied.add(r.id); touchedFd = true;
+      continue;
+    }
     const isNb = r.id.startsWith('nb:'), isPg = r.id.startsWith('pg:');
     if (!isNb && !isPg) continue;
     const rest = r.id.slice(3), k = rest.indexOf(':');
@@ -294,13 +307,14 @@ function applyRows(rows) {
     if (isNb && r.deleted) {
       if (n) { store.notebooks = store.notebooks.filter(x => x !== n); gone.add(nbId); }
     } else if (isNb && r.data) {
-      if (!n) { n = { id: nbId, title: '', pages: [] }; store.notebooks.push(n); }
+      if (!n) { n = emptyNb(nbId, ''); store.notebooks.push(n); }
       n.title = String(r.data.title || 'Notizbuch');
+      applyMeta(n, r.data);
       S.order[nbId] = Array.isArray(r.data.pages) ? r.data.pages : [];
     } else if (isPg && r.deleted) {
       if (n) n.pages = n.pages.filter(p => p.id !== pgId);
     } else if (isPg && r.data) {
-      if (!n) { n = { id: nbId, title: 'Notizbuch', pages: [] }; store.notebooks.push(n); }
+      if (!n) { n = emptyNb(nbId, 'Notizbuch'); store.notebooks.push(n); }
       const p = normPage({ ...r.data, id: pgId }), i = n.pages.findIndex(x => x.id === pgId);
       if (i >= 0) n.pages[i] = p; else n.pages.push(p);
     }
@@ -322,7 +336,7 @@ function applyRows(rows) {
       gone.add(SAMPLE_ID); touchedNb.add(SAMPLE_ID);
     }
   }
-  if (!touchedNb.size) return;
+  if (!touchedNb.size && !touchedFd) return;
   // Übernommenes als bekannt merken, damit es nicht als eigene Änderung zurückgeht
   const cur = rowsOf(store);
   const known = id => { if (S.dirty[id]) return; if (id in cur) S.sig[id] = XLib.hash(cur[id]); else delete S.sig[id]; };
@@ -330,14 +344,15 @@ function applyRows(rows) {
   touchedNb.forEach(id => known('nb:' + id));
   for (const k of Object.keys(S.sig)) if (gone.has(k.slice(3).split(':')[0]) && !S.dirty[k]) delete S.sig[k];
   for (const k of Object.keys(S.order)) if (gone.has(k)) delete S.order[k];
-  if (!store.notebooks.length) store.notebooks.push(normNotebook({ id: uid(), title: 'Mein Notizbuch', pages: [blankPage('Erste Seite')] }));
   // Neu zeichnen, die Leseposition bleibt
   undoStack.splice(0, undoStack.length, ...undoStack.filter(u => !changedPages.has(u.pid)));
   redoStack.splice(0, redoStack.length, ...redoStack.filter(u => !changedPages.has(u.pid)));
   const top = book.scrollTop, curNb = store.current;
-  if (touchedNb.has(curNb) || !store.notebooks.some(n => n.id === curNb)) { renderAll(); book.scrollTop = top; }
-  else { renderSide(); updateCrumb(); }
+  if (curNb && (touchedNb.has(curNb) || !store.notebooks.some(n => n.id === curNb && !n.trashed))) { renderAll(); book.scrollTop = top; }
+  else { renderSide(); updateCrumb(); if (libOpen()) renderLib(); }
 }
+// Notizbuch, von dem erst Seiten oder nur die Kopfzeile aus der Cloud da sind
+function emptyNb(id, title) { return { id, title, pages: [], color: coverColor('', id), folder: '', fav: false, trashed: 0, changed: Date.now() }; }
 addEventListener('online', () => sync());
 addEventListener('offline', () => { if (session) setSync('offline'); });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') sync(); else if (session) persist(true); });
@@ -349,6 +364,7 @@ setTool('pen');
 setMode(ui.mode || 'schreiben');
 closeDrawers();
 renderAll();
+if (ui.view === 'nb') history.pushState({ xnotes: 'nb', id: store.current }, ''); // Zurück führt in die Bibliothek
 setSync(syncState);
 document.fonts && document.fonts.ready.then(() => $$('.page', book).forEach(renderOverlay));
 if (peekUser() || recovery || linkErr || /access_token|type=/.test(location.hash)) {

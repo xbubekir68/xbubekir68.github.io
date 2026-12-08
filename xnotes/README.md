@@ -12,6 +12,19 @@ Lern- und Notizen-App, powered by xbu: Aus deinem Material werden gestaltete Ler
 - **Cloud-Sync:** Jedes Notizbuch und jede Seite ist eine Zeile in `public.xnotes` (siehe `server/xnotes.sql`). Bei Konflikten gewinnt die neueste Änderung. Abgeglichen wird kurz nach jeder Änderung, alle 60 Sekunden, beim Zurückkehren in den Tab und wenn das Netz wieder da ist. Offline wird lokal weitergearbeitet. Der Punkt oben rechts zeigt den Stand.
 - Gast-Notizbücher werden beim ersten Anmelden ins Konto übernommen.
 
+## Bibliothek
+
+Nach dem Öffnen zeigt xnotes alle Notizbücher, aufgebaut wie die Dokumente-Ansicht von Goodnotes. Antippen öffnet ein Notizbuch, das Haus oben links führt zurück. Die App merkt sich, auf welcher Seite du warst.
+
+- **Dokumente:** Ordner und Notizbücher als Raster mit Cover, Name und Datum der letzten Änderung. Ordner lassen sich ineinander schachteln, der Pfad steht über dem Titel.
+- **Neu:** Notizbuch (Name und Cover-Farbe), Ordner, Mit xbu gestalten, Datei importieren, Markdown einfügen. Neues landet im Ordner, der gerade offen ist.
+- **Menü am Namen** (auch Rechtsklick oder lange drücken): Öffnen, Umbenennen, Farbe, Zu Favoriten, Verschieben, Duplizieren, Exportieren, In den Papierkorb.
+- **Sortieren** nach Datum oder Name, Ordner stehen vorne. **Suchen** findet Notizbücher und Ordner in allen Ordnern.
+- **Auswählen:** mehrere Objekte auf einmal verschieben, zu Favoriten machen oder löschen. Am Rechner geht Verschieben auch per Ziehen auf einen Ordner, auf den Pfad oder auf „Dokumente“.
+- **Favoriten:** alle Notizbücher und Ordner mit Stern.
+- **Papierkorb:** Gelöschte Notizbücher bleiben dort, bis du sie endgültig löschst. Ein gelöschter Ordner nimmt seine Notizbücher mit. Direkt nach dem Löschen gibt es „Rückgängig“.
+- Ordner, Farben, Favoriten und Papierkorb gleichen sich wie die Seiten über das Konto ab.
+
 ## Was die App kann
 
 - **Mit xbu gestalten:** PDF, PowerPoint (`.pptx`), Fotos von Mitschriften oder Text hochladen. xbu (Gemini über die Supabase-Funktion `gemini`) macht daraus Lernseiten. Das geht als neues Notizbuch oder angehängt ans aktuelle. Folien lassen sich auch ohne KI übernehmen, eine Seite pro Folie.
@@ -51,9 +64,10 @@ Lern- und Notizen-App, powered by xbu: Aus deinem Material werden gestaltete Ler
 
 | Datei | Inhalt |
 | --- | --- |
-| `index.html` | Startseite, App, Dialoge |
+| `index.html` | Startseite, Bibliothek, App, Dialoge |
 | `app.css` | Stile in den Farben von xbu |
 | `app.js` | Seiten, Zeichnen, Werkzeuge, Speichern |
+| `library.js` | Bibliothek: Ordner, Notizbücher, Favoriten, Papierkorb, Wechsel ins Notizbuch |
 | `lib.js` | Reine Helfer: Formerkennung, Lasso, `.pptx` lesen, Seite als Markdown. Test: `node xnotes/lib.test.mjs` |
 | `xbu.js` | KI: gestalten, verbessern, fragen |
 | `konto.js` | Anmeldung, Startseite, Cloud-Sync. Startet die App. |
@@ -76,7 +90,7 @@ Absatz mit ==Fachbegriff==, **fett** und `Code`
 ## Datenformat
 
 ```js
-{ id, title, pages: [{
+{ id, title, color, folder, fav, trashed, changed, pages: [{
   id, chapter, title, layout: 'buch' | 'zettel', blank,
   blocks: [{ id, type: 'text' | 'heading' | 'callout' | 'list' | 'table' | 'code' | 'exercise', ... }],
   ink:   [{ id, b: blockId, tool: 'pen' | 'marker', color, w, pts: [[x, y, druck], ...] }],
@@ -84,6 +98,8 @@ Absatz mit ==Fachbegriff==, **fett** und `Code`
   texts: [{ id, b: blockId, x, y, fs, color, text }]
 }]}
 ```
+
+Ordner: `{ id, title, color, parent, fav, changed }`. `folder` und `parent` sind Ordner-IDs, leer heißt oberste Ebene. `trashed` ist der Zeitpunkt des Löschens (0 = nicht im Papierkorb), `changed` der der letzten Änderung (ms).
 
 `x`, `y`, `w`, `h` und `fs` beziehen sich auf die linke obere Ecke des Blocks und sind in Blockbreiten gemessen. `_t` steht für den Seitentitel, `_page` für die ganze Seite (leere Seiten).
 

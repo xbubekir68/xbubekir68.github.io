@@ -1,0 +1,588 @@
+/* xnotes – Bibliothek: Notizbücher und Ordner wählen, aufgebaut wie die Dokumente-Ansicht von Goodnotes.
+   Bereiche: Dokumente (Ordner, auch verschachtelt), Favoriten, Papierkorb. Dazu Neu, Sortieren, Auswählen und Suchen.
+   Daten: store.folders = [{ id, title, color, parent, fav, changed }]; am Notizbuch color, folder, fav, trashed, changed.
+   Ordner gehen als Zeilen „fd:<id>“ in die Cloud (konto.js), die Felder am Notizbuch stehen in seiner Zeile „nb:<id>“. */
+'use strict';
+
+const lib = { view: 'docs', folder: '', select: false, picked: new Set(), q: '' };
+const libOpen = () => !$('#lib').hidden;
+const folderById = id => id ? store.folders.find(f => f.id === id) || null : null;
+const nbById = id => store.notebooks.find(n => n.id === id) || null;
+const isFolder = x => !Array.isArray(x.pages);
+const keyOf = x => (isFolder(x) ? 'fd:' : 'nb:') + x.id;
+const byKey = k => k.startsWith('fd:') ? folderById(k.slice(3)) : nbById(k.slice(3));
+const CHEV = '<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg>';
+const STAR = '<svg class="star" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.6l2.5 5.1 5.6.8-4 3.9 1 5.6-5.1-2.6-5 2.6.9-5.6-4-3.9 5.6-.8z"/></svg>';
+const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ---------- Ordnerbaum ---------- */
+// Elternordner, der wirklich existiert. Fehlt er oder steckt der Ordner in einer Schleife (zwei Geräte verschieben gleichzeitig), liegt er oben.
+function liveParent(f) {
+  if (!f.parent || !folderById(f.parent)) return '';
+  const seen = new Set();
+  for (let p = f.parent; p;) {
+    if (p === f.id) return '';
+    if (seen.has(p)) break; // Schleife weiter oben, nicht durch diesen Ordner
+    seen.add(p);
+    const pf = folderById(p);
+    if (!pf) break;
+    p = pf.parent;
+  }
+  return f.parent;
+}
+const nbFolder = n => folderById(n.folder) ? n.folder : '';
+function subtree(id) { // der Ordner und alle darin, beliebig tief
+  const out = new Set([id]);
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const f of store.folders) if (!out.has(f.id) && out.has(liveParent(f))) { out.add(f.id); grew = true; }
+  }
+  return out;
+}
+function pathOf(id) { // Ordner von oben bis einschließlich id
+  const out = [];
+  for (let f = folderById(id); f && out.length < 50; f = folderById(liveParent(f))) out.unshift(f);
+  return out;
+}
+const childFolders = id => store.folders.filter(f => liveParent(f) === id);
+const childNotebooks = id => store.notebooks.filter(n => !n.trashed && nbFolder(n) === id);
+function folderDate(f) { // jüngste Änderung im Ordner und allem darin
+  const ids = subtree(f.id);
+  let t = 0;
+  for (const x of store.folders) if (ids.has(x.id)) t = Math.max(t, x.changed);
+  for (const n of store.notebooks) if (!n.trashed && ids.has(nbFolder(n))) t = Math.max(t, n.changed);
+  return t;
+}
+const dateOf = x => isFolder(x) ? folderDate(x) : lib.view === 'trash' && !lib.q ? x.trashed : x.changed;
+function fmtDate(t, dayOnly) { // als HTML: die Uhrzeit fällt auf schmalen Bildschirmen weg
+  if (!t) return '';
+  const d = new Date(t), day = d.toLocaleDateString('de-DE', { day: 'numeric', month: 'short', year: 'numeric' });
+  return dayOnly ? day : day + `<span class="d-time"> um ${d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}</span>`;
+}
+const whereOf = x => { const id = isFolder(x) ? liveParent(x) : nbFolder(x); return 'in ' + (id ? pathOf(id).map(f => f.title).join(' › ') : 'Dokumente'); };
+function sortItems(list) {
+  const byName = (a, b) => a.title.localeCompare(b.title, 'de', { numeric: true, sensitivity: 'base' });
+  const cmp = ui.sort === 'name' ? byName : (a, b) => dateOf(b) - dateOf(a) || byName(a, b);
+  return [...list.filter(isFolder).sort(cmp), ...list.filter(x => !isFolder(x)).sort(cmp)]; // Ordner zuerst, wie in Goodnotes
+}
+
+/* ---------- Darstellung ---------- */
+function folderArt() {
+  return `<svg class="fd-art" viewBox="0 0 120 96" aria-hidden="true"><path class="fd-back" d="M6 16a8 8 0 0 1 8-8h25.5a8 8 0 0 1 6.3 3.1L51.5 18H106a8 8 0 0 1 8 8v56a8 8 0 0 1-8 8H14a8 8 0 0 1-8-8z"/><rect class="fd-front" x="6" y="25" width="108" height="65" rx="8"/><path class="fd-hl" d="M14 25.8h92"/></svg>`;
+}
+const coverArt = n => `<span class="cov"><span class="cov-label">${esc(n.title)}</span></span>`;
+function itemHTML(x) {
+  const fd = isFolder(x), key = keyOf(x), picked = lib.picked.has(key), trash = !fd && x.trashed;
+  const count = fd ? childFolders(x.id).length + childNotebooks(x.id).length : x.pages.length;
+  const what = fd ? `Ordner ${x.title}, ${count} ${count === 1 ? 'Objekt' : 'Objekte'}` : `Notizbuch ${x.title}, ${count} ${count === 1 ? 'Seite' : 'Seiten'}`;
+  const sub = lib.q ? esc(whereOf(x)) : trash ? 'Gelöscht am ' + fmtDate(x.trashed, true) : fmtDate(dateOf(x));
+  const drag = !trash && !lib.select && matchMedia('(pointer: fine)').matches ? ' draggable="true"' : '';
+  return `<div class="item ${fd ? 'is-fd' : 'is-nb'}${picked ? ' picked' : ''}" role="listitem" data-key="${esc(key)}"${drag}>
+    <button type="button" class="thumb" data-open="${esc(key)}" style="--c:${esc(x.color)}" aria-label="${esc(what)}"${lib.select ? ` aria-pressed="${picked}"` : ''}>
+      <span class="art">${fd ? folderArt() : coverArt(x)}${x.fav && !trash ? STAR : ''}${lib.select ? '<span class="pick" aria-hidden="true"></span>' : ''}</span>
+    </button>
+    <button type="button" class="iname" data-menu="${esc(key)}" aria-haspopup="menu" aria-label="${esc(x.title)}: Optionen"><span>${esc(x.title)}</span>${CHEV}</button>
+    <div class="idate">${sub}</div>
+  </div>`;
+}
+function renderLib() {
+  if (lib.folder && !folderById(lib.folder)) lib.folder = '';
+  for (const k of [...lib.picked]) if (!byKey(k)) lib.picked.delete(k);
+  const q = lib.q.trim().toLowerCase(), trashed = store.notebooks.filter(n => n.trashed);
+  let title, items, empty;
+  if (q) {
+    title = 'Suche';
+    items = [...store.folders, ...store.notebooks.filter(n => !n.trashed)].filter(x => x.title.toLowerCase().includes(q));
+    empty = `<p>Nichts gefunden für „${esc(lib.q.trim())}“.</p>`;
+  } else if (lib.view === 'fav') {
+    title = 'Favoriten';
+    items = [...store.folders.filter(f => f.fav), ...store.notebooks.filter(n => n.fav && !n.trashed)];
+    empty = '<p><b>Noch keine Favoriten.</b> Tipp auf den Namen eines Notizbuchs oder Ordners und wähle „Zu Favoriten“.</p>';
+  } else if (lib.view === 'trash') {
+    title = 'Papierkorb';
+    items = trashed;
+    empty = '<p><b>Der Papierkorb ist leer.</b> Gelöschte Notizbücher bleiben hier, bis du sie endgültig löschst.</p>';
+  } else {
+    title = lib.folder ? folderById(lib.folder).title : 'Dokumente';
+    items = [...childFolders(lib.folder), ...childNotebooks(lib.folder)];
+    empty = lib.folder
+      ? '<p><b>Dieser Ordner ist leer.</b></p><div class="row-btns"><button type="button" class="chip primary" data-do="newNb">Neues Notizbuch</button><button type="button" class="chip" data-do="newFd">Neuer Ordner</button></div>'
+      : '<p><b>Noch keine Notizbücher.</b> Leg ein Notizbuch oder einen Ordner an, oder lass xbu aus deinem Skript Lernseiten gestalten.</p><div class="row-btns"><button type="button" class="chip primary" data-do="newNb">Neues Notizbuch</button><button type="button" class="chip" data-do="xbu">Mit xbu gestalten</button></div>';
+  }
+  items = sortItems(items);
+  $$('[data-libview]').forEach(b => { if (b.dataset.libview === lib.view && !q) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+  $('#trashCount').textContent = trashed.length || '';
+  $('#libTitle').textContent = title;
+  const crumbs = !q && lib.view === 'docs' && lib.folder ? [{ id: '', title: 'Dokumente' }, ...pathOf(lib.folder).slice(0, -1)] : [];
+  $('#libCrumbs').innerHTML = crumbs.map(f => `<button type="button" data-crumb="${esc(f.id)}">${esc(f.title)}</button><span aria-hidden="true">›</span>`).join('');
+  $('#libCrumbs').hidden = !crumbs.length;
+  $('#libNew').hidden = !!q || lib.view !== 'docs';
+  $('#libEmptyTrash').hidden = !!q || lib.view !== 'trash' || !trashed.length;
+  $('#libSortText').textContent = ui.sort === 'name' ? 'Name' : 'Datum';
+  $('#libSelect').hidden = !items.length && !lib.select;
+  $('#libSelect').setAttribute('aria-pressed', String(lib.select));
+  $('#libGrid').innerHTML = items.map(itemHTML).join('');
+  $('#libGrid').classList.toggle('selecting', lib.select);
+  $('#libEmpty').innerHTML = empty;
+  $('#libEmpty').hidden = !!items.length;
+  renderSelBar();
+}
+
+/* ---------- Bibliothek und Notizbuch wechseln ---------- */
+function applyView() {
+  const on = ui.view !== 'nb' || nb() === NONE || !!nb().trashed;
+  if (on) ui.view = 'lib';
+  $('#lib').hidden = !on;
+  document.body.classList.toggle('in-lib', on);
+  for (const el of [$('.top'), $('.layout'), $('.toolbar')]) el.inert = on; // das Notizbuch dahinter ist nicht erreichbar
+  if (on) renderLib(); else { closeMenu(); endSelect(); }
+}
+function openNotebook(id, fromHistory) {
+  const n = nbById(id);
+  if (!n || n.trashed) return;
+  if (editing) finishText();
+  clearSel(); closeMenu(); endSelect();
+  if (store.current !== id || !$('.page', book)) {
+    store.current = id; ui.currentPage = null;
+    undoStack.length = redoStack.length = 0; updateUndo();
+    renderBook();
+  }
+  ui.view = 'nb';
+  applyView();
+  // Weiterlesen, wo man aufgehört hat
+  const pid = ui.pos[id], el = pid && $(`.page[data-p="${CSS.escape(pid)}"]`, book);
+  if (el) el.scrollIntoView({ block: 'start' }); else book.scrollTop = 0;
+  trackPage(); syncPageControls();
+  if (!fromHistory) history.pushState({ xnotes: 'nb', id }, '');
+  save();
+}
+function showLibrary() {
+  if (editing) finishText();
+  clearSel(); closeDrawers();
+  const n = nb();
+  if (ui.view === 'nb' && n !== NONE) { // zurück in den Ordner, aus dem das Notizbuch kam
+    if (ui.currentPage) ui.pos[n.id] = ui.currentPage;
+    lib.view = 'docs'; lib.folder = nbFolder(n); lib.q = '';
+    $('#libSearch').value = ''; $('#libSearchBox').hidden = true; $('#libSearchBtn').setAttribute('aria-expanded', 'false');
+  }
+  ui.view = 'lib';
+  applyView();
+  save();
+}
+function goHome() { if (history.state?.xnotes === 'nb') history.back(); else showLibrary(); }
+addEventListener('popstate', e => {
+  const st = e.state, n = st?.xnotes === 'nb' ? nbById(st.id) : null;
+  if (n && !n.trashed) { if (ui.view !== 'nb' || store.current !== n.id) openNotebook(n.id, true); }
+  else if (ui.view === 'nb') showLibrary();
+});
+// Ordner für ein neues Notizbuch: der offene Ordner der Bibliothek, sonst der Ordner des offenen Notizbuchs
+function targetFolder() {
+  if (libOpen()) return lib.view === 'docs' && !lib.q.trim() ? lib.folder : '';
+  return nbFolder(nb());
+}
+function goFolder(id) {
+  lib.view = 'docs'; lib.folder = id; endSelect(false); clearSearch(false);
+  renderLib();
+  $('#libMain').scrollTop = 0;
+}
+
+/* ---------- Anlegen, ändern, verschieben, löschen ---------- */
+function newNotebook() {
+  askName({ title: 'Neues Notizbuch', value: 'Unbenanntes Notizbuch', color: COVERS[0][0], kind: 'nb', go: 'Erstellen' }, (title, color) => {
+    const n = normNotebook({ id: uid(), title, color, folder: targetFolder(), pages: [blankPage('Erste Seite')] });
+    store.notebooks.push(n);
+    openNotebook(n.id);
+  });
+}
+function newFolder() {
+  askName({ title: 'Neuer Ordner', value: 'Neuer Ordner', color: COVERS[1][0], kind: 'fd', go: 'Erstellen' }, (title, color) => {
+    store.folders.push(normFolder({ id: uid(), title, color, parent: targetFolder() }));
+    save(); renderLib();
+  });
+}
+function renameItem(x) {
+  const fd = isFolder(x);
+  askName({ title: fd ? 'Ordner bearbeiten' : 'Notizbuch bearbeiten', value: x.title, color: x.color, kind: fd ? 'fd' : 'nb', go: 'Speichern' }, (title, color) => {
+    if (title !== x.title) x.changed = Date.now();
+    x.title = title; x.color = color;
+    afterChange(x);
+  });
+}
+function afterChange(x) {
+  save();
+  if (libOpen()) renderLib();
+  if (!isFolder(x) && x.id === store.current) { renderSide(); updateCrumb(); }
+}
+function setColor(x, c) { x.color = c; afterChange(x); }
+function toggleFav(list) {
+  const on = !list.every(x => x.fav);
+  list.forEach(x => { x.fav = on; });
+  save(); renderLib();
+  toast(on ? (list.length === 1 ? `„${list[0].title}“ ist jetzt ein Favorit.` : `${list.length} Favoriten hinzugefügt.`) : 'Aus den Favoriten entfernt.');
+}
+function duplicate(n) {
+  const c = normNotebook({ ...clone(n), id: uid(), title: n.title + ' (Kopie)', fav: false, trashed: 0, changed: Date.now() });
+  c.pages.forEach(p => { p.id = uid(); });
+  store.notebooks.splice(store.notebooks.indexOf(n) + 1, 0, c);
+  save(); renderLib();
+  toast(`„${c.title}“ angelegt.`);
+}
+function exportNb(n) {
+  download(n.title.replace(/[^\wäöüÄÖÜß-]+/g, '_') + '.xnotes.json', JSON.stringify({ format: 'xnotes', version: 1, ...n }, null, 1));
+}
+function moveItems(list, target) {
+  let n = 0;
+  for (const x of list) {
+    if (isFolder(x)) { if (subtree(x.id).has(target) || x.parent === target) continue; x.parent = target; n++; }
+    else if (nbFolder(x) !== target) { x.folder = target; n++; }
+  }
+  if (!n) return;
+  save(); endSelect(false); renderLib();
+  toast(`${list.length === 1 ? `„${list[0].title}“` : n + ' Objekte'} verschoben nach „${target ? folderById(target).title : 'Dokumente'}“.`);
+}
+// Notizbücher in den Papierkorb; ein gelöschter Ordner nimmt alle Notizbücher darin mit, mit „Rückgängig“
+function trashItems(list) {
+  const now = Date.now(), nbs = new Set(), fds = new Set();
+  for (const x of list) { if (isFolder(x)) subtree(x.id).forEach(id => fds.add(id)); else if (!x.trashed) nbs.add(x); }
+  for (const n of store.notebooks) if (!n.trashed && fds.has(nbFolder(n))) nbs.add(n);
+  if (!nbs.size && !fds.size) return;
+  const before = { folders: clone(store.folders), nbs: [...nbs].map(n => [n, n.folder]) };
+  if (ui.view === 'nb' && nbs.has(nb())) showLibrary();
+  nbs.forEach(n => { n.trashed = now; });
+  store.folders = store.folders.filter(f => !fds.has(f.id));
+  save(); endSelect(false);
+  if (libOpen()) renderLib();
+  const one = list.length === 1 ? list[0] : null, inTrash = nbs.size === 1 ? '1 Notizbuch' : nbs.size + ' Notizbücher';
+  const msg = one && !isFolder(one) ? `„${one.title}“ liegt im Papierkorb.`
+    : !fds.size ? `${inTrash} im Papierkorb.`
+      : (one ? `Ordner „${one.title}“` : `${list.length} Objekte`) + ` gelöscht${nbs.size ? `, ${inTrash} im Papierkorb` : ''}.`;
+  toast(msg, false, {
+    label: 'Rückgängig', run: () => {
+      store.folders = before.folders.map(normFolder);
+      for (const [n, folder] of before.nbs) { n.trashed = 0; n.folder = folder; }
+      save(); if (libOpen()) renderLib();
+    }
+  });
+}
+function restoreItems(list) {
+  for (const n of list) { n.trashed = 0; if (!folderById(n.folder)) n.folder = ''; }
+  save(); endSelect(false); renderLib();
+  toast(list.length === 1 ? `„${list[0].title}“ ist wieder da.` : `${list.length} Notizbücher wiederhergestellt.`);
+}
+function deleteForever(list, asked) {
+  if (!list.length) return;
+  if (!asked && !confirm(list.length === 1
+    ? `„${list[0].title}“ endgültig löschen? Das gilt auf allen Geräten und lässt sich nicht rückgängig machen.`
+    : `${list.length} Notizbücher endgültig löschen? Das gilt auf allen Geräten und lässt sich nicht rückgängig machen.`)) return;
+  const gone = new Set(list.map(n => n.id));
+  store.notebooks = store.notebooks.filter(n => !gone.has(n.id));
+  gone.forEach(id => delete ui.pos[id]);
+  if (gone.has(store.current)) { store.current = null; renderBook(); }
+  save(); endSelect(false); renderLib();
+  toast(list.length === 1 ? 'Endgültig gelöscht.' : `${list.length} Notizbücher endgültig gelöscht.`);
+}
+
+/* ---------- Menüs ---------- */
+let menuFor = null;
+// items: { label, run, danger, check } · { sep: true } · { head } · { colors, current, run }
+function openMenu(anchor, items, at, id) {
+  closeMenu();
+  const m = $('#menu');
+  m.innerHTML = items.map((it, i) => it.sep ? '<div class="m-sep" role="separator"></div>'
+    : it.head ? `<div class="m-head">${esc(it.head)}</div>`
+      : it.colors ? `<div class="m-colors" role="group" aria-label="Farbe">${COVERS.map(([c, name]) => `<button type="button" role="menuitemradio" aria-checked="${c === it.current}" aria-label="${name}" style="--c:${c}" data-mi="${i}" data-cover="${c}"></button>`).join('')}</div>`
+        : `<button type="button" role="${it.check != null ? 'menuitemcheckbox' : 'menuitem'}"${it.check != null ? ` aria-checked="${!!it.check}"` : ''} class="${it.danger ? 'danger' : ''}" data-mi="${i}">${esc(it.label)}</button>`).join('');
+  m._items = items;
+  m.hidden = false;
+  const r = anchor.getBoundingClientRect(), mw = m.offsetWidth, mh = m.offsetHeight, vw = innerWidth, vh = innerHeight;
+  let x = at ? at.x : r.left + r.width / 2 - mw / 2, y = at ? at.y : r.bottom + 6;
+  if (!at && y + mh > vh - 10) y = r.top - mh - 6;
+  x = Math.max(10, Math.min(x, vw - mw - 10));
+  y = Math.max(10, Math.min(y, vh - mh - 10));
+  Object.assign(m.style, { left: x + 'px', top: y + 'px' });
+  menuFor = { anchor, id };
+  anchor.setAttribute('aria-expanded', 'true');
+  ($('[data-mi]', m) || m).focus({ preventScroll: true });
+}
+function closeMenu() {
+  const m = $('#menu');
+  if (!m || m.hidden) return;
+  m.hidden = true;
+  if (menuFor) { menuFor.anchor.setAttribute('aria-expanded', 'false'); }
+  menuFor = null;
+}
+$('#menu').addEventListener('click', e => {
+  const b = e.target.closest('[data-mi]');
+  if (!b) return;
+  const it = $('#menu')._items[+b.dataset.mi];
+  if (it.colors) { it.run(b.dataset.cover); $$('[data-cover]', $('#menu')).forEach(x => x.setAttribute('aria-checked', String(x === b))); return; }
+  const anchor = menuFor?.anchor;
+  closeMenu();
+  if (anchor && document.contains(anchor)) anchor.focus({ preventScroll: true });
+  it.run();
+});
+$('#menu').addEventListener('keydown', e => {
+  const list = $$('[data-mi]', $('#menu')), i = list.indexOf(document.activeElement);
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); list[(i + (e.key === 'ArrowDown' ? 1 : -1) + list.length) % list.length].focus(); }
+  else if (e.key === 'Escape' || e.key === 'Tab') { const a = menuFor?.anchor; closeMenu(); if (e.key === 'Escape' && a) { e.preventDefault(); a.focus(); } }
+});
+document.addEventListener('pointerdown', e => { if (menuFor && !e.target.closest('#menu') && !menuFor.anchor.contains(e.target)) closeMenu(); }, true);
+addEventListener('resize', closeMenu);
+$('#libMain').addEventListener('scroll', closeMenu, { passive: true });
+
+function itemMenu(key, anchor, at) {
+  const x = byKey(key);
+  if (!x) return;
+  if (menuFor && menuFor.id === key) { closeMenu(); return; }
+  const fd = isFolder(x);
+  let items;
+  if (!fd && x.trashed) {
+    items = [{ head: x.title }, { label: 'Wiederherstellen', run: () => restoreItems([x]) }, { sep: true }, { label: 'Endgültig löschen', danger: true, run: () => deleteForever([x]) }];
+  } else {
+    items = [
+      { head: x.title },
+      { label: 'Öffnen', run: () => fd ? goFolder(x.id) : openNotebook(x.id) },
+      { label: 'Umbenennen', run: () => renameItem(x) },
+      { colors: true, current: x.color, run: c => setColor(x, c) },
+      { label: x.fav ? 'Aus Favoriten entfernen' : 'Zu Favoriten', run: () => toggleFav([x]) },
+      { label: 'Verschieben …', run: () => openMove([x]) },
+      ...(fd ? [] : [{ label: 'Duplizieren', run: () => duplicate(x) }, { label: 'Exportieren', run: () => exportNb(x) }]),
+      { sep: true },
+      { label: fd ? 'Ordner löschen' : 'In den Papierkorb', danger: true, run: () => trashItems([x]) }
+    ];
+  }
+  openMenu(anchor, items, at, key);
+}
+function newMenu() {
+  if (menuFor && menuFor.id === 'new') { closeMenu(); return; }
+  openMenu($('#libNew'), [
+    { label: 'Notizbuch', run: newNotebook },
+    { label: 'Ordner', run: newFolder },
+    { sep: true },
+    { label: 'Mit xbu gestalten …', run: () => openXbu() },
+    { label: 'Datei importieren …', run: () => $('#libFile').click() },
+    { label: 'Markdown einfügen …', run: openPaste }
+  ], null, 'new');
+}
+function sortMenu() {
+  if (menuFor && menuFor.id === 'sort') { closeMenu(); return; }
+  const set = s => { ui.sort = s; save(); renderLib(); };
+  openMenu($('#libSort'), [
+    { head: 'Sortieren nach' },
+    { label: 'Datum', check: ui.sort !== 'name', run: () => set('date') },
+    { label: 'Name', check: ui.sort === 'name', run: () => set('name') }
+  ], null, 'sort');
+}
+
+/* ---------- Dialog: Name und Farbe ---------- */
+let nameCb = null, nameColor = '', nameKind = '';
+function askName(o, cb) {
+  closeMenu();
+  nameCb = cb; nameColor = o.color; nameKind = o.kind;
+  $('#nameTitle').textContent = o.title;
+  $('#nameGo').textContent = o.go;
+  $('#nameIn').value = o.value;
+  $('#nameSw').innerHTML = COVERS.map(([c, name]) => `<button type="button" role="radio" aria-checked="${c === o.color}" aria-label="${name}" style="--c:${c}" data-swatch="${c}"></button>`).join('');
+  namePreview();
+  $('#nameDlg').showModal();
+  $('#nameIn').focus(); $('#nameIn').select();
+}
+function namePreview() {
+  const title = $('#nameIn').value.trim() || ' ';
+  $('#namePrev').innerHTML = `<span class="art ${nameKind === 'fd' ? 'is-fd' : 'is-nb'}" style="--c:${esc(nameColor)}">${nameKind === 'fd' ? folderArt() : coverArt({ title })}</span>`;
+}
+$('#nameIn').addEventListener('input', () => { if (nameKind === 'nb') namePreview(); });
+$('#nameSw').addEventListener('click', e => {
+  const b = e.target.closest('[data-swatch]');
+  if (!b) return;
+  nameColor = b.dataset.swatch;
+  $$('[data-swatch]').forEach(x => x.setAttribute('aria-checked', String(x === b)));
+  namePreview();
+});
+$('#nameSw').addEventListener('keydown', e => { // Pfeiltasten wie in einer Radiogruppe
+  const list = $$('[data-swatch]'), i = list.indexOf(document.activeElement);
+  if (i < 0 || !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
+  e.preventDefault();
+  const n = list[(i + (e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : -1) + list.length) % list.length];
+  n.focus(); n.click();
+});
+$('#nameForm').onsubmit = e => {
+  e.preventDefault();
+  const title = $('#nameIn').value.trim();
+  if (!title) { $('#nameIn').focus(); return; }
+  $('#nameDlg').close();
+  const cb = nameCb; nameCb = null;
+  if (cb) cb(title, nameColor);
+};
+$('#nameCancel').onclick = () => { nameCb = null; $('#nameDlg').close(); };
+
+/* ---------- Dialog: Verschieben ---------- */
+let moveList = [], moveTarget = '';
+function openMove(list) {
+  closeMenu();
+  moveList = list;
+  const blocked = new Set();
+  list.filter(isFolder).forEach(f => subtree(f.id).forEach(id => blocked.add(id)));
+  const first = list[0];
+  moveTarget = list.length === 1 ? (isFolder(first) ? liveParent(first) : nbFolder(first)) : (lib.view === 'docs' ? lib.folder : '');
+  $('#moveSub').textContent = list.length === 1 ? `„${first.title}“ in einen Ordner verschieben.` : `${list.length} Objekte in einen Ordner verschieben.`;
+  const byName = (a, b) => a.title.localeCompare(b.title, 'de', { numeric: true });
+  const rows = [`<button type="button" role="radio" data-to="" style="--d:0"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.5L12 4l8 6.5V19a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/></svg>Dokumente</button>`];
+  const walk = (pid, d) => childFolders(pid).sort(byName).forEach(f => {
+    if (blocked.has(f.id)) return;
+    rows.push(`<button type="button" role="radio" data-to="${esc(f.id)}" style="--d:${d};--c:${esc(f.color)}"><span class="tree-fd" aria-hidden="true"></span>${esc(f.title)}</button>`);
+    walk(f.id, d + 1);
+  });
+  walk('', 1);
+  $('#moveTree').innerHTML = rows.join('');
+  markMove();
+  $('#moveDlg').showModal();
+  ($(`[data-to="${CSS.escape(moveTarget)}"]`, $('#moveTree')) || $('[data-to]', $('#moveTree'))).focus();
+}
+function markMove() { $$('[data-to]', $('#moveTree')).forEach(b => b.setAttribute('aria-checked', String(b.dataset.to === moveTarget))); }
+$('#moveTree').addEventListener('click', e => { const b = e.target.closest('[data-to]'); if (b) { moveTarget = b.dataset.to; markMove(); } });
+$('#moveTree').addEventListener('dblclick', e => { if (e.target.closest('[data-to]')) $('#moveForm').requestSubmit(); });
+$('#moveForm').onsubmit = e => { e.preventDefault(); $('#moveDlg').close(); moveItems(moveList, moveTarget); };
+$('#moveCancel').onclick = () => $('#moveDlg').close();
+
+/* ---------- Auswählen ---------- */
+function startSelect() { lib.select = true; lib.picked.clear(); closeMenu(); renderLib(); }
+function endSelect(render = true) {
+  if (!lib.select && !lib.picked.size) return;
+  lib.select = false; lib.picked.clear();
+  if (render && libOpen()) renderLib();
+}
+const pickedItems = () => [...lib.picked].map(byKey).filter(Boolean);
+function renderSelBar() {
+  const bar = $('#libSelBar');
+  bar.hidden = !lib.select;
+  $('#lib').classList.toggle('has-selbar', lib.select);
+  if (!lib.select) return;
+  const n = lib.picked.size, trash = lib.view === 'trash' && !lib.q.trim();
+  $('#libSelCount').textContent = n ? `${n} ausgewählt` : 'Tippe auf Objekte';
+  $('#libSelBtns').innerHTML = (trash
+    ? [['restore', 'Wiederherstellen'], ['forever', 'Endgültig löschen', 'danger']]
+    : [['move', 'Verschieben'], ['fav', 'Favorit'], ['trash', 'Löschen', 'danger']])
+    .map(([a, l, c]) => `<button type="button" class="chip ${c || ''}" data-sel-do="${a}"${n ? '' : ' disabled'}>${l}</button>`).join('');
+}
+$('#libSelBar').addEventListener('click', e => {
+  const b = e.target.closest('[data-sel-do]');
+  if (!b) return;
+  const list = pickedItems(), a = b.dataset.selDo;
+  if (a === 'move') openMove(list);
+  else if (a === 'fav') { toggleFav(list); }
+  else if (a === 'trash') trashItems(list);
+  else if (a === 'restore') restoreItems(list);
+  else if (a === 'forever') deleteForever(list);
+});
+$('#libSelDone').onclick = () => endSelect();
+
+/* ---------- Suchen ---------- */
+function clearSearch(render = true) {
+  lib.q = ''; $('#libSearch').value = '';
+  $('#libSearchBox').hidden = true; $('#libSearchBtn').setAttribute('aria-expanded', 'false');
+  if (render) renderLib();
+}
+$('#libSearchBtn').onclick = () => {
+  if (!$('#libSearchBox').hidden) { clearSearch(); $('#libSearchBtn').focus(); return; }
+  $('#libSearchBox').hidden = false; $('#libSearchBtn').setAttribute('aria-expanded', 'true');
+  $('#libSearch').focus();
+};
+$('#libSearch').addEventListener('input', e => { lib.q = e.target.value; renderLib(); });
+$('#libSearch').addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); clearSearch(); $('#libSearchBtn').focus(); } });
+
+/* ---------- Bedienung ---------- */
+const grid = $('#libGrid');
+let pressFired = false;
+$('#lib').addEventListener('click', e => {
+  if (pressFired) { pressFired = false; e.preventDefault(); return; } // nach langem Drücken kein Öffnen
+  const t = e.target.closest('button');
+  if (!t) return;
+  const d = t.dataset;
+  if (d.open) {
+    if (lib.select) { lib.picked.has(d.open) ? lib.picked.delete(d.open) : lib.picked.add(d.open); renderLib(); $(`[data-open="${CSS.escape(d.open)}"]`, grid)?.focus(); return; }
+    const x = byKey(d.open);
+    if (!x) return;
+    if (isFolder(x)) goFolder(x.id);
+    else if (x.trashed) itemMenu(d.open, t);
+    else openNotebook(x.id);
+  }
+  else if (d.menu) itemMenu(d.menu, t);
+  else if (d.crumb != null) goFolder(d.crumb);
+  else if (d.libview) { lib.view = d.libview; lib.folder = ''; endSelect(false); clearSearch(false); renderLib(); $('#libMain').scrollTop = 0; }
+  else if (d.do === 'newNb') newNotebook();
+  else if (d.do === 'newFd') newFolder();
+  else if (d.do === 'xbu') openXbu();
+});
+// Rechtsklick und langes Drücken öffnen das Menü des Objekts
+grid.addEventListener('contextmenu', e => {
+  const it = e.target.closest('.item');
+  if (!it || lib.select) return;
+  e.preventDefault();
+  itemMenu(it.dataset.key, $('.iname', it), e.pointerType === 'touch' || !e.clientX ? null : { x: e.clientX, y: e.clientY });
+});
+let press = null;
+grid.addEventListener('pointerdown', e => {
+  if (e.pointerType !== 'touch' || lib.select) return;
+  const it = e.target.closest('.item');
+  if (!it) return;
+  press = { x: e.clientX, y: e.clientY, t: setTimeout(() => { press = null; pressFired = true; itemMenu(it.dataset.key, $('.iname', it)); }, 520) };
+});
+const endPress = () => { if (press) { clearTimeout(press.t); press = null; } };
+grid.addEventListener('pointermove', e => { if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 10) endPress(); });
+grid.addEventListener('pointerup', endPress);
+grid.addEventListener('pointercancel', endPress);
+// Ziehen und Ablegen am Rechner: auf einen Ordner, auf den Pfad oben oder auf „Dokumente“
+let dragKeys = null;
+grid.addEventListener('dragstart', e => {
+  const it = e.target.closest('.item');
+  if (!it) return;
+  dragKeys = lib.picked.has(it.dataset.key) ? [...lib.picked] : [it.dataset.key];
+  e.dataTransfer.effectAllowed = 'move';
+  e.dataTransfer.setData('text/plain', byKey(it.dataset.key)?.title || '');
+  it.classList.add('dragging');
+});
+grid.addEventListener('dragend', () => { dragKeys = null; $$('.dragging, .drop-on').forEach(x => x.classList.remove('dragging', 'drop-on')); });
+function dropTarget(e) {
+  if (!dragKeys) return null;
+  const fdItem = e.target.closest('.item.is-fd'), crumb = e.target.closest('[data-crumb]'), docs = e.target.closest('[data-libview="docs"]');
+  const el = fdItem || crumb || docs;
+  if (!el) return null;
+  const id = fdItem ? fdItem.dataset.key.slice(3) : crumb ? crumb.dataset.crumb : '';
+  const list = dragKeys.map(byKey).filter(Boolean);
+  if (list.some(x => isFolder(x) && subtree(x.id).has(id))) return null; // nicht in sich selbst
+  return { el, id, list };
+}
+$('#lib').addEventListener('dragover', e => {
+  const t = dropTarget(e);
+  $$('.drop-on').forEach(x => { if (!t || x !== t.el) x.classList.remove('drop-on'); });
+  if (!t) return;
+  e.preventDefault();
+  e.dataTransfer.dropEffect = 'move';
+  t.el.classList.add('drop-on');
+});
+$('#lib').addEventListener('drop', e => {
+  const t = dropTarget(e);
+  if (!t) return;
+  e.preventDefault();
+  t.el.classList.remove('drop-on');
+  moveItems(t.list, t.id);
+});
+$('#lib').addEventListener('keydown', e => {
+  if (e.key !== 'Escape' || e.target.closest('#menu, #libSearch')) return;
+  if (lib.select) { e.preventDefault(); endSelect(); }
+});
+
+$('#libNew').onclick = newMenu;
+$('#libSort').onclick = sortMenu;
+$('#libSelect').onclick = () => lib.select ? endSelect() : startSelect();
+$('#libEmptyTrash').onclick = () => {
+  const list = store.notebooks.filter(n => n.trashed);
+  if (list.length && confirm(`Alle ${list.length} ${list.length === 1 ? 'Notizbuch' : 'Notizbücher'} im Papierkorb endgültig löschen? Das gilt auf allen Geräten und lässt sich nicht rückgängig machen.`)) deleteForever(list, true);
+};
+$('#libXbu').onclick = () => openXbu();
+$('#libFile').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) importFile(f); };
+[$('#libAcct'), $('#libAcctTab'), $('#libSettings')].forEach(b => { b.onclick = () => openAccount(); });
+$('#homeBtn').onclick = goHome;
+$('#logoBtn').onclick = goHome;
+$('#sideHome').onclick = goHome;
