@@ -12,7 +12,7 @@ const uid = () => Math.random().toString(36).slice(2, 10);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const clone = o => JSON.parse(JSON.stringify(o));
 const KEY = 'xnotes:v1';
-const COLORS = ['#1F1D24', '#1F4FBF', '#C62828', '#5B2A6E', '#2E7D4F'];
+const COLORS = ['#1F1D24', '#1F4FBF', '#C62828', '#7c3aed', '#2E7D4F'];
 const MARKERS = ['#FFD640', '#7FE0A0', '#FF9EC4', '#8EC9FF', '#FFB36B'];
 const BLOCK_TYPES = ['text', 'heading', 'callout', 'list', 'table', 'code', 'exercise'];
 
