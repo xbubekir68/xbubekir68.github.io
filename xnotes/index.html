@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>xnotes – Lernbuch mit Stift und Claude</title>
+  <meta name="description" content="xnotes: gestaltete Lernseiten aus dem eigenen Material, auf die man mit dem Apple Pencil schreibt.">
+  <meta name="theme-color" content="#F4F2EF">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Crect x='3' y='3' width='22' height='22' rx='6' fill='%235B2A6E'/%3E%3Cpath d='M9 9l10 10M19 9L9 19' stroke='%23fff' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./app.css?v=1">
+</head>
+<body class="t-pen">
+  <header class="top">
+    <button class="icon-btn only-narrow" id="navBtn" aria-label="Notizbücher und Inhalt" aria-expanded="false" aria-controls="side">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+    </button>
+    <a class="logo" href="./" aria-label="xnotes">
+      <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><rect x="3" y="3" width="22" height="22" rx="6" fill="#5B2A6E"/><path d="M9 9l10 10M19 9L9 19" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg>
+      <span>xnotes</span>
+    </a>
+    <div class="crumb" id="crumb"></div>
+    <nav class="modes" aria-label="Modus">
+      <button data-mode="verstehen" aria-pressed="false">Verstehen</button>
+      <button data-mode="gestalten" aria-pressed="false">Gestalten</button>
+      <button data-mode="schreiben" aria-pressed="true">Schreiben</button>
+    </nav>
+    <div class="status" id="status" role="status"><span class="dot"></span><span id="statusText">Lokal gespeichert</span></div>
+  </header>
+
+  <div class="layout">
+    <aside class="side" id="side" aria-label="Notizbücher und Inhalt">
+      <section>
+        <h2>Notizbücher</h2>
+        <div id="nbList" class="list"></div>
+        <button class="ghost-btn" id="newNb">+ Neues Notizbuch</button>
+      </section>
+      <section>
+        <h2>Quellen</h2>
+        <label class="ghost-btn file">
+          + Skript hochladen (.md, .txt)
+          <input type="file" id="fileIn" accept=".md,.markdown,.txt,.json,text/markdown,text/plain,application/json">
+        </label>
+        <button class="ghost-btn" id="pasteBtn">+ Von Claude einfügen</button>
+      </section>
+      <section>
+        <h2>Inhalt</h2>
+        <nav id="toc" class="toc" aria-label="Seiten"></nav>
+      </section>
+    </aside>
+
+    <main class="book" id="book" aria-label="Notizbuch"></main>
+
+    <aside class="panel" id="panel" aria-label="Werkzeuge">
+      <div data-panel="verstehen" hidden>
+        <h2>Im Notizbuch suchen</h2>
+        <label class="field">Suchbegriff<input type="search" id="searchIn" placeholder="z. B. Huffman" autocomplete="off"></label>
+        <div id="searchOut" class="results"></div>
+        <h2>Karteikarten</h2>
+        <p class="muted small">Aus den Merke-Kästen dieses Notizbuchs. Antippen dreht die Karte.</p>
+        <div id="cards"></div>
+        <p class="note">Fragen an deine Quellen stellst du, sobald die Claude-Verbindung steht. Claude antwortet dann mit Verweis auf die Seite.</p>
+      </div>
+
+      <div data-panel="gestalten" hidden>
+        <h2>Mit Claude gestalten</h2>
+        <p class="muted">Lass Claude dein Skript als Markdown umbauen und füge es hier ein. Gleiche Seitentitel werden ersetzt, deine Handschrift bleibt.</p>
+        <button class="card-btn" id="copyPrompt"><strong>Anleitung für Claude kopieren</strong><span>Prompt mit dem xnotes-Seitenformat</span></button>
+        <button class="card-btn" id="pasteBtn2"><strong>Seiten von Claude einfügen</strong><span>Markdown oder JSON</span></button>
+        <h3>Diese Seite</h3>
+        <div class="seg" role="group" aria-label="Layout">
+          <button data-layout="buch" aria-pressed="true">Lernbuch</button>
+          <button data-layout="zettel" aria-pressed="false">Lernzettel</button>
+        </div>
+        <button class="card-btn" id="autoTape"><strong>Abfrage vorbereiten</strong><span>Klebeband über alle Fachbegriffe</span></button>
+        <button class="card-btn" id="addBox"><strong>Merke-Kasten einfügen</strong><span>oben auf der Seite, alles darunter rückt nach</span></button>
+        <div class="row-btns">
+          <button class="chip" id="addBlank">+ Leere Seite</button>
+          <button class="chip" id="delPage">Seite löschen</button>
+        </div>
+        <h3>Datei</h3>
+        <div class="row-btns">
+          <button class="chip" id="exportBtn">Notizbuch exportieren</button>
+          <label class="chip file">Importieren<input type="file" id="importIn" accept=".json,application/json"></label>
+        </div>
+        <div class="connect">
+          <div class="connect-head"><span class="dot off"></span>Claude-Verbindung</div>
+          <p class="small">Noch nicht verbunden. Kommt mit dem MCP-Server: Notizbuch lesen, Seite als Bild lesen, Seiten anlegen, Seite ersetzen, Notizbuch in Claude öffnen.</p>
+        </div>
+      </div>
+
+      <div data-panel="schreiben">
+        <h2>Schreiben</h2>
+        <div class="seg" role="group" aria-label="Stifttyp">
+          <button data-pen="fueller" aria-pressed="true">Füller</button>
+          <button data-pen="kuli" aria-pressed="false">Kugelschreiber</button>
+        </div>
+        <h3>Stärke</h3>
+        <div class="seg" role="group" aria-label="Stärke">
+          <button data-size="0.6" aria-pressed="false">Fein</button>
+          <button data-size="1" aria-pressed="true">Mittel</button>
+          <button data-size="1.8" aria-pressed="false">Dick</button>
+        </div>
+        <label class="toggle"><input type="checkbox" id="penOnly"> Nur Apple Pencil zeichnet, Finger scrollen</label>
+        <ul class="help">
+          <li><b>Klebeband</b> ziehen deckt ab, antippen deckt auf.</li>
+          <li><b>Radierer</b> entfernt ganze Striche.</li>
+          <li><b>⌘Z</b> / <b>Strg+Z</b> macht rückgängig.</li>
+          <li>Notizen hängen am Absatz oder Kasten. Wird die Seite neu gestaltet, wandern sie mit.</li>
+        </ul>
+        <button class="chip" id="clearInk">Handschrift dieser Seite löschen</button>
+      </div>
+    </aside>
+  </div>
+
+  <div class="toolbar" role="toolbar" aria-label="Stift">
+    <button class="tb" data-tool="pen" aria-pressed="true" aria-label="Stift"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1.2-4.6L16.5 4.1a2 2 0 0 1 2.8 0l.6.6a2 2 0 0 1 0 2.8L8.6 18.8z"/></svg></button>
+    <button class="tb" data-tool="marker" aria-pressed="false" aria-label="Textmarker"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14l-4 4v2h5l3-3M9 14l6.5-9.5a1.6 1.6 0 0 1 2.3-.3l2 1.6a1.6 1.6 0 0 1 .2 2.3L12 15z"/></svg></button>
+    <button class="tb" data-tool="eraser" aria-pressed="false" aria-label="Radierer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 20h13M5.5 15.5l9-9a2 2 0 0 1 2.8 0l2.2 2.2a2 2 0 0 1 0 2.8L12 19H8z"/></svg></button>
+    <button class="tb" data-tool="tape" aria-pressed="false" aria-label="Klebeband"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="8" width="18" height="8" rx="1.5"/><path d="M8 8l-4 4M13 8l-7 8M18 8l-7 8"/></svg></button>
+    <span class="sep"></span>
+    <div class="swatches" id="swatches"></div>
+    <span class="sep"></span>
+    <button class="tb" id="undo" aria-label="Rückgängig" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>
+    <button class="tb" id="redo" aria-label="Wiederholen" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 14l5-5-5-5M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg></button>
+    <span class="sep hide-s"></span>
+    <button class="tb hide-s" id="zoomOut" aria-label="Verkleinern"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
+    <span class="pageno" id="pageNo">–</span>
+    <button class="tb hide-s" id="zoomIn" aria-label="Vergrößern"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></button>
+  </div>
+
+  <div class="scrim" id="scrim"></div>
+
+  <dialog id="pasteDlg" aria-labelledby="pasteTitle">
+    <form method="dialog" class="dlg">
+      <h2 id="pasteTitle">Seiten einfügen</h2>
+      <p class="muted small">Markdown von Claude: <code>#</code> Kapitel, <code>##</code> neue Seite, <code>&gt; **Merke:**</code> Kasten, <code>==Begriff==</code> Fachbegriff, <code>Übung:</code> Schreibfläche. Oder ein exportiertes Notizbuch als JSON.</p>
+      <textarea id="pasteText" rows="12" placeholder="## 4.5 Huffman-Codierung&#10;&#10;Häufige Zeichen bekommen ==kurze Codes==.&#10;&#10;> **Merke:** Kein Code ist Anfang eines anderen.&#10;&#10;Übung: Codiere das Wort ANANAS."></textarea>
+      <label class="toggle"><input type="checkbox" id="pasteReplace" checked> Seiten mit gleichem Titel ersetzen (Handschrift bleibt)</label>
+      <div class="dlg-btns">
+        <button value="cancel" class="chip">Abbrechen</button>
+        <button value="new" class="chip">Als neues Notizbuch</button>
+        <button value="add" class="chip primary">Einfügen</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div class="toast" id="toast" aria-live="polite"></div>
+
+  <script src="./sample.js?v=1"></script>
+  <script src="./app.js?v=1"></script>
+</body>
+</html>
