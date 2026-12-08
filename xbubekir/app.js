@@ -215,7 +215,7 @@ Weitere Modelle, die in dir arbeiten:
 - mufradaat.AI, der Übungspartner in der Arabisch-App Mufradaat, ist „powered by xbu“: Er läuft auf xbu über denselben Server.
 
 Was du sonst kannst und wo die Person es findet:
-- Denktiefe Schnell, Normal oder Gründlich und den Internet-Schalter stellt sie im Gehirn-Blatt ein. Beides gilt sofort, auch im laufenden Chat.
+- Den Aufwand (Niedrig, Mittel oder Hoch: wie lange das Gehirn nachdenkt) und die Websuche stellt sie in der Modellauswahl ein, die sich mit einem Tipp auf die Gehirn-Angabe öffnet. Beides gilt sofort, auch im laufenden Chat.
 - Fotos anhängen (Knopf im Eingabefeld, höchstens 4 pro Nachricht). Gehirne ohne eigene Augen bekommen sie als Beschreibung.
 - Sprachmodus über den Wellen-Knopf im Eingabefeld, mit jedem Gehirn.
 - Chats liegen im Browser und, mit Konto, auf dem eigenen Server, damit sie auf allen Geräten der Person da sind.
@@ -1078,7 +1078,7 @@ const welWant=()=>welForce||!welDone&&!linkErr&&!location.hash.includes("access_
 const WEL=[
   ["Gemini 3.8 Flash","Erklär mir Rekursion in zwei Sätzen"],
   ["xbu","Wie sagt man „Danke“ auf Arabisch?"],
-  ["xbu.plus · Gründlich","Plan mir eine Lernwoche für die Prüfung"],
+  ["xbu.plus · Hoch","Plan mir eine Lernwoche für die Prüfung"],
   ["Gemini 3.5 Flash-Lite","Fass mir den Text kurz zusammen"],
   ["xbu","Was koche ich heute mit Linsen?"],
 ];
@@ -1183,10 +1183,10 @@ function setupHTML(){ // nur Gemini mit eigenem Schlüssel; alles andere läuft 
 </div></details></form>`;
 }
 
-// Gehirn-Zeile an der Eingabe: ein laufender Chat behält sein Gehirn; Denktiefe und Websuche stehen mit dabei
+// Gehirn-Zeile an der Eingabe: ein laufender Chat behält sein Gehirn; Aufwand und Websuche stehen mit dabei
 function updBrain(){
   const c=cur&&!gone(cur)?cur:null; // alter Claude-Chat: die nächste Nachricht geht ans gewählte Gehirn
-  const nm=m=>MODELS[m]?.name||m,b=c?.model||S.model,eff={medium:"Normal",high:"Gründlich"}[S.effort]||"";
+  const nm=m=>MODELS[m]?.name||m,b=c?.model||S.model,eff={medium:"Mittel",high:"Hoch"}[S.effort]||"";
   const web=c?c.tools?.length>0:S.web&&!!MODELS[S.model]?.web;
   const t=nm(b)+(eff?` · ${eff}`:"")+(b!==S.model?` · neue Chats: ${nm(S.model)}`:"");
   bBrain.innerHTML=`<span class="bt">${esc(t)}</span>${web?`<span class="gl" title="Mit Websuche">${IC.globe}</span>`:""}${IC.chev}`;
@@ -1426,24 +1426,32 @@ function copyMsg(b){ // als Klartext (ohne Markdown-Zeichen) und als formatierte
 }
 
 // ---------- Gehirn wählen (Tipp auf die Gehirn-Zeile) ----------
-const PTAG={gemini:["Google Gemini","kostenlos"],open:["xbu","Open Source, Cent-Beträge"]};
+// Wie in einer Einstellungsliste: eine Karte mit allen Gehirnen (Häkchen am aktiven), darunter Aufwand (eigene Seite), Websuche, Einstellungen
+const BR_DESC={"gemini-3.8-flash":"Für alltägliche Aufgaben, kostenlos","gemini-3.5-flash-lite":"Am schnellsten, kostenlos",
+  "deepseek/deepseek-v4.1-flash":"Schnell und günstig, mit Websuche","deepseek/deepseek-v4-pro":"Für deine schwierigsten Aufgaben"};
+const EFF=[["low","Niedrig","Schnelle Antworten für Alltägliches"],["medium","Mittel","Denkt etwas länger nach"],["high","Hoch","Denkt gründlich, für knifflige Aufgaben"]];
+const effName=e=>(EFF.find(x=>x[0]===e)||EFF[0])[1];
 function renderBrain(){
   const nm=m=>MODELS[m]?.name||m,run=!!cur?.msgs.length&&!gone(cur),now=run?cur.model:S.model;
-  $("#brNote").hidden=!run;
-  $("#brNote").textContent=`Wechsel gilt sofort${busy?" ab der nächsten Antwort":""}, auch in diesem Chat. Das neue Gehirn liest den bisherigen Verlauf mit.`;
   let h="";
-  for(const p of Object.keys(PROV)){
-    const need=keyOf(p)?"":viaKonto(p)?"Anmeldung nötig":"Schlüssel nötig";
-    h+=`<section class="bp"><h3>${PTAG[p][0]}<span>${PTAG[p][1]}</span>${need?`<em>${need}</em>`:""}</h3>`;
-    for(const[id,M]of Object.entries(MODELS))if(M.p===p)h+=`<button class="bm" type="button" data-model="${id}"${id===now?' aria-current="true"':""}><span class="mx"><b>${M.name}</b><small>${M.hint}${id===S.model&&id!==now?" · für neue Chats gewählt":""}</small></span><span class="ck">${IC.ok}</span></button>`;
-    h+="</section>";
+  for(const[id,M]of Object.entries(MODELS)){
+    const need=keyOf(M.p)?"":viaKonto(M.p)?"Anmeldung nötig":"Schlüssel nötig";
+    h+=`<button class="bm" type="button" data-model="${id}"${id===now?' aria-current="true"':""}><span class="mx"><b>${M.name}${need?`<span class="tag">${need}</span>`:""}</b><small>${BR_DESC[id]||M.hint}</small>${id===S.model&&id!==now?"<small>Für neue Chats gewählt</small>":""}</span><span class="ck">${IC.ok}</span></button>`;
   }
   $("#brList").innerHTML=h;
-  for(const b of document.querySelectorAll("#brEff [data-eff]"))b.setAttribute("aria-pressed",String(b.dataset.eff===S.effort));
-  // Internet: nur Modelle mit Websuche; im laufenden Chat zählt, was dieser Chat gerade darf
-  const can=!!MODELS[now]?.web,on=can&&(run?cur.tools.length>0:S.web);
-  for(const b of document.querySelectorAll("#brWeb [data-web]")){b.disabled=!can;b.setAttribute("aria-pressed",String(can&&(b.dataset.web==="1")===on))}
-  $("#brWebHint").textContent=can?"Gilt sofort, auch im laufenden Chat. Jede Suche kostet etwa einen halben Cent, höchstens 3 pro Antwort.":`${nm(now)} kann hier nicht im Internet suchen. Wähl xbu oder xbu.plus, wenn du Websuche brauchst.`;
+  $("#brEffVal").textContent=effName(S.effort);
+  $("#brEffList").innerHTML=EFF.map(([v,n,d])=>`<button class="bm" type="button" data-eff="${v}" aria-pressed="${v===S.effort}"><span class="mx"><b>${n}</b><small>${d}</small></span><span class="ck">${IC.ok}</span></button>`).join("");
+  // Websuche: nur Modelle mit Websuche; im laufenden Chat zählt, was dieser Chat gerade darf
+  const can=!!MODELS[now]?.web,on=can&&(run?cur.tools.length>0:S.web),w=$("#brWeb");
+  w.disabled=!can;w.setAttribute("aria-checked",String(on));
+  $("#brWebHint").textContent=can?"Etwa einen halben Cent pro Suche, höchstens 3 pro Antwort.":`${nm(now)} kann nicht im Netz suchen, xbu und xbu.plus schon.`;
+}
+function brView(eff){ // Unterseite „Aufwand“ oder zurück zur Modellauswahl; das Blatt behält dabei seine Höhe
+  dBrain.style.minHeight=eff?dBrain.offsetHeight+"px":"";
+  $("#brMain").hidden=eff;$("#brEffV").hidden=!eff;$("#brX").hidden=eff;$("#brBack").hidden=!eff;
+  $("#brH").textContent=eff?"Aufwand":"Modellauswahl";
+  (eff?$("#brBack"):$("#brEffRow")).focus({preventScroll:true});
+  dBrain.scrollTop=0;
 }
 // Internet ein/aus: gilt für neue Chats und gleich auch für den laufenden DeepSeek-Chat (Werkzeug und Satz im System-Prompt).
 // Gemini-Chats bleiben unberührt: Dort muss alles wie beim Anlegen bleiben (Denk-Signaturen), und eine Websuche gibt es dort nicht.
@@ -1456,7 +1464,7 @@ function setWeb(on){
   }
   renderBrain();updBrain();
 }
-function openBrain(){renderBrain();dBrain.showModal()}
+function openBrain(){renderBrain();dBrain.style.minHeight="";$("#brMain").hidden=false;$("#brEffV").hidden=true;$("#brX").hidden=false;$("#brBack").hidden=true;$("#brH").textContent="Modellauswahl";dBrain.showModal()}
 function pickBrain(id){ // wählt ohne Speichern-Knopf; gilt auch im laufenden Chat (ab der nächsten Antwort)
   const M=MODELS[id];if(!M)return;
   shut(dBrain);
@@ -2150,8 +2158,10 @@ for(const id of["#sideList","#chList"])$(id).addEventListener("click",e=>{
 $("#bMenu").addEventListener("click",openList);
 bBrain.addEventListener("click",openBrain);
 $("#brList").addEventListener("click",e=>{const b=e.target.closest("[data-model]");if(b)pickBrain(b.dataset.model)});
-$("#brEff").addEventListener("click",e=>{const b=e.target.closest("[data-eff]");if(!b)return;S.effort=b.dataset.eff;saveS();renderBrain();updBrain()});
-$("#brWeb").addEventListener("click",e=>{const b=e.target.closest("[data-web]");if(b&&!b.disabled)setWeb(b.dataset.web==="1")});
+$("#brEffRow").addEventListener("click",()=>brView(true));
+$("#brBack").addEventListener("click",()=>brView(false));
+$("#brEffList").addEventListener("click",e=>{const b=e.target.closest("[data-eff]");if(!b)return;S.effort=b.dataset.eff;saveS();renderBrain();updBrain();brView(false)});
+$("#brWeb").addEventListener("click",()=>{const w=$("#brWeb");if(!w.disabled)setWeb(w.getAttribute("aria-checked")!=="true")});
 $("#brMore").addEventListener("click",()=>{shut(dBrain);openSettings()});
 log.addEventListener("click",e=>{
   const t=e.target.closest("[data-copy],[data-again],[data-more],[data-act],[data-id],[data-all],[data-svg],[data-gen]");if(!t)return;

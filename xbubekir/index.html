@@ -338,32 +338,41 @@ label.chk{display:flex;align-items:center;gap:10px;min-height:44px;font-weight:4
 .sheet .lst{margin-inline:-10px;padding-inline:10px}
 /* Gehirn wählen */
 .pick{width:min(440px,calc(100% - 24px))}
-.pick .dbody{padding:12px 12px calc(14px + env(safe-area-inset-bottom))}
-.pick .dh{margin:0 -2px 0 8px}
-.pick .dh h2{font-size:16px}
-.note2{margin:6px 8px 2px;font-size:14px;color:var(--soft)}
-.bp h3,.bh{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;margin:14px 8px 4px;font-size:12px;font-weight:500;color:var(--mute)}
-.bp h3 span{font-weight:400}
-.bp h3 em{margin-left:auto;font-style:normal;font-weight:500;color:var(--soft)}
-.bm{display:flex;align-items:center;gap:12px;width:100%;min-height:48px;padding:6px 10px;border:0;border-radius:10px;background:none;text-align:left;transition:background-color .15s}
-.bm+.bm{margin-top:1px}
-.bm:hover{background:var(--hov)}
+.pick .dbody{padding:14px 16px calc(14px + env(safe-area-inset-bottom))}
+/* Modellauswahl: Kopf mit rundem Knopf links und Titel in der Mitte, darunter Karten wie in einer Einstellungsliste */
+#dBrain{background:var(--side)}
+.mh{position:relative;display:flex;align-items:center;min-height:48px;margin:0 0 14px}
+.mh h2{position:absolute;inset:0 56px;display:grid;place-items:center;margin:0;font-size:17px;font-weight:600;letter-spacing:-.01em;pointer-events:none}
+.rb{display:grid;place-items:center;width:44px;height:44px;border:1px solid var(--line);border-radius:50%;background:var(--raise);color:var(--ink);transition:background-color .15s}
+.rb:hover{background:var(--raise2)}
+.rb svg{width:20px;height:20px}
+.gcard{display:block;width:100%;margin:0 0 12px;padding:0 16px;border:0;border-radius:18px;background:var(--raise);color:var(--ink);text-align:left}
+.bm{display:flex;align-items:center;gap:12px;width:100%;min-height:64px;padding:12px 0;border:0;background:none;color:inherit;text-align:left}
+.bm+.bm{border-top:1px solid var(--line)}
 .bm .mx{flex:1;min-width:0}
-.bm b{display:block;font-size:15px;font-weight:500}
-.bm small{display:block;font-size:13px;color:var(--mute)}
-.bm .ck{display:grid;place-items:center;width:20px;height:20px;flex:none;border:1.5px solid var(--line3);border-radius:50%;color:#fff}
-.bm .ck svg{width:12px;height:12px;opacity:0}
-.bm[aria-current]{background:var(--sel)}
-.bm[aria-current] .ck{background:var(--acc);border-color:var(--acc)}
-.bm[aria-current] .ck svg{opacity:1}
-.bm:disabled{opacity:.45;cursor:default}
-.bm:disabled:hover{background:none}
+.bm b{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;font-size:17px;font-weight:500;letter-spacing:-.01em}
+.bm small{display:block;margin-top:2px;font-size:14px;line-height:1.35;color:var(--soft)}
+.bm small+small{color:var(--mute)}
+.bm .tag{padding:2px 8px;border-radius:7px;background:var(--raise2);color:var(--soft);font-size:12px;font-weight:600;letter-spacing:0}
+.bm .ck{display:grid;place-items:center;width:26px;height:26px;flex:none;color:var(--acc2);opacity:0}
+.bm .ck svg{width:24px;height:24px}
+.bm[aria-current] .ck,.bm[aria-pressed=true] .ck{opacity:1}
+@media (hover:hover){.bm:hover b{color:#fff}.grow:hover{background:#2e2d34}}
+.grow{display:flex;align-items:center;gap:10px;min-height:60px}
+.grow .gl{flex:1;font-size:17px;font-weight:500;letter-spacing:-.01em}
+.grow .gv{font-size:16px;color:var(--soft)}
+.grow .cr{width:20px;height:20px;flex:none;color:var(--mute)}
+.gnote{margin:-4px 16px 14px;font-size:13px;line-height:1.4;color:var(--mute)}
+.gnote:empty{display:none}
+.tg{position:relative;width:51px;height:31px;flex:none;border:0;border-radius:16px;background:var(--line3);transition:background-color .2s}
+.tg span{position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 2px 4px rgba(0,0,0,.3);transition:transform .2s cubic-bezier(.2,.8,.3,1)}
+.tg[aria-checked=true]{background:var(--acc)}
+.tg[aria-checked=true] span{transform:translateX(20px)}
+.tg:disabled{opacity:.4}
 .seg{display:grid;grid-template-columns:repeat(3,1fr);gap:2px;margin:0 4px;padding:3px;border:1px solid var(--line);border-radius:12px;background:var(--field)}
 .seg button{min-height:38px;border:0;border-radius:9px;background:none;color:var(--soft);font-size:14px;transition:background-color .15s,color .15s}
 .seg button:hover{color:var(--ink)}
 .seg button[aria-pressed=true]{background:var(--raise2);color:var(--ink);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.3)}
-#brEff .hint,#brWeb .hint{margin:6px 8px 0}
-#brWeb .seg{grid-template-columns:repeat(2,1fr)}
 .seg button:disabled{opacity:.45;cursor:default;background:none}
 /* Sprachmodus: ganzer Bildschirm, in der Mitte der Kreis; Zustand steht in data-state (listen, think, speak, pause, error) */
 .voice{margin:0;width:100%;max-width:100%;height:100dvh;max-height:100dvh;border:0;border-radius:0;background:radial-gradient(130% 60% at 50% 105%,#26232d,var(--bg) 62%)}
@@ -390,7 +399,6 @@ label.chk{display:flex;align-items:center;gap:10px;min-height:44px;font-weight:4
 .voice[data-state=pause] .core,.voice[data-state=error] .core{opacity:1;transform:none} /* nur pausiert: Mikrofon zum Antippen */
 .vhint{margin:0;padding:0 max(24px,env(safe-area-inset-right)) calc(14px + env(safe-area-inset-bottom)) max(24px,env(safe-area-inset-left));text-align:center}
 .vhint:empty{display:none}
-.pick .sb{margin-top:10px}
 @media (prefers-reduced-motion:no-preference){
   dialog[open]{animation:pop .18s cubic-bezier(.2,.8,.3,1)}
   .sheet[open]{animation:slide .26s cubic-bezier(.16,1,.3,1)}
@@ -531,20 +539,22 @@ dialog.snap::backdrop{transition:opacity .24s ease-out}
 
 <dialog id="dBrain" class="pick" aria-labelledby="brH">
   <div class="dbody">
-    <div class="dh"><h2 id="brH">Wer denkt für xbubekir?</h2><button class="ib" type="button" data-close aria-label="Schließen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
-    <p class="note2" id="brNote" hidden></p>
-    <div id="brList"></div>
-    <div id="brEff">
-      <h3 class="bh" id="brEffH">Denktiefe</h3>
-      <div class="seg" role="group" aria-labelledby="brEffH"><button type="button" data-eff="low">Schnell</button><button type="button" data-eff="medium">Normal</button><button type="button" data-eff="high">Gründlich</button></div>
-      <p class="hint">Gilt sofort, auch im laufenden Chat.</p>
+    <div class="mh">
+      <button class="rb" id="brX" type="button" data-close aria-label="Schließen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      <button class="rb" id="brBack" type="button" aria-label="Zurück zur Modellauswahl" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button>
+      <h2 id="brH">Modellauswahl</h2>
     </div>
-    <div id="brWeb">
-      <h3 class="bh" id="brWebH">Internet</h3>
-      <div class="seg" role="group" aria-labelledby="brWebH"><button type="button" data-web="1">Suchen erlaubt</button><button type="button" data-web="0">Aus</button></div>
-      <p class="hint" id="brWebHint"></p>
+    <div id="brMain">
+      <div class="gcard" id="brList"></div>
+      <button class="gcard grow" id="brEffRow" type="button"><span class="gl">Aufwand</span><span class="gv" id="brEffVal"></span><svg class="cr" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
+      <div class="gcard grow"><span class="gl" id="brWebL">Websuche</span><button class="tg" id="brWeb" type="button" role="switch" aria-checked="false" aria-labelledby="brWebL" aria-describedby="brWebHint"><span></span></button></div>
+      <p class="gnote" id="brWebHint"></p>
+      <button class="gcard grow" id="brMore" type="button"><span class="gl">Schlüssel, Konto und mehr</span><svg class="cr" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
     </div>
-    <button class="sb" id="brMore" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg><span>Schlüssel, Konto und mehr</span></button>
+    <div id="brEffV" hidden>
+      <div class="gcard" id="brEffList" role="group" aria-label="Aufwand"></div>
+      <p class="gnote">Wie lange das Gehirn nachdenkt, bevor es antwortet. Mehr Aufwand heißt gründlicher, aber etwas mehr Wartezeit. Gilt sofort, auch im laufenden Chat.</p>
+    </div>
   </div>
 </dialog>
 
@@ -565,11 +575,11 @@ dialog.snap::backdrop{transition:opacity .24s ease-out}
           <select class="f" id="sModel"></select>
         </div>
         <div id="eRow">
-          <label for="sEffort">Denktiefe</label>
+          <label for="sEffort">Aufwand</label>
           <select class="f" id="sEffort">
-            <option value="low">Schnell – für Alltägliches</option>
-            <option value="medium">Normal</option>
-            <option value="high">Gründlich – für knifflige Aufgaben</option>
+            <option value="low">Niedrig – für Alltägliches</option>
+            <option value="medium">Mittel</option>
+            <option value="high">Hoch – für knifflige Aufgaben</option>
           </select>
         </div>
         <label class="chk"><input type="checkbox" id="sWeb"> Darf im Internet suchen</label>
@@ -624,7 +634,7 @@ dialog.snap::backdrop{transition:opacity .24s ease-out}
         </select>
         <p class="hint">In Gemini-Chats spricht Gemini Live von Google direkt mit dir: Dein Ton geht dafür an Google, kostenlos im Rahmen der Gratis-Limits. Gemini Live spricht immer mit einer Gemini-Stimme, das Tempo gilt dort nicht. In xbu-Chats liest die gewählte Stimme vor; mit einer Gemini-Stimme geht dafür der Text an Google.</p>
       </fieldset>
-      <p class="hint">Name, „Über dich“, Antwortstil, Modell und Websuche gelten ab dem nächsten neuen Chat. Beim Wechsel des Anbieters beginnt gleich ein neuer Chat. Laufende Chats behalten ihre Einstellungen, damit xbubekir den Faden nicht verliert. Die Denktiefe gilt sofort.</p>
+      <p class="hint">Name, „Über dich“, Antwortstil und Websuche gelten ab dem nächsten neuen Chat, laufende Chats behalten sie, damit xbubekir den Faden nicht verliert. Ein anderes Modell übernimmt auch den laufenden Chat, der Aufwand gilt sofort.</p>
       <details class="danger">
         <summary>Daten löschen</summary>
         <div><button type="button" id="bWipeChats">Alle Chats löschen</button><button type="button" id="bWipeKey">Schlüssel entfernen</button></div>
