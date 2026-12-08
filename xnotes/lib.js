@@ -1,0 +1,160 @@
+/* xnotes – reine Hilfsfunktionen ohne Seite (DOM), damit sie sich mit Node prüfen lassen: node xnotes/lib.test.mjs
+   Formerkennung, Punkt im Lasso, ZIP lesen (Folien), Folien als Text, Seite als Markdown, Prüfsumme. */
+(function (root) {
+  'use strict';
+  const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  function segDist(p, a, b) {
+    const dx = b[0] - a[0], dy = b[1] - a[1], l = dx * dx + dy * dy;
+    const t = l ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l)) : 0;
+    return Math.hypot(p[0] - (a[0] + t * dx), p[1] - (a[1] + t * dy));
+  }
+  function box(P) {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const [x, y] of P) { if (x < x0) x0 = x; if (y < y0) y0 = y; if (x > x1) x1 = x; if (y > y1) y1 = y; }
+    return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+  }
+  const pathLen = P => P.reduce((s, p, i) => i ? s + dist(P[i - 1], p) : 0, 0);
+
+  // Ramer-Douglas-Peucker: Ecken eines Strichs
+  function rdp(P, eps) {
+    if (P.length < 3) return P.slice();
+    let idx = 0, max = 0;
+    for (let i = 1; i < P.length - 1; i++) { const d = segDist(P[i], P[0], P[P.length - 1]); if (d > max) { max = d; idx = i; } }
+    if (max <= eps) return [P[0], P[P.length - 1]];
+    return rdp(P.slice(0, idx + 1), eps).slice(0, -1).concat(rdp(P.slice(idx), eps));
+  }
+  // Polygon mit dichten Zwischenpunkten, damit die geglättete Linie (Quadratkurven) gerade Kanten und spitze Ecken behält
+  function dense(corners, pr) {
+    const out = [];
+    for (let i = 0; i < corners.length - 1; i++) {
+      const a = corners[i], b = corners[i + 1], n = Math.max(2, Math.ceil(dist(a, b) / 6));
+      for (let k = 0; k < n; k++) out.push([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n, pr]);
+    }
+    const L = corners[corners.length - 1];
+    out.push([L[0], L[1], pr]);
+    return out;
+  }
+
+  /* Erkennt Linie, Dreieck, Rechteck/Viereck und Ellipse in einem Handstrich [[x, y, druck], …].
+     Rückgabe { kind, pts } mit sauberen Punkten oder null, wenn es keine klare Form ist. */
+  function recognize(P) {
+    if (!P || P.length < 6) return null;
+    const b = box(P), diag = Math.hypot(b.w, b.h);
+    if (diag < 24) return null;
+    const pr = P.reduce((s, p) => s + (p[2] ?? 0.5), 0) / P.length;
+    const A = P[0], Z = P[P.length - 1], len = pathLen(P), chord = dist(A, Z);
+    // Linie: fast gerade vom Anfang zum Ende
+    if (chord > 0.8 * len) {
+      const dev = Math.max(...P.map(p => segDist(p, A, Z)));
+      if (dev < Math.max(4, chord * 0.07)) return { kind: 'line', pts: dense([A, Z], pr) };
+      return null;
+    }
+    // ab hier nur geschlossene Formen: Ende nahe am Anfang
+    if (chord > 0.3 * diag) return null;
+    const ring = P.concat([A]);
+    let c = rdp(ring, diag * 0.075);
+    if (c.length > 2 && dist(c[0], c[c.length - 1]) < diag * 0.2) c = c.slice(0, -1); // Ring schließen
+    // fast gerade Zwischenpunkte entfernen (Winkel nahe 180°)
+    c = c.filter((p, i) => {
+      const a = c[(i - 1 + c.length) % c.length], n = c[(i + 1) % c.length];
+      const v1 = [a[0] - p[0], a[1] - p[1]], v2 = [n[0] - p[0], n[1] - p[1]];
+      const cos = (v1[0] * v2[0] + v1[1] * v2[1]) / (Math.hypot(...v1) * Math.hypot(...v2) || 1);
+      return cos > -0.94;
+    });
+    const cx = b.x + b.w / 2, cy = b.y + b.h / 2, rx = b.w / 2 || 1, ry = b.h / 2 || 1;
+    const ellDev = P.reduce((s, p) => s + Math.abs(Math.hypot((p[0] - cx) / rx, (p[1] - cy) / ry) - 1), 0) / P.length;
+    if (c.length === 3) return { kind: 'triangle', pts: dense([...c, c[0]], pr) };
+    if (c.length === 4) {
+      const axis = c.every((p, i) => { const n = c[(i + 1) % 4], ang = Math.abs(Math.atan2(n[1] - p[1], n[0] - p[0]) * 180 / Math.PI) % 90; return ang < 14 || ang > 76; });
+      const q = axis ? [[b.x, b.y], [b.x + b.w, b.y], [b.x + b.w, b.y + b.h], [b.x, b.y + b.h]] : c;
+      return { kind: axis ? 'rect' : 'quad', pts: dense([...q, q[0]], pr) };
+    }
+    if (ellDev < 0.13) {
+      const pts = [];
+      for (let i = 0; i <= 64; i++) { const t = i / 64 * Math.PI * 2; pts.push([cx + Math.cos(t) * rx, cy + Math.sin(t) * ry, pr]); }
+      return { kind: 'ellipse', pts };
+    }
+    return null;
+  }
+
+  function inPoly(pt, poly) { // Punkt im Lasso (gerade-ungerade-Regel)
+    let inside = false;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      const a = poly[i], c = poly[j];
+      if ((a[1] > pt[1]) !== (c[1] > pt[1]) && pt[0] < (c[0] - a[0]) * (pt[1] - a[1]) / (c[1] - a[1]) + a[0]) inside = !inside;
+    }
+    return inside;
+  }
+
+  /* Kleiner ZIP-Leser für Folien (.pptx sind ZIP-Dateien). Entpackt mit DecompressionStream, ohne Bibliothek.
+     Gibt eine Funktion zurück, die eine Datei im ZIP als Text liefert, und die Liste der Namen. */
+  async function unzip(buf) {
+    const u8 = new Uint8Array(buf), dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+    let e = u8.length - 22;
+    while (e >= 0 && dv.getUint32(e, true) !== 0x06054b50) e--;
+    if (e < 0) throw new Error('Keine gültige ZIP-Datei.');
+    const count = dv.getUint16(e + 10, true);
+    let p = dv.getUint32(e + 16, true);
+    const td = new TextDecoder(), files = {};
+    for (let i = 0; i < count; i++) {
+      if (dv.getUint32(p, true) !== 0x02014b50) throw new Error('ZIP-Verzeichnis beschädigt.');
+      const method = dv.getUint16(p + 10, true), size = dv.getUint32(p + 20, true);
+      const nl = dv.getUint16(p + 28, true), xl = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true), off = dv.getUint32(p + 42, true);
+      files[td.decode(u8.subarray(p + 46, p + 46 + nl))] = { method, size, off };
+      p += 46 + nl + xl + cl;
+    }
+    async function text(name) {
+      const f = files[name];
+      if (!f) return null;
+      const start = f.off + 30 + dv.getUint16(f.off + 26, true) + dv.getUint16(f.off + 28, true);
+      const raw = u8.subarray(start, start + f.size);
+      if (f.method === 0) return td.decode(raw);
+      if (f.method !== 8) throw new Error('Unbekannte Packart in der ZIP-Datei.');
+      return new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
+    }
+    return { names: Object.keys(files), text };
+  }
+  const unxml = s => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n)).replace(/&amp;/g, '&');
+  /* Folien als Text: [{ n, lines: [Absatz, …] }], in Folienreihenfolge */
+  async function pptxSlides(buf) {
+    const z = await unzip(buf);
+    const slides = z.names.map(n => (n.match(/^ppt\/slides\/slide(\d+)\.xml$/) || [])[1]).filter(Boolean).map(Number).sort((a, b) => a - b);
+    const out = [];
+    for (const n of slides) {
+      const xml = await z.text(`ppt/slides/slide${n}.xml`);
+      const lines = xml.split(/<\/a:p>/).map(par => [...par.matchAll(/<a:t>([^<]*)<\/a:t>/g)].map(m => unxml(m[1])).join('').trim()).filter(Boolean);
+      out.push({ n, lines });
+    }
+    return out;
+  }
+  /* Folien ohne KI als Markdown: eine Seite je Folie, erste Zeile als Titel */
+  function slidesToMd(slides, title) {
+    return `# ${title}\n\n` + slides.map(s => `## ${s.lines[0] || 'Folie ' + s.n}\n\n` + s.lines.slice(1).map(l => '- ' + l).join('\n')).join('\n\n');
+  }
+
+  /* Seite im xnotes-Markdown, so wie mdToPages sie wieder einliest (für xbu und Export) */
+  function pageToMd(p) {
+    const out = [`## ${p.title}`];
+    for (const b of p.blocks || []) {
+      if (b.type === 'heading') out.push(`### ${b.text}`);
+      else if (b.type === 'callout') out.push(`> **${b.title}:** ${b.text}`);
+      else if (b.type === 'list') out.push(b.items.map((t, i) => (b.ordered ? `${i + 1}. ` : '- ') + t).join('\n'));
+      else if (b.type === 'table') out.push([b.head, b.head.map(() => '---'), ...b.rows].map(r => '| ' + r.join(' | ') + ' |').join('\n'));
+      else if (b.type === 'code') out.push('```\n' + b.text + '\n```');
+      else if (b.type === 'exercise') out.push(`Übung (${b.lines}): ${b.text}`);
+      else out.push(b.text);
+    }
+    for (const t of p.texts || []) out.push(`(Eigene Notiz: ${t.text})`);
+    return out.join('\n\n');
+  }
+
+  function hash(s) { // FNV-1a, reicht zum Erkennen geänderter Seiten
+    let h = 0x811c9dc5;
+    for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); }
+    return (h >>> 0).toString(36) + s.length.toString(36);
+  }
+
+  const api = { recognize, inPoly, unzip, pptxSlides, slidesToMd, pageToMd, hash, box, rdp };
+  root.XLib = api;
+  if (typeof module !== 'undefined') module.exports = api;
+})(typeof window !== 'undefined' ? window : globalThis);

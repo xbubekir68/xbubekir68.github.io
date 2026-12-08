@@ -1,9 +1,10 @@
-/* xnotes – Prototyp der ersten Version
-   Ablauf: Skript (Markdown von Claude) einfügen → gestaltete Seiten → mit dem Stift darauf schreiben.
+/* xnotes – Editor: Seiten, Handschrift, Werkzeuge
+   Ablauf: Skript (PDF, Folien, Text) → xbu gestaltet Seiten → mit dem Stift darauf schreiben.
    Grundentscheidungen aus dem Konzept:
    1. Seiten bleiben editierbar: Sie sind Blöcke (Text, Kasten, Tabelle …), kein Bild.
    2. Handschrift hängt am Inhalt: Jeder Strich ist an einem Block verankert, gemessen in Blockbreiten.
-      Wird die Seite neu gestaltet, wandert er mit seinem Block. */
+      Wird die Seite neu gestaltet, wandert er mit seinem Block.
+   Dateien: lib.js (reine Helfer), app.js (Editor), xbu.js (KI und Import), konto.js (Konto, Startseite, Abgleich, Start). */
 'use strict';
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -11,10 +12,19 @@ const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const uid = () => Math.random().toString(36).slice(2, 10);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const clone = o => JSON.parse(JSON.stringify(o));
-const KEY = 'xnotes:v1';
+// Ein Speicher je Konto, damit auf einem geteilten Gerät nichts zwischen Konten wandert; ohne Konto der Gast-Speicher (der alte Schlüssel)
+// Supabase-Projekt von xbubekir: gemeinsames Konto, Cloud-Tabelle xnotes, xbu über die Funktion „gemini“
+const SB_REF = 'ydasoikczdjjdtdarrpx', SB_URL = `https://${SB_REF}.supabase.co`, SB_KEY = 'sb_publishable_hsk2OROaXkk_cJAR0sxkhA_2EdjhIiN', SB_FN = SB_URL + '/functions/v1/gemini';
+const GUEST_KEY = 'xnotes:v1';
+const keyFor = id => id ? 'xnotes:u:' + id : GUEST_KEY;
+function peekUser() { // Anmeldung von xbu/xnotes (gleiche Adresse, gleicher Speicher), ohne Supabase zu laden
+  try { return JSON.parse(localStorage.getItem(`sb-${SB_REF}-auth-token`))?.user?.id || null; } catch (e) { return null; }
+}
+let KEY = keyFor(peekUser());
 const COLORS = ['#1F1D24', '#1F4FBF', '#C62828', '#7c3aed', '#2E7D4F'];
 const MARKERS = ['#FFD640', '#7FE0A0', '#FF9EC4', '#8EC9FF', '#FFB36B'];
 const BLOCK_TYPES = ['text', 'heading', 'callout', 'list', 'table', 'code', 'exercise'];
+const SAMPLE_ID = 'nb-informatik';
 
 /* ---------- Zustand ---------- */
 const ui = {
@@ -25,6 +35,7 @@ const ui = {
   color: COLORS[0],
   marker: MARKERS[0],
   penOnly: true, // Stift und Maus zeichnen, Finger scrollen; umschaltbar
+  shapes: true, // Stift am Ende kurz halten: Form wird gerade gezogen
   zoom: 1,
   currentPage: null,
   cardIdx: 0,
@@ -40,34 +51,60 @@ function load() {
     if (s && Array.isArray(s.notebooks) && s.notebooks.length) {
       s.notebooks.forEach(normNotebook);
       Object.assign(ui, s.ui || {});
+      s.sync = s.sync || { sig: {}, dirty: {}, pull: null };
       return s;
     }
   } catch (e) { /* neu anfangen */ }
   const nb = normNotebook(window.XNOTES_SAMPLE());
-  return { notebooks: [nb], current: nb.id };
+  const s = { notebooks: [nb], current: nb.id, sync: { sig: {}, dirty: {}, pull: null } };
+  s.sync.sig = sigs(s); // das Beispiel geht erst in die Cloud, wenn man es ändert
+  return s;
+}
+const isSample = n => n.id === SAMPLE_ID && JSON.stringify(n.pages) === JSON.stringify(normNotebook(window.XNOTES_SAMPLE()).pages);
+
+/* Zeilen für die Cloud: Notizbuch (Titel, Seitenreihenfolge) und jede Seite einzeln */
+function rowsOf(s) {
+  const out = {};
+  for (const n of s.notebooks) {
+    out['nb:' + n.id] = JSON.stringify({ id: n.id, title: n.title, pages: n.pages.map(p => p.id) });
+    for (const p of n.pages) out['pg:' + n.id + ':' + p.id] = JSON.stringify(p);
+  }
+  return out;
+}
+function sigs(s) { const r = rowsOf(s), o = {}; for (const k in r) o[k] = XLib.hash(r[k]); return o; }
+// Geänderte und gelöschte Zeilen merken; konto.js lädt sie hoch
+function markDirty() {
+  const S = store.sync, now = Date.now(), cur = sigs(store);
+  for (const k in cur) if (S.sig[k] !== cur[k]) { S.sig[k] = cur[k]; S.dirty[k] = now; }
+  for (const k in S.sig) if (!(k in cur)) { delete S.sig[k]; S.dirty[k] = now; }
 }
 let saveTimer;
 function save() {
   setStatus('Speichert …');
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => {
-    try {
-      const { penOnly, pen, size, zoom, mode } = ui;
-      store.ui = { penOnly, pen, size, zoom, mode };
-      localStorage.setItem(KEY, JSON.stringify(store));
-      setStatus('Lokal gespeichert');
-    } catch (e) {
-      setStatus('Nicht gespeichert');
-      toast('Speichern fehlgeschlagen. Ist der Speicher voll? Exportiere das Notizbuch.', true);
-    }
-  }, 350);
+  saveTimer = setTimeout(persist, 350);
+}
+function persist(quiet) { // quiet: beim Abgleich selbst, damit er sich nicht neu anstößt
+  clearTimeout(saveTimer);
+  try {
+    const { penOnly, pen, size, zoom, mode, shapes } = ui;
+    store.ui = { penOnly, pen, size, zoom, mode, shapes };
+    markDirty();
+    localStorage.setItem(KEY, JSON.stringify(store));
+    setStatus(typeof syncLabel === 'function' ? syncLabel() : 'Gespeichert');
+    if (!quiet && typeof onSaved === 'function') onSaved();
+  } catch (e) {
+    setStatus('Nicht gespeichert');
+    toast('Speichern fehlgeschlagen. Ist der Speicher voll? Exportiere das Notizbuch.', true);
+  }
 }
 const nb = () => store.notebooks.find(n => n.id === store.current) || store.notebooks[0];
 const pageById = id => nb().pages.find(p => p.id === id);
 
 /* ---------- Format prüfen und ergänzen ---------- */
+function cleanId(id) { return id ? String(id).replace(/:/g, '-') : uid(); } // „:“ trennt in den Cloud-Zeilen Notizbuch und Seite
 function normNotebook(n) {
-  n.id = n.id || uid();
+  n.id = cleanId(n.id);
   n.title = String(n.title || 'Notizbuch');
   n.pages = (Array.isArray(n.pages) ? n.pages : []).map(normPage);
   if (!n.pages.length) n.pages.push(blankPage());
@@ -77,14 +114,15 @@ function normPage(p) {
   p = p || {};
   const blocks = (Array.isArray(p.blocks) ? p.blocks : []).map(normBlock).filter(Boolean);
   return {
-    id: p.id || uid(),
+    id: cleanId(p.id),
     chapter: String(p.chapter || ''),
     title: String(p.title || 'Ohne Titel'),
     layout: p.layout === 'zettel' ? 'zettel' : 'buch',
     blank: !!p.blank || !blocks.length,
     blocks,
     ink: (Array.isArray(p.ink) ? p.ink : []).filter(s => s && Array.isArray(s.pts) && s.pts.length),
-    tapes: (Array.isArray(p.tapes) ? p.tapes : []).filter(t => t && t.w > 0 && t.h > 0)
+    tapes: (Array.isArray(p.tapes) ? p.tapes : []).filter(t => t && t.w > 0 && t.h > 0),
+    texts: (Array.isArray(p.texts) ? p.texts : []).filter(t => t && String(t.text || '').trim()) // Textfelder: { id, b, x, y, fs, color, text }
   };
 }
 function normBlock(b) {
@@ -102,7 +140,7 @@ function normBlock(b) {
   return o;
 }
 function blankPage(title = 'Leere Seite') {
-  return { id: uid(), chapter: '', title, layout: 'buch', blank: true, blocks: [], ink: [], tapes: [] };
+  return { id: uid(), chapter: '', title, layout: 'buch', blank: true, blocks: [], ink: [], tapes: [], texts: [] };
 }
 
 /* ---------- Seiten darstellen ---------- */
@@ -136,6 +174,7 @@ function pageHTML(p, i) {
     <div class="page-body ${p.layout}">${head}${p.blocks.map(blockHTML).join('')}</div>
     <div class="tapes"></div>
     <svg class="ink" aria-hidden="true"><g class="mk"></g><g class="pn"></g><g class="lv"></g></svg>
+    <div class="texts"></div>
     <div class="pnum">${i + 1}</div>
   </section>`;
 }
@@ -213,8 +252,25 @@ function renderOverlay(pageEl) {
     const r = rectFor(rects, s.b);
     const abs = s.pts.map(([x, y]) => [r.x + x * r.w, r.y + y * r.w]);
     pageEl._abs.push({ id: s.id, pts: abs, w: s.w * r.w });
-    (s.tool === 'marker' ? mk : pn).appendChild(strokeEl(s, abs, s.w * r.w));
+    const el = strokeEl(s, abs, s.w * r.w);
+    el.dataset.id = s.id;
+    (s.tool === 'marker' ? mk : pn).appendChild(el);
   }
+  const tl = $('.texts', pageEl);
+  tl.replaceChildren();
+  pageEl._texts = [];
+  for (const t of p.texts) {
+    const r = rectFor(rects, t.b);
+    const d = document.createElement('div');
+    d.className = 'tx';
+    d.dataset.id = t.id;
+    d.textContent = t.text;
+    Object.assign(d.style, { left: r.x + t.x * r.w + 'px', top: r.y + t.y * r.w + 'px', fontSize: t.fs * r.w + 'px', color: t.color, maxWidth: Math.max(60, W - (r.x + t.x * r.w) - 8) + 'px' });
+    tl.appendChild(d);
+  }
+  // Maße erst nach dem Einfügen bekannt: für Treffer beim Antippen, Radieren und Lasso
+  for (const d of tl.children) pageEl._texts.push({ id: d.dataset.id, x: d.offsetLeft, y: d.offsetTop, w: d.offsetWidth, h: d.offsetHeight });
+  if (sel && sel.pid === p.id) drawSel(pageEl);
   const layer = $('.tapes', pageEl);
   layer.replaceChildren();
   pageEl._tapes = [];
@@ -292,34 +348,44 @@ function tapeAt(pageEl, x, y) {
 
 book.addEventListener('pointerdown', e => {
   const pageEl = e.target.closest('.page');
-  if (!pageEl || e.button > 0) return;
+  if (!pageEl || e.button > 0 || e.target.closest('.tx-edit, .sel-bar')) return;
   if (e.pointerType === 'touch' && ui.penOnly) return; // Finger scrollt
   e.preventDefault();
+  if (editing) finishText();
   pageEl.setPointerCapture(e.pointerId);
   const pid = pageEl.dataset.p;
   const pt = localPt(pageEl, e);
   g = { pageEl, pid, id: e.pointerId, pts: [pt], start: pt, moved: false, before: snapshot(pid), tool: ui.tool, tapeHit: tapeAt(pageEl, pt[0], pt[1]), t0: performance.now() };
   setCurrentPage(pid);
+  if (g.tool === 'lasso' && sel && sel.pid === pid && inBox(sel.box, pt)) g.tool = 'move'; // Auswahl verschieben
+  else if (sel) clearSel();
   if (g.tool === 'eraser') eraseAt(g, pt);
   if (g.tool === 'tape') {
     g.rect = document.createElement('div');
     g.rect.className = 'tape';
     $('.tapes', pageEl).appendChild(g.rect);
   }
+  if (g.tool === 'pen') armShape(pt);
 });
 
 book.addEventListener('pointermove', e => {
   if (!g || e.pointerId !== g.id) return;
+  if (g.shaped) return; // gerade gezogene Form bleibt, bis der Stift abhebt
   const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
   for (const ev of evs.length ? evs : [e]) {
     const pt = localPt(g.pageEl, ev);
     const last = g.pts[g.pts.length - 1];
     if (Math.hypot(pt[0] - last[0], pt[1] - last[1]) < 0.8) continue;
+    pt[3] = performance.now();
     g.pts.push(pt);
     if (!g.moved && Math.hypot(pt[0] - g.start[0], pt[1] - g.start[1]) > 6) g.moved = true;
     if (g.tool === 'eraser') eraseAt(g, pt);
+    if (g.tool === 'pen' && Math.hypot(pt[0] - g.armAt[0], pt[1] - g.armAt[1]) > 3) armShape(pt);
   }
   if (g.tool === 'pen' || g.tool === 'marker') drawLive();
+  else if (g.tool === 'laser') drawLaser();
+  else if (g.tool === 'lasso') drawLasso();
+  else if (g.tool === 'move') moveSel();
   if (g.tool === 'tape') {
     const b = bbox([g.start, g.pts[g.pts.length - 1]]);
     Object.assign(g.rect.style, { left: b.x + 'px', top: b.y + 'px', width: b.w + 'px', height: b.h + 'px' });
@@ -330,24 +396,209 @@ function endGesture(e, cancelled) {
   if (!g || e.pointerId !== g.id) return;
   const { pageEl, pid, tool } = g;
   const p = pageById(pid);
-  $('.lv', pageEl).replaceChildren();
+  clearTimeout(g.hold);
+  if (tool === 'laser') fadeLaser(pageEl); else $('.lv', pageEl).replaceChildren();
   const isTap = !g.moved && performance.now() - g.t0 < 400;
+  let skip = tool === 'laser' || tool === 'lasso'; // kein Rückgängig-Schritt
   if (!cancelled && p) {
-    if (isTap && g.tapeHit && tool !== 'eraser') {
+    if (isTap && g.tapeHit && !['eraser', 'text', 'lasso'].includes(tool)) {
       const t = p.tapes.find(t => t.id === g.tapeHit);
       if (t) { t.open = !t.open; renderOverlay(pageEl); save(); }
-      g.skipCommit = true; // Aufdecken ist kein Rückgängig-Schritt
+      skip = true; // Aufdecken ist kein Rückgängig-Schritt
     } else if (tool === 'pen' || tool === 'marker') {
       addStroke(p, pageEl, g.pts, tool);
     } else if (tool === 'tape') {
       const b = bbox([g.start, g.pts[g.pts.length - 1]]);
       if (b.w > 10 && b.h > 6) addTape(p, pageEl, b);
+    } else if (tool === 'text') {
+      skip = true; // das Textfeld macht seinen Schritt beim Schließen
+      if (isTap) editText(pageEl, p, g.start);
+    } else if (tool === 'lasso') {
+      selectIn(pageEl, p, g.pts);
+    } else if (tool === 'move') {
+      if (g.moved) dropSel(pageEl, p); else skip = true;
     }
-    if (!g.skipCommit && (tool !== 'eraser' || g.erased)) commit(pid, g.before);
+    if (!skip && (tool !== 'eraser' || g.erased)) commit(pid, g.before);
   }
   if (g.rect) g.rect.remove();
-  if (tool === 'tape' || tool === 'eraser') renderOverlay(pageEl);
+  if (tool === 'tape' || tool === 'eraser' || (tool === 'move' && cancelled)) renderOverlay(pageEl);
   g = null;
+}
+
+/* ---------- Formerkennung: Stift am Ende eines Strichs kurz still halten ---------- */
+function armShape(pt) {
+  clearTimeout(g.hold);
+  g.armAt = pt;
+  if (!ui.shapes) return;
+  const gs = g;
+  g.hold = setTimeout(() => {
+    if (g !== gs || gs.pts.length < 6) return;
+    const s = XLib.recognize(gs.pts);
+    if (!s) return;
+    gs.pts = s.pts; gs.shaped = true;
+    drawLive();
+    if (navigator.vibrate) navigator.vibrate(8);
+  }, 550);
+}
+
+/* ---------- Laserpointer: leuchtende Spur, die verblasst und nicht gespeichert wird ---------- */
+function drawLaser() {
+  const now = performance.now();
+  const P = g.pts.filter(p => !p[3] || now - p[3] < 700).slice(-60);
+  const el = strokeEl({ tool: 'pen', color: '#ff3b5c' }, P.length ? P : g.pts.slice(-1), 4);
+  el.classList.add('laser');
+  $('.lv', g.pageEl).replaceChildren(el);
+}
+function fadeLaser(pageEl) {
+  const lv = $('.lv', pageEl), el = lv.firstChild;
+  if (!el) return;
+  el.classList.add('fade');
+  setTimeout(() => { if (lv.firstChild === el) lv.replaceChildren(); }, 600);
+}
+
+/* ---------- Textfeld: Antippen setzt oder öffnet Text, er hängt wie Striche an einem Block ---------- */
+let editing = null; // { pageEl, pid, id, ta, before }
+function textAt(pageEl, x, y) {
+  const t = (pageEl._texts || []).find(t => x >= t.x - 4 && x <= t.x + t.w + 4 && y >= t.y - 4 && y <= t.y + t.h + 4);
+  return t ? t.id : null;
+}
+function editText(pageEl, p, [x, y]) {
+  const hit = textAt(pageEl, x, y);
+  const rects = blockRects(pageEl), pageW = rects._page.w;
+  let t = hit && p.texts.find(t => t.id === hit);
+  const before = snapshot(p.id);
+  if (!t) {
+    const b = anchorFor(p, rects, { x, y, w: 1, h: 1 }), r = rectFor(rects, b);
+    t = { id: uid(), b, x: (x - r.x) / r.w, y: (y - 10 * pageW / 760 - r.y) / r.w, fs: 15 * pageW / 760 / r.w, color: ui.color, text: '' };
+    p.texts.push(t);
+  }
+  const r = rectFor(rects, t.b);
+  const ta = document.createElement('textarea');
+  ta.className = 'tx-edit';
+  ta.value = t.text;
+  ta.setAttribute('aria-label', 'Text auf der Seite');
+  Object.assign(ta.style, { left: r.x + t.x * r.w + 'px', top: r.y + t.y * r.w + 'px', fontSize: t.fs * r.w + 'px', color: t.color, width: Math.max(120, pageW - (r.x + t.x * r.w) - 12) + 'px' });
+  const old = $(`.tx[data-id="${CSS.escape(t.id)}"]`, pageEl);
+  if (old) old.style.visibility = 'hidden';
+  pageEl.appendChild(ta);
+  const fit = () => { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 'px'; };
+  ta.addEventListener('input', fit);
+  ta.addEventListener('keydown', ev => {
+    if (ev.key === 'Escape' || (ev.key === 'Enter' && (ev.metaKey || ev.ctrlKey))) { ev.preventDefault(); finishText(); }
+  });
+  ta.addEventListener('blur', () => setTimeout(() => { if (editing && editing.ta === ta) finishText(); }, 0));
+  editing = { pageEl, pid: p.id, id: t.id, ta, before };
+  ta.focus(); // noch in der Geste, sonst zeigt das iPad keine Tastatur
+  requestAnimationFrame(fit);
+}
+function finishText() {
+  const ed = editing;
+  if (!ed) return;
+  editing = null;
+  const p = pageById(ed.pid);
+  ed.ta.remove();
+  if (!p) return;
+  const t = p.texts.find(t => t.id === ed.id);
+  const v = ed.ta.value.replace(/\s+$/, '');
+  if (t) { if (v.trim()) t.text = v; else p.texts = p.texts.filter(x => x !== t); }
+  renderOverlay(ed.pageEl);
+  commit(p.id, ed.before);
+}
+
+/* ---------- Lasso: Striche und Texte einkreisen, dann verschieben, umfärben oder löschen ---------- */
+let sel = null; // { pid, ids: Set, tids: Set, box, dx, dy }
+const inBox = (b, [x, y]) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
+function drawLasso() {
+  const el = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  el.setAttribute('d', 'M' + g.pts.map(p => p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join('L') + 'Z');
+  el.setAttribute('class', 'lasso');
+  $('.lv', g.pageEl).replaceChildren(el);
+}
+function selectIn(pageEl, p, poly) {
+  if (poly.length < 3) return;
+  const ids = new Set(), tids = new Set();
+  for (const s of pageEl._abs || []) {
+    const inside = s.pts.filter(pt => XLib.inPoly(pt, poly)).length;
+    if (inside >= s.pts.length * 0.6) ids.add(s.id);
+  }
+  for (const t of pageEl._texts || []) if (XLib.inPoly([t.x + t.w / 2, t.y + t.h / 2], poly)) tids.add(t.id);
+  if (!ids.size && !tids.size) { toast('Nichts eingekreist. Kreise Striche oder Text ganz ein.'); return; }
+  sel = { pid: p.id, ids, tids, dx: 0, dy: 0 };
+  drawSel(pageEl);
+}
+function selBox(pageEl) {
+  const pts = (pageEl._abs || []).filter(s => sel.ids.has(s.id)).flatMap(s => s.pts);
+  for (const t of pageEl._texts || []) if (sel.tids.has(t.id)) pts.push([t.x, t.y], [t.x + t.w, t.y + t.h]);
+  if (!pts.length) return null;
+  const b = bbox(pts), pad = 8;
+  return { x: b.x - pad, y: b.y - pad, w: b.w + pad * 2, h: b.h + pad * 2 };
+}
+function drawSel(pageEl) {
+  $$('.sel, .sel-bar', pageEl).forEach(el => el.remove());
+  sel.box = selBox(pageEl);
+  if (!sel.box) { sel = null; return; }
+  const d = document.createElement('div');
+  d.className = 'sel';
+  Object.assign(d.style, { left: sel.box.x + 'px', top: sel.box.y + 'px', width: sel.box.w + 'px', height: sel.box.h + 'px' });
+  const bar = document.createElement('div');
+  bar.className = 'sel-bar';
+  bar.innerHTML = '<button type="button" data-sel="color">Farbe übernehmen</button><button type="button" data-sel="copy">Kopie</button><button type="button" data-sel="del">Löschen</button>';
+  Object.assign(bar.style, { left: sel.box.x + 'px', top: Math.max(4, sel.box.y - 44) + 'px' });
+  pageEl.append(d, bar);
+}
+function clearSel() {
+  $$('.sel, .sel-bar', book).forEach(el => el.remove());
+  sel = null;
+}
+function moveSel() {
+  const L = g.pts[g.pts.length - 1];
+  sel.dx = L[0] - g.start[0]; sel.dy = L[1] - g.start[1];
+  const tr = `translate(${sel.dx}px, ${sel.dy}px)`;
+  $$('svg.ink path[data-id]', g.pageEl).forEach(el => { if (sel.ids.has(el.dataset.id)) el.style.transform = tr; });
+  $$('.tx', g.pageEl).forEach(el => { if (sel.tids.has(el.dataset.id)) el.style.transform = tr; });
+  $$('.sel, .sel-bar', g.pageEl).forEach(el => { el.style.transform = tr; });
+}
+// Verschobenes neu verankern: am Block, über dem es jetzt liegt
+function dropSel(pageEl, p) {
+  const rects = blockRects(pageEl), { dx, dy } = sel;
+  for (const s of p.ink) {
+    if (!sel.ids.has(s.id)) continue;
+    const abs = (pageEl._abs.find(a => a.id === s.id) || {}).pts;
+    if (!abs) continue;
+    const r0 = rectFor(rects, s.b), wPx = s.w * r0.w;
+    const moved = abs.map(([x, y], i) => [x + dx, y + dy, s.pts[i][2]]);
+    const b = anchorFor(p, rects, bbox(moved)), r = rectFor(rects, b);
+    s.b = b; s.w = +(wPx / r.w).toFixed(5);
+    s.pts = moved.map(([x, y, pr]) => [+((x - r.x) / r.w).toFixed(4), +((y - r.y) / r.w).toFixed(4), pr]);
+  }
+  for (const t of p.texts) {
+    if (!sel.tids.has(t.id)) continue;
+    const r0 = rectFor(rects, t.b), x = r0.x + t.x * r0.w + dx, y = r0.y + t.y * r0.w + dy, fsPx = t.fs * r0.w;
+    const b = anchorFor(p, rects, { x, y, w: 1, h: 1 }), r = rectFor(rects, b);
+    Object.assign(t, { b, x: (x - r.x) / r.w, y: (y - r.y) / r.w, fs: fsPx / r.w });
+  }
+  sel.dx = sel.dy = 0;
+  renderOverlay(pageEl);
+}
+function selAction(kind) {
+  const pageEl = sel && $(`.page[data-p="${CSS.escape(sel.pid)}"]`, book), p = sel && pageById(sel.pid);
+  if (!pageEl || !p) return;
+  const before = snapshot(p.id);
+  if (kind === 'del') {
+    p.ink = p.ink.filter(s => !sel.ids.has(s.id));
+    p.texts = p.texts.filter(t => !sel.tids.has(t.id));
+    clearSel();
+  } else if (kind === 'color') {
+    for (const s of p.ink) if (sel.ids.has(s.id) && s.tool !== 'marker') s.color = ui.color;
+    for (const t of p.texts) if (sel.tids.has(t.id)) t.color = ui.color;
+  } else if (kind === 'copy') { // Kopie leicht versetzt, die Kopie ist danach ausgewählt
+    const off = 0.03, ids = new Set(), tids = new Set();
+    for (const s of p.ink.filter(s => sel.ids.has(s.id))) { const c = { ...clone(s), id: uid() }; c.pts = c.pts.map(([x, y, pr]) => [x + off, y + off, pr]); p.ink.push(c); ids.add(c.id); }
+    for (const t of p.texts.filter(t => sel.tids.has(t.id))) { const c = { ...clone(t), id: uid(), x: t.x + off, y: t.y + off }; p.texts.push(c); tids.add(c.id); }
+    sel.ids = ids; sel.tids = tids;
+  }
+  renderOverlay(pageEl);
+  commit(p.id, before);
 }
 book.addEventListener('pointerup', e => endGesture(e, false));
 book.addEventListener('pointercancel', e => endGesture(e, true));
@@ -411,10 +662,11 @@ function eraseAt(gs, [x, y]) {
       if (d < R + s.w / 2) { hit.add(s.id); break; }
     }
   }
-  const tape = tapeAt(gs.pageEl, x, y);
-  if (!hit.size && !tape) return;
+  const tape = tapeAt(gs.pageEl, x, y), txt = textAt(gs.pageEl, x, y);
+  if (!hit.size && !tape && !txt) return;
   p.ink = p.ink.filter(s => !hit.has(s.id));
   if (tape) p.tapes = p.tapes.filter(t => t.id !== tape);
+  if (txt) p.texts = p.texts.filter(t => t.id !== txt);
   gs.erased = true;
   renderOverlay(gs.pageEl);
 }
@@ -448,6 +700,7 @@ function replacePage(oldP, newP) {
   newP.id = oldP.id;
   newP.ink = [...oldP.ink.map(move), ...newP.ink];
   newP.tapes = [...oldP.tapes.map(move), ...newP.tapes];
+  newP.texts = [...(oldP.texts || []).map(move), ...(newP.texts || [])];
   newP.blank = !newP.blocks.length;
   return newP;
 }
@@ -716,6 +969,8 @@ book.addEventListener('scroll', trackPage, { passive: true });
 
 /* ---------- Bedienung ---------- */
 function setTool(t) {
+  if (editing) finishText();
+  if (sel && t !== 'lasso') clearSel();
   ui.tool = t;
   document.body.className = document.body.className.replace(/\bt-\w+/g, '').trim() + ' t-' + t;
   applyTouchMode();
@@ -765,7 +1020,8 @@ document.addEventListener('click', e => {
   const t = e.target.closest('button, a');
   if (!t) return;
   if (t.dataset.tool) setTool(t.dataset.tool);
-  else if (t.dataset.color) { if (ui.tool === 'marker') ui.marker = t.dataset.color; else { ui.color = t.dataset.color; if (ui.tool !== 'pen') setTool('pen'); } renderSwatches(); }
+  else if (t.dataset.sel) selAction(t.dataset.sel);
+  else if (t.dataset.color) { if (ui.tool === 'marker') ui.marker = t.dataset.color; else { ui.color = t.dataset.color; if (!['pen', 'text', 'lasso'].includes(ui.tool)) setTool('pen'); } renderSwatches(); }
   else if (t.dataset.mode) setMode(t.dataset.mode);
   else if (t.dataset.nb) { store.current = t.dataset.nb; ui.currentPage = null; undoStack.length = redoStack.length = 0; updateUndo(); renderBook(); book.scrollTop = 0; save(); closeDrawers(); }
   else if (t.dataset.goto) { e.preventDefault(); scrollToPage(t.dataset.goto, t.dataset.block || null); }
@@ -788,7 +1044,7 @@ $('#addBox').onclick = addBox;
 $('#pasteBtn').onclick = openPaste;
 $('#pasteBtn2').onclick = openPaste;
 $('#copyPrompt').onclick = async () => {
-  try { await navigator.clipboard.writeText(CLAUDE_PROMPT); toast('Kopiert. In Claude einfügen und dein Skript anhängen.'); }
+  try { await navigator.clipboard.writeText(CLAUDE_PROMPT); toast('Kopiert. In Claude oder eine andere KI einfügen und dein Skript anhängen.'); }
   catch (e) { $('#pasteText').value = CLAUDE_PROMPT; openPaste(); toast('Kopieren nicht erlaubt: Der Text steht im Feld zum Markieren.', true); }
 };
 $('#pasteDlg').addEventListener('close', () => {
@@ -801,11 +1057,9 @@ $('#pasteDlg').addEventListener('close', () => {
   insertPages(res, v === 'new', $('#pasteReplace').checked);
   $('#pasteText').value = '';
 });
-$('#fileIn').onchange = async e => {
+$('#fileIn').onchange = e => {
   const f = e.target.files[0]; e.target.value = '';
-  if (!f) return;
-  const res = parseInput(await f.text(), f.name.replace(/\.[^.]+$/, ''));
-  if (res) insertPages(res, true, false);
+  if (f) importFile(f); // xbu.js: Text direkt, PDF, Folien und Fotos über xbu
 };
 $('#importIn').onchange = async e => {
   const f = e.target.files[0]; e.target.value = '';
@@ -863,20 +1117,39 @@ document.addEventListener('keydown', e => {
   if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
   else if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); }
   else if (!mod && !e.altKey) {
-    const k = { p: 'pen', m: 'marker', e: 'eraser', k: 'tape' }[e.key.toLowerCase()];
+    const k = { p: 'pen', m: 'marker', e: 'eraser', k: 'tape', l: 'lasso', t: 'text', r: 'laser' }[e.key.toLowerCase()];
     if (k) setTool(k);
-    if (e.key === 'Escape') closeDrawers();
+    if (e.key === 'Escape') { closeDrawers(); clearSel(); }
+    if ((e.key === 'Delete' || e.key === 'Backspace') && sel) { e.preventDefault(); selAction('del'); }
   }
 });
+$('#shapesOn').onchange = e => { ui.shapes = e.target.checked; save(); };
+$('#renameNb').onclick = () => {
+  const n = nb(), title = prompt('Neuer Name des Notizbuchs:', n.title);
+  if (!title || !title.trim()) return;
+  n.title = title.trim(); renderSide(); updateCrumb(); save();
+};
+$('#delNb').onclick = () => {
+  const n = nb();
+  if (!confirm(`Notizbuch „${n.title}“ mit allen ${n.pages.length} Seiten und der Handschrift löschen? Das gilt auf allen Geräten.`)) return;
+  store.notebooks = store.notebooks.filter(x => x !== n);
+  if (!store.notebooks.length) store.notebooks.push(normNotebook({ id: uid(), title: 'Mein Notizbuch', pages: [blankPage('Erste Seite')] }));
+  store.current = store.notebooks[0].id;
+  ui.currentPage = null; undoStack.length = redoStack.length = 0; updateUndo();
+  renderBook(); save();
+  toast('Notizbuch gelöscht.');
+};
 
-/* ---------- Start ---------- */
-$('#penOnly').checked = ui.penOnly;
-$$('[data-pen]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.pen === ui.pen)));
-$$('[data-size]').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.size === ui.size)));
-setZoom(ui.zoom);
-setTool('pen');
-setMode(ui.mode || 'schreiben');
-closeDrawers();
-renderBook();
-updateUndo();
-document.fonts && document.fonts.ready.then(() => $$('.page', book).forEach(renderOverlay));
+/* Alles neu zeichnen, z. B. nach dem Wechsel des Kontos oder neuen Daten aus der Cloud */
+function renderAll() {
+  if (!store.notebooks.some(n => n.id === store.current)) store.current = store.notebooks[0].id;
+  $('#penOnly').checked = ui.penOnly;
+  $('#shapesOn').checked = ui.shapes;
+  $$('[data-pen]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.pen === ui.pen)));
+  $$('[data-size]').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.size === ui.size)));
+  setZoom(ui.zoom);
+  clearSel();
+  renderBook();
+  syncPageControls();
+  updateUndo();
+}

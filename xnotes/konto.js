@@ -1,0 +1,357 @@
+/* xnotes – Konto (dasselbe wie in xbu), Startseite, Abgleich mit der Cloud und Start der App.
+   Gemeinsames Konto: xnotes nutzt dasselbe Supabase-Projekt und denselben Anmeldespeicher wie xbu.
+   Beide Apps liegen unter derselben Adresse, also ist man nach der Anmeldung in einer App auch in der anderen angemeldet. */
+'use strict';
+
+let sb = null, session = null;
+// Rückkehr aus einer Mail (Bestätigung oder „Passwort vergessen“): vor dem Laden von Supabase merken, Supabase räumt die Adresse auf
+const H0 = new URLSearchParams(location.hash.slice(1));
+let recovery = H0.get('type') === 'recovery';
+const linkErr = H0.get('error_description') || '';
+const GUEST_FLAG = 'xnotes:guest';
+
+async function auth() {
+  if (!sb) {
+    const { createClient } = await import('../xbubekir/vendor/supabase.js');
+    sb = createClient(SB_URL, SB_KEY);
+    sb.auth.onAuthStateChange((e, s) => {
+      session = s;
+      if (e === 'PASSWORD_RECOVERY') { recovery = true; setTimeout(() => openAuth('newpw')); }
+      setTimeout(() => onSession(s)); // nicht im Rückruf auf Supabase warten, das blockiert die Anmeldung
+    });
+  }
+  return sb.auth;
+}
+async function accessToken() {
+  if (!session) return null;
+  const { data } = await (await auth()).getSession(); // erneuert ein abgelaufenes Token
+  return data.session?.access_token || null;
+}
+
+function onSession(s) {
+  if (keyFor(s?.user?.id) !== KEY) switchStore(s?.user?.id || null);
+  if (s) {
+    $('#start').hidden = true;
+    if ($('#authDlg').open && authMode !== 'newpw') $('#authDlg').close();
+    sync();
+  } else if (!localStorage.getItem(GUEST_FLAG)) showStart();
+  setSync(s ? syncState === 'guest' ? 'idle' : syncState : 'guest');
+}
+
+/* Speicher wechseln: jedes Konto hat seinen eigenen, ohne Konto gibt es den Gast-Speicher */
+function switchStore(id) {
+  if (editing) finishText();
+  clearSel();
+  persist(true);
+  const guest = KEY === GUEST_KEY && id ? store : null;
+  KEY = keyFor(id);
+  store = load();
+  undoStack.length = redoStack.length = 0;
+  ui.currentPage = null;
+  let moved = 0;
+  if (guest) { // was im Gastmodus entstanden ist, kommt mit ins Konto (das unveränderte Beispiel nicht)
+    for (const n of guest.notebooks) {
+      if (isSample(n)) continue;
+      if (store.notebooks.some(x => x.id === n.id)) n.id = uid();
+      store.notebooks.push(n); moved++;
+    }
+    if (moved) localStorage.removeItem(GUEST_KEY);
+  }
+  renderAll();
+  persist(true);
+  if (moved) toast(`${moved} ${moved === 1 ? 'Notizbuch' : 'Notizbücher'} aus dem Gastmodus in dein Konto übernommen.`);
+}
+
+/* ---------- Startseite ---------- */
+function showStart() {
+  $('#start').hidden = false;
+  $('#start').scrollTop = 0;
+}
+$('#guestBtn').onclick = () => {
+  localStorage.setItem(GUEST_FLAG, '1');
+  $('#start').hidden = true;
+  setSync('guest');
+  toast('Gastmodus: Deine Notizbücher bleiben auf diesem Gerät. Mit Konto sind sie überall da.');
+};
+$$('[data-auth]').forEach(b => b.onclick = () => openAuth(b.dataset.auth));
+
+/* ---------- Anmelden, Konto erstellen, Passwort ---------- */
+let authMode = 'in';
+function openAuth(mode, note) {
+  authMode = mode;
+  const up = mode === 'up', np = mode === 'newpw';
+  $('#authTitle').textContent = np ? 'Neues Passwort festlegen' : up ? 'Konto erstellen' : 'Anmelden';
+  $('#authIntro').textContent = np ? 'Denk dir ein neues Passwort aus, mindestens 8 Zeichen. Es gilt für xbu und xnotes.'
+    : up ? 'Ein Konto für xbu und xnotes. Du bekommst eine E-Mail mit einem Link zur Bestätigung.'
+      : 'Mit deinem xbu-Konto. Ein Konto gilt für xbu und xnotes.';
+  $('#authMail').hidden = np;
+  $('#authPw2Row').hidden = !(up || np);
+  $('#authPwRow label').firstChild.textContent = np ? 'Neues Passwort' : 'Passwort';
+  $('#authPw').autocomplete = up || np ? 'new-password' : 'current-password';
+  $('#authForgot').hidden = mode !== 'in';
+  $('#authSwitch').hidden = np;
+  $('#authSwitch').textContent = up ? 'Ich habe schon ein Konto' : 'Neues Konto erstellen';
+  $('#authGo').textContent = np ? 'Passwort speichern' : up ? 'Konto erstellen' : 'Anmelden';
+  $('#authHint').hidden = !up;
+  $('#authPw').value = $('#authPw2').value = '';
+  authMsg(note || '', !!note && note !== authNote);
+  if (!$('#authDlg').open) $('#authDlg').showModal();
+  (np ? $('#authPw') : $('#authEmail').value ? $('#authPw') : $('#authEmail')).focus();
+}
+const authNote = 'Melde dich an, dann geht es weiter.';
+function authMsg(t, bad) { const m = $('#authMsg'); m.textContent = t; m.className = 'status-line' + (bad ? ' bad' : ''); }
+function needAccount(why) { closeDrawers(); openAuth('in'); authMsg(why); }
+function authError(e) {
+  const m = String(e?.message || e);
+  if (e?.status === 429 || /rate limit|too many/i.test(m)) return 'Zu viele Versuche. Warte ein paar Minuten.';
+  if (/invalid login credentials/i.test(m)) return 'E-Mail oder Passwort stimmt nicht.';
+  if (/email not confirmed/i.test(m)) return 'Bestätige zuerst deine E-Mail: Tipp auf den Link in der Mail.';
+  if (/already registered|already been registered/i.test(m)) return 'Für diese E-Mail gibt es schon ein Konto. Melde dich damit an.';
+  if (/failed to fetch|network/i.test(m)) return 'Keine Verbindung. Bist du online?';
+  return 'Das hat nicht geklappt: ' + m;
+}
+async function submitAuth() {
+  const mail = $('#authEmail').value.trim(), pw = $('#authPw').value, go = $('#authGo');
+  if (authMode !== 'newpw' && !/^\S+@\S+\.\S+$/.test(mail)) { authMsg('Bitte gib deine E-Mail ein.', true); $('#authEmail').focus(); return; }
+  if (pw.length < 8) { authMsg('Das Passwort braucht mindestens 8 Zeichen.', true); $('#authPw').focus(); return; }
+  if (authMode !== 'in' && pw !== $('#authPw2').value) { authMsg('Die beiden Passwörter sind nicht gleich.', true); return; }
+  go.disabled = true;
+  authMsg(authMode === 'up' ? 'Lege dein Konto an …' : authMode === 'newpw' ? 'Speichere …' : 'Melde dich an …');
+  try {
+    const a = await auth();
+    if (authMode === 'newpw') {
+      const { error } = await a.updateUser({ password: pw });
+      if (error) throw error;
+      recovery = false; authMode = 'in';
+      history.replaceState(null, '', location.pathname + location.search);
+      $('#authDlg').close();
+      toast('Dein neues Passwort ist gespeichert. Es gilt auch für xbu.');
+      return;
+    }
+    const { data, error } = authMode === 'up'
+      ? await a.signUp({ email: mail, password: pw, options: { emailRedirectTo: location.origin + location.pathname } })
+      : await a.signInWithPassword({ email: mail, password: pw });
+    if (error) throw error;
+    if (!data.session) { authMsg('Fast geschafft: Du bekommst gleich eine E-Mail. Tipp auf den Link darin, dann bist du angemeldet.'); return; }
+    $('#authDlg').close();
+    toast('Angemeldet. Deine Notizbücher werden abgeglichen.');
+  } catch (e) {
+    authMsg(authError(e), true);
+  } finally { go.disabled = false; }
+}
+async function forgot() {
+  const mail = $('#authEmail').value.trim();
+  if (!/^\S+@\S+\.\S+$/.test(mail)) { authMsg('Gib oben deine E-Mail ein und tipp dann noch einmal auf „Passwort vergessen?“.', true); $('#authEmail').focus(); return; }
+  authMsg('Schicke dir eine E-Mail …');
+  const { error } = await (await auth()).resetPasswordForEmail(mail, { redirectTo: location.origin + location.pathname });
+  if (error) { authMsg(authError(error), true); return; }
+  authMsg('Wenn es ein Konto mit dieser E-Mail gibt, kommt gleich eine Mail. Tipp auf den Link darin, dann legst du ein neues Passwort fest. Schau auch im Spam-Ordner nach.');
+}
+$('#authForm').onsubmit = e => { e.preventDefault(); submitAuth(); };
+$('#authForgot').onclick = forgot;
+$('#authSwitch').onclick = () => openAuth(authMode === 'up' ? 'in' : 'up');
+$('#authClose').onclick = () => $('#authDlg').close();
+
+/* ---------- Konto-Fenster ---------- */
+function openAccount() {
+  const body = $('#acctBody');
+  if (session) {
+    const left = Object.keys(store.sync.dirty).length;
+    body.innerHTML = `<h2 id="acctTitle">Dein Konto</h2>
+      <p class="muted small">Angemeldet als <b>${esc(session.user.email)}</b>. Mit diesem Konto bist du auch in xbu angemeldet.</p>
+      <p class="sync-line"><span class="dot ${dotClass()}"></span>${esc(syncDetail(left))}</p>
+      <div class="dlg-btns left"><button class="chip" type="button" data-acct="sync">Jetzt abgleichen</button><a class="chip" href="../xbubekir/">xbu öffnen</a></div>
+      <div class="dlg-btns"><button class="chip" type="button" data-acct="out">Abmelden</button><button class="chip primary" type="button" data-acct="close">Fertig</button></div>
+      <p class="muted small">Abmelden gilt auf diesem Gerät für xnotes und xbu.</p>`;
+  } else {
+    body.innerHTML = `<h2 id="acctTitle">Gastmodus</h2>
+      <p class="muted small">Deine Notizbücher liegen nur auf diesem Gerät. Mit einem Konto sind sie auf allen Geräten da, und xbu kann für dich gestalten und antworten. Beim Anmelden kommen sie mit ins Konto.</p>
+      <div class="dlg-btns"><button class="chip" type="button" data-acct="start">Startseite</button><button class="chip" type="button" data-acct="up">Konto erstellen</button><button class="chip primary" type="button" data-acct="in">Anmelden</button></div>`;
+  }
+  if (!$('#acctDlg').open) $('#acctDlg').showModal();
+}
+$('#status').onclick = openAccount;
+$('#acctDlg').addEventListener('click', async e => {
+  const b = e.target.closest('[data-acct]');
+  if (e.target === $('#acctDlg')) { $('#acctDlg').close(); return; } // Klick neben das Fenster
+  if (!b) return;
+  const a = b.dataset.acct;
+  if (a === 'close') $('#acctDlg').close();
+  else if (a === 'sync') { b.disabled = true; await sync(); openAccount(); }
+  else if (a === 'out') { $('#acctDlg').close(); signOut(); }
+  else if (a === 'start') { $('#acctDlg').close(); showStart(); }
+  else { $('#acctDlg').close(); openAuth(a); }
+});
+async function signOut() {
+  await sync(); // offene Änderungen noch hochladen
+  const left = Object.keys(store.sync.dirty).length, old = session.user.id;
+  if (left && !confirm(`${left} Änderungen sind noch nicht in der Cloud (keine Verbindung?). Trotzdem abmelden? Sie bleiben auf diesem Gerät und kommen beim nächsten Anmelden hoch.`)) return;
+  localStorage.removeItem(GUEST_FLAG);
+  switchStore(null);
+  if (!left) localStorage.removeItem(keyFor(old)); // liegt in der Cloud, auf dem Gerät soll nichts vom Konto bleiben
+  await (await auth()).signOut({ scope: 'local' }).catch(() => {});
+  session = null;
+  setSync('guest');
+  showStart();
+  toast('Abgemeldet.');
+}
+
+/* ---------- Abgleich mit der Cloud (Tabelle xnotes, eine Zeile je Notizbuch und je Seite) ---------- */
+let syncing = null, syncAgain = false, syncState = peekUser() ? 'busy' : 'guest', syncErr = '', lastSync = 0, syncTimer = 0;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+function syncLabel() {
+  const left = Object.keys(store.sync.dirty).length;
+  return { guest: 'Nur auf diesem Gerät', busy: 'Gleicht ab …', offline: 'Offline', locked: 'Nicht freigeschaltet', error: 'Abgleich fehlgeschlagen' }[syncState]
+    || (left ? 'Gespeichert' : 'Synchron');
+}
+function syncDetail(left) {
+  if (syncState === 'locked') return 'Dein Konto ist noch nicht freigeschaltet. Bis dahin speichert xnotes nur auf diesem Gerät.';
+  if (syncState === 'offline') return `Keine Verbindung. ${left ? left + ' Änderungen warten' : 'Alles ist'} auf diesem Gerät gespeichert und geht hoch, sobald du online bist.`;
+  if (syncState === 'error') return 'Der letzte Abgleich hat nicht geklappt: ' + syncErr;
+  if (syncState === 'busy') return 'Gleicht gerade ab …';
+  return left ? `${left} Änderungen warten auf den nächsten Abgleich.` : 'Alles ist abgeglichen' + (lastSync ? ', zuletzt um ' + new Date(lastSync).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) + ' Uhr.' : '.');
+}
+const dotClass = () => ({ guest: 'off', busy: 'busy', offline: 'off', locked: 'bad', error: 'bad' }[syncState] || '');
+function setSync(state) {
+  syncState = state;
+  $('#dot').className = 'dot ' + dotClass();
+  setStatus(syncLabel());
+}
+function onSaved() { // nach jedem Speichern: kurz warten, dann hochladen
+  if (!session || !Object.keys(store.sync.dirty).length) return;
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(sync, 1500);
+}
+function sync() {
+  if (!session) return Promise.resolve();
+  if (syncing) { syncAgain = true; return syncing; }
+  if (!navigator.onLine) { setSync('offline'); return Promise.resolve(); }
+  setSync('busy');
+  syncing = syncRun()
+    .then(() => { lastSync = Date.now(); setSync('idle'); })
+    .catch(e => {
+      console.warn('xnotes: Abgleich', e);
+      syncErr = e?.message || String(e);
+      setSync(e?.code === '42501' || /row-level security/i.test(syncErr) ? 'locked' : navigator.onLine ? 'error' : 'offline');
+    })
+    .finally(() => { syncing = null; if (syncAgain) { syncAgain = false; sync(); } });
+  return syncing;
+}
+async function syncRun() {
+  await auth();
+  const uidNow = session.user.id, myKey = KEY, S = store.sync, t = () => sb.from('xnotes');
+  persist(true); // offene Änderungen als „geändert“ markieren
+  // 1. Abholen. 30 s Puffer vor dem letzten Stand, falls ein Schreibvorgang mit früherer Serverzeit erst später fertig wurde
+  const got = [];
+  for (;;) {
+    const from = S.pull;
+    let q = t().select('id,updated,deleted,data,synced_at').eq('user_id', uidNow);
+    if (from) q = q.gte('synced_at', new Date(Date.parse(from) - 30e3).toISOString());
+    const { data: rows, error } = await q.order('synced_at').limit(200);
+    if (error) throw error;
+    if (KEY !== myKey) return; // inzwischen anderes Konto
+    got.push(...rows);
+    if (rows.length) S.pull = rows.at(-1).synced_at;
+    if (rows.length < 200 || S.pull === from) break;
+  }
+  for (let i = 0; (g || editing) && i < 40; i++) await sleep(300); // nicht mitten in einen Strich hinein
+  if (KEY !== myKey) return;
+  markDirty(); // was während des Abholens geschrieben wurde, gilt als eigene Änderung
+  applyRows(got);
+  persist(true);
+  // 2. Hochladen: Notizbücher zuerst, Seiten in Paketen bis etwa 1 MB
+  const cur = rowsOf(store);
+  const ids = Object.keys(S.dirty).sort((a, b) => (a[0] === 'n' ? 0 : 1) - (b[0] === 'n' ? 0 : 1));
+  let batch = [], size = 0;
+  const flush = async () => {
+    if (!batch.length) return;
+    const { error } = await t().upsert(batch, { onConflict: 'user_id,id' });
+    if (error) throw error;
+    if (KEY !== myKey) return;
+    for (const r of batch) if (S.dirty[r.id] === r.updated) delete S.dirty[r.id]; // inzwischen wieder geändert: bleibt für die nächste Runde
+    localStorage.setItem(KEY, JSON.stringify(store));
+    batch = []; size = 0;
+  };
+  for (const id of ids) {
+    const row = cur[id] ? { user_id: uidNow, id, updated: S.dirty[id], deleted: false, data: JSON.parse(cur[id]) } : { user_id: uidNow, id, updated: S.dirty[id], deleted: true, data: null };
+    size += cur[id] ? cur[id].length : 0;
+    batch.push(row);
+    if (batch.length >= 25 || size > 9e5) await flush();
+  }
+  await flush();
+}
+// Zeilen vom Server übernehmen. Die neuere Fassung gewinnt (updated); was hier neuer ist, geht danach hoch.
+function applyRows(rows) {
+  const S = store.sync, applied = new Set(), touchedNb = new Set(), changedPages = new Set(), gone = new Set();
+  S.order = S.order || {};
+  for (const r of rows) {
+    if (S.dirty[r.id] && S.dirty[r.id] >= r.updated) continue;
+    const isNb = r.id.startsWith('nb:'), isPg = r.id.startsWith('pg:');
+    if (!isNb && !isPg) continue;
+    const rest = r.id.slice(3), k = rest.indexOf(':');
+    const nbId = isNb ? rest : rest.slice(0, k), pgId = isPg ? rest.slice(k + 1) : null;
+    let n = store.notebooks.find(x => x.id === nbId);
+    if (isNb && r.deleted) {
+      if (n) { store.notebooks = store.notebooks.filter(x => x !== n); gone.add(nbId); }
+    } else if (isNb && r.data) {
+      if (!n) { n = { id: nbId, title: '', pages: [] }; store.notebooks.push(n); }
+      n.title = String(r.data.title || 'Notizbuch');
+      S.order[nbId] = Array.isArray(r.data.pages) ? r.data.pages : [];
+    } else if (isPg && r.deleted) {
+      if (n) n.pages = n.pages.filter(p => p.id !== pgId);
+    } else if (isPg && r.data) {
+      if (!n) { n = { id: nbId, title: 'Notizbuch', pages: [] }; store.notebooks.push(n); }
+      const p = normPage({ ...r.data, id: pgId }), i = n.pages.findIndex(x => x.id === pgId);
+      if (i >= 0) n.pages[i] = p; else n.pages.push(p);
+    }
+    delete S.dirty[r.id];
+    applied.add(r.id); touchedNb.add(nbId); if (pgId) changedPages.add(pgId);
+  }
+  for (const id of touchedNb) { // Seitenreihenfolge wie auf dem Server, neue eigene Seiten bleiben hinten
+    const n = store.notebooks.find(x => x.id === id), order = S.order[id];
+    if (!n || !order) continue;
+    const pos = new Map(order.map((x, i) => [x, i]));
+    n.pages.sort((a, b) => (pos.get(a.id) ?? 1e9) - (pos.get(b.id) ?? 1e9));
+  }
+  // Erster Abgleich: Hat das Konto schon Notizbücher, verschwindet das unveränderte Beispiel
+  if (!S.first) {
+    S.first = true;
+    const sample = store.notebooks.find(n => isSample(n));
+    if (sample && rows.some(r => r.id.startsWith('nb:') && !r.deleted && r.id !== 'nb:' + SAMPLE_ID)) {
+      store.notebooks = store.notebooks.filter(n => n !== sample);
+      gone.add(SAMPLE_ID); touchedNb.add(SAMPLE_ID);
+    }
+  }
+  if (!touchedNb.size) return;
+  // Übernommenes als bekannt merken, damit es nicht als eigene Änderung zurückgeht
+  const cur = rowsOf(store);
+  const known = id => { if (S.dirty[id]) return; if (id in cur) S.sig[id] = XLib.hash(cur[id]); else delete S.sig[id]; };
+  applied.forEach(known);
+  touchedNb.forEach(id => known('nb:' + id));
+  for (const k of Object.keys(S.sig)) if (gone.has(k.slice(3).split(':')[0]) && !S.dirty[k]) delete S.sig[k];
+  for (const k of Object.keys(S.order)) if (gone.has(k)) delete S.order[k];
+  if (!store.notebooks.length) store.notebooks.push(normNotebook({ id: uid(), title: 'Mein Notizbuch', pages: [blankPage('Erste Seite')] }));
+  // Neu zeichnen, die Leseposition bleibt
+  undoStack.splice(0, undoStack.length, ...undoStack.filter(u => !changedPages.has(u.pid)));
+  redoStack.splice(0, redoStack.length, ...redoStack.filter(u => !changedPages.has(u.pid)));
+  const top = book.scrollTop, curNb = store.current;
+  if (touchedNb.has(curNb) || !store.notebooks.some(n => n.id === curNb)) { renderAll(); book.scrollTop = top; }
+  else { renderSide(); updateCrumb(); }
+}
+addEventListener('online', () => sync());
+addEventListener('offline', () => { if (session) setSync('offline'); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') sync(); else if (session) persist(true); });
+setInterval(() => { if (document.visibilityState === 'visible') sync(); }, 60000);
+addEventListener('pagehide', () => persist(true));
+
+/* ---------- Start ---------- */
+setTool('pen');
+setMode(ui.mode || 'schreiben');
+closeDrawers();
+renderAll();
+setSync(syncState);
+document.fonts && document.fonts.ready.then(() => $$('.page', book).forEach(renderOverlay));
+if (peekUser() || recovery || linkErr || /access_token|type=/.test(location.hash)) {
+  auth().catch(e => { console.warn('xnotes: Anmeldung', e); setSync('error'); syncErr = 'Die Anmeldung ließ sich nicht laden.'; });
+} else if (!localStorage.getItem(GUEST_FLAG)) showStart();
+if (linkErr) openAuth('in', 'Der Link aus der E-Mail funktioniert nicht mehr (abgelaufen oder schon benutzt). Fordere unter „Passwort vergessen?“ einen neuen an.');

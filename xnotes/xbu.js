@@ -1,0 +1,170 @@
+/* xnotes – KI-Funktionen über xbu („powered by xbu“) und Import von PDF, Folien, Fotos und Text.
+   xbu läuft über den xbubekir-Server (Supabase-Funktion „gemini“) mit dem gemeinsamen Konto, der Schlüssel bleibt dort.
+   Ohne Konto gehen Text, Markdown, JSON und Folien (nur als Text) trotzdem. */
+'use strict';
+
+const XBU_MODEL = 'gemini-3.8-flash';
+const MAX_FILE = 15 * 1024 * 1024; // größere Dateien schafft die Anfrage an den Server nicht zuverlässig
+const LAYOUT = CLAUDE_PROMPT.replace(/\n*Hier ist mein Skript:\s*$/, '') + '\n\nAntworte ausschließlich mit dem Markdown, ohne Einleitung und ohne Codeblock drumherum. Schreib auf Deutsch, außer das Material ist in einer anderen Sprache.';
+
+async function xbu(system, parts, temperature = 0.4) {
+  const token = await accessToken(); // konto.js
+  if (!token) { needAccount('xbu läuft über dein Konto. Melde dich an, dann kann xbu für dich gestalten und antworten.'); throw new Error(''); }
+  const res = await fetch(`${SB_FN}/v1beta/models/${XBU_MODEL}:generateContent`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', Authorization: 'Bearer ' + token },
+    body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts }], generationConfig: { temperature } })
+  }).catch(() => { throw new Error('Keine Verbindung zu xbu. Bist du online?'); });
+  const j = await res.json().catch(() => ({}));
+  if (res.status === 403) throw new Error('Dein Konto ist für xbu noch nicht freigeschaltet.');
+  if (!res.ok) throw new Error(j.error?.message || `xbu antwortet gerade nicht (Fehler ${res.status}).`);
+  const c = j.candidates?.[0];
+  const text = (c?.content?.parts || []).filter(p => !p.thought).map(p => p.text || '').join('').trim();
+  if (!text) throw new Error(c?.finishReason === 'SAFETY' ? 'xbu hat die Antwort zurückgehalten.' : 'xbu hat nichts zurückgegeben. Versuch es noch einmal.');
+  return text;
+}
+const unfence = s => s.replace(/^\s*```(?:markdown|md)?\s*\n/i, '').replace(/\n```\s*$/, '').trim();
+const b64 = f => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = () => no(r.error); r.readAsDataURL(f); });
+const extOf = f => ((f.name.match(/\.([^.]+)$/) || [])[1] || '').toLowerCase();
+const baseName = f => f.name.replace(/\.[^.]+$/, '');
+const isText = f => ['md', 'markdown', 'txt', 'json'].includes(extOf(f)) || /^text\//.test(f.type);
+
+/* ---------- Datei hochladen ---------- */
+async function importFile(f) {
+  if (isText(f)) { const res = parseInput(await f.text(), baseName(f)); if (res) insertPages(res, true, false); return; }
+  if (extOf(f) === 'pdf' || extOf(f) === 'pptx' || /^image\//.test(f.type)) { openXbu(f); return; }
+  toast('Dieses Format kann xnotes noch nicht lesen. Nimm PDF, PowerPoint (.pptx), ein Foto oder Text.', true);
+}
+
+/* ---------- Dialog „Mit xbu gestalten“ ---------- */
+let xbuFile = null, xbuTarget = 'new', xbuBusy = false;
+function openXbu(file) {
+  closeDrawers();
+  setXbuFile(file || null);
+  $('#xbuMsg').textContent = '';
+  $('#xbuMsg').className = 'status-line';
+  if (!session) xbuNote('Für xbu brauchst du dein Konto. Folien kann xnotes auch ohne xbu als einfache Seiten übernehmen.');
+  $('#xbuDlg').showModal();
+}
+function xbuNote(t, bad) { const m = $('#xbuMsg'); m.textContent = t; m.className = 'status-line' + (bad ? ' bad' : ''); }
+function setXbuFile(f) {
+  if (f && f.size > MAX_FILE) { toast(`Die Datei ist zu groß (${Math.round(f.size / 1048576)} MB). Bis 15 MB geht es.`, true); f = null; }
+  xbuFile = f;
+  $('#xbuFileName').textContent = f ? `${f.name} · ${Math.max(1, Math.round(f.size / 1024))} KB` : 'Keine Datei gewählt';
+  $('#xbuClear').hidden = !f;
+  $('#xbuLocal').hidden = !(f && extOf(f) === 'pptx'); // Folien gehen auch ohne KI
+}
+async function xbuParts() {
+  const parts = [], f = xbuFile, text = $('#xbuText').value.trim();
+  if (f) {
+    if (extOf(f) === 'pptx') {
+      const slides = await XLib.pptxSlides(await f.arrayBuffer());
+      if (!slides.some(s => s.lines.length)) throw new Error('In den Folien steht kein Text (vielleicht nur Bilder). Exportiere sie als PDF und lade das hoch.');
+      parts.push({ text: `Folien aus „${f.name}“:\n\n` + slides.map(s => `Folie ${s.n}:\n${s.lines.join('\n')}`).join('\n\n') });
+    } else if (isText(f)) parts.push({ text: `Skript aus „${f.name}“:\n\n${await f.text()}` });
+    else parts.push({ inlineData: { mimeType: f.type || (extOf(f) === 'pdf' ? 'application/pdf' : 'image/jpeg'), data: await b64(f) } });
+  }
+  if (text) parts.push({ text: (f ? 'Dazu von mir: ' : 'Mein Skript:\n\n') + text });
+  return parts;
+}
+async function runXbu() {
+  if (xbuBusy) return;
+  if (!xbuFile && !$('#xbuText').value.trim()) { xbuNote('Wähle eine Datei oder füge Text ein.', true); return; }
+  const go = $('#xbuGo');
+  xbuBusy = true; go.disabled = true; go.textContent = 'xbu gestaltet …';
+  xbuNote(xbuFile && extOf(xbuFile) === 'pdf' ? 'xbu liest das PDF. Bei langen Skripten dauert das bis zu einer Minute.' : 'xbu gestaltet deine Seiten …');
+  try {
+    const md = await xbu(LAYOUT, await xbuParts());
+    const title = xbuFile ? baseName(xbuFile) : 'Von xbu';
+    const res = parseInput(unfence(md), title);
+    if (!res || !res.pages.length) throw new Error('xbu hat keine Seiten im richtigen Format geschickt. Versuch es noch einmal.');
+    $('#xbuDlg').close();
+    insertPages(res, xbuTarget === 'new', true);
+    $('#xbuText').value = ''; setXbuFile(null);
+  } catch (e) {
+    if (e.message) xbuNote(e.message, true);
+  } finally {
+    xbuBusy = false; go.disabled = false; go.textContent = 'Gestalten';
+  }
+}
+async function localSlides() { // Folien ohne xbu: eine Seite je Folie
+  try {
+    const slides = await XLib.pptxSlides(await xbuFile.arrayBuffer());
+    const res = parseInput(XLib.slidesToMd(slides, baseName(xbuFile)), baseName(xbuFile));
+    $('#xbuDlg').close();
+    insertPages(res, xbuTarget === 'new', false);
+    setXbuFile(null);
+  } catch (e) { xbuNote('Die Folien ließen sich nicht lesen: ' + e.message, true); }
+}
+
+/* ---------- Seite mit xbu verbessern: gleiche Seite, Handschrift wandert mit ---------- */
+async function improvePage() {
+  const p = pageById(ui.currentPage), btn = $('#improveBtn');
+  if (!p || !p.blocks.length) { toast('Auf dieser Seite steht noch nichts, was xbu verbessern könnte.'); return; }
+  if (btn.disabled) return;
+  btn.disabled = true; $('strong', btn).textContent = 'xbu verbessert die Seite …';
+  try {
+    const md = await xbu(LAYOUT + `\n\nAufgabe: Verbessere genau diese eine Seite. Mach sie verständlicher und besser gegliedert, markiere Fachbegriffe, mit mindestens einem Merke-Kasten und einer Übung. Der Inhalt bleibt derselbe, erfinde nichts dazu. Behalte den Seitentitel exakt bei: „## ${p.title}“. Gib nur diese eine Seite zurück, ohne #-Kapitelzeile.`, [{ text: XLib.pageToMd({ ...p, texts: [] }) }]);
+    const res = parseInput(unfence(md), p.title);
+    const np = res && res.pages[0];
+    if (!np || !np.blocks.length) throw new Error('xbu hat keine brauchbare Seite geschickt. Versuch es noch einmal.');
+    const cur = pageById(p.id);
+    if (!cur) return; // inzwischen gelöscht
+    np.title = cur.title; np.chapter = cur.chapter; np.layout = cur.layout;
+    const before = snapshot(cur.id), n = nb();
+    n.pages[n.pages.indexOf(cur)] = replacePage(cur, np);
+    renderPage(cur.id); renderSide(); commit(cur.id, before);
+    toast('xbu hat die Seite verbessert. Deine Handschrift ist mitgewandert, rückgängig geht auch.');
+  } catch (e) {
+    if (e.message) toast(e.message, true);
+  } finally {
+    btn.disabled = false; $('strong', btn).textContent = 'Seite mit xbu verbessern';
+  }
+}
+
+/* ---------- Frag dein Notizbuch ---------- */
+async function askNotebook(q) {
+  const n = nb(), out = $('#askOut'), go = $('#askGo');
+  const item = document.createElement('div');
+  item.className = 'answer';
+  item.innerHTML = `<p class="q">${esc(q)}</p><p class="a muted">xbu liest dein Notizbuch …</p>`;
+  out.prepend(item);
+  go.disabled = true;
+  try {
+    const ctx = n.pages.map((p, i) => `[S. ${i + 1}]\n` + XLib.pageToMd(p)).join('\n\n---\n\n');
+    const a = await xbu('Du bist xbu und hilfst beim Lernen in der App xnotes. Antworte auf Deutsch, kurz und klar, nur aus dem Notizbuch unten. Steht die Antwort dort nicht, sag das ehrlich; einen allgemeinen Hinweis darfst du dann kurz und gekennzeichnet ergänzen. Nenne Fundstellen im Format [S. 3]. Formatierung nur mit **fett**.',
+      [{ text: `Notizbuch „${n.title}“:\n\n${ctx}` }, { text: 'Frage: ' + q }], 0.3);
+    const pages = n.pages;
+    const html = a.split(/\n{2,}/).map(par => '<p>' + inline(par).replace(/\n/g, '<br>') + '</p>').join('')
+      .replace(/\[S\.\s*(\d+)\]/g, (m, k) => pages[k - 1] ? `<button class="pref" type="button" data-goto="${esc(pages[k - 1].id)}">S. ${k}</button>` : m);
+    $('.a', item).outerHTML = `<div class="a">${html}</div>`;
+  } catch (e) {
+    if (e.message) $('.a', item).textContent = e.message; else item.remove();
+  } finally { go.disabled = false; }
+}
+
+/* ---------- Bedienung ---------- */
+$('#xbuBtn').onclick = () => openXbu();
+$('#xbuBtn2').onclick = () => openXbu();
+$('#improveBtn').onclick = improvePage;
+$('#xbuFile').onchange = e => { setXbuFile(e.target.files[0] || null); e.target.value = ''; };
+$('#xbuClear').onclick = () => setXbuFile(null);
+$('#xbuCancel').onclick = () => $('#xbuDlg').close();
+$('#xbuLocal').onclick = localSlides;
+$('#xbuForm').onsubmit = e => { e.preventDefault(); runXbu(); };
+$$('[data-target]').forEach(b => b.onclick = () => { xbuTarget = b.dataset.target; $$('[data-target]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); });
+$('#xbuDlg').addEventListener('cancel', e => { if (xbuBusy) e.preventDefault(); }); // nicht mitten im Gestalten schließen
+// Datei auf den Dialog ziehen
+const drop = $('#xbuDrop');
+drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
+drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); if (e.dataTransfer.files[0]) setXbuFile(e.dataTransfer.files[0]); });
+$('#askForm').onsubmit = e => {
+  e.preventDefault();
+  const q = $('#askIn').value.trim();
+  if (!q) return;
+  if (!session) { needAccount('Fragen beantwortet xbu über dein Konto. Melde dich an, dann geht es los.'); return; }
+  $('#askIn').value = '';
+  askNotebook(q);
+};
+$('#askIn').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('#askForm').requestSubmit(); } });

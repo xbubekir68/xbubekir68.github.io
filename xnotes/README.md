@@ -1,23 +1,64 @@
-# xnotes – Prototyp
+# xnotes
 
-Lern- und Notizen-App: gestaltete Lernseiten aus dem eigenen Material, auf die man mit dem Apple Pencil schreibt. Abgespalten von xbubekir.
+Lern- und Notizen-App, powered by xbu: Aus deinem Material werden gestaltete Lernseiten, auf die du mit dem Apple Pencil schreibst.
 
 **Öffnen:** https://xbubekir68.github.io/xnotes/
 
-## Was der Prototyp kann
+## Konto
 
-Er zeigt den Ablauf der ersten Version: Skript einfügen, gestaltete Seiten erhalten, mit dem Stift darauf schreiben.
+- **Ein Konto für xbu und xnotes.** Beide nutzen dasselbe Supabase-Projekt und laufen unter derselben Adresse. Wer in xbu angemeldet ist, ist es auch in xnotes, und umgekehrt. Abmelden gilt auf diesem Gerät für beide Apps.
+- **Startseite** für alle, die nicht angemeldet sind. Dort kann man sich anmelden, ein Konto erstellen, ein neues Passwort anfordern oder **ohne Konto ausprobieren**. Im Gastmodus bleibt alles im Browser.
+- **Freischaltung:** Wie bei xbu sind Cloud und KI nur für Konten in `allowed_users` freigeschaltet. Andere Konten sehen „Noch nicht freigeschaltet“.
+- **Cloud-Sync:** Jedes Notizbuch und jede Seite ist eine Zeile in `public.xnotes` (siehe `server/xnotes.sql`). Bei Konflikten gewinnt die neueste Änderung. Abgeglichen wird kurz nach jeder Änderung, alle 60 Sekunden, beim Zurückkehren in den Tab und wenn das Netz wieder da ist. Offline wird lokal weitergearbeitet. Der Punkt oben rechts zeigt den Stand.
+- Gast-Notizbücher werden beim ersten Anmelden ins Konto übernommen.
 
-- **Seiten aus Blöcken:** Text, Zwischenüberschrift, Merke-Kasten, Tabelle, Liste, Code und Übung mit Schreiblinien. Die Seiten sind editierbar, keine Bilder.
-- **Handschrift hängt am Inhalt:** Jeder Strich ist an einem Block verankert und in Blockbreiten gespeichert. Wechselst du auf „Lernzettel“ (zwei Spalten), fügst einen Kasten ein oder ersetzt die Seite, wandern die Notizen mit.
-- **Werkzeuge:** Füller (druckempfindlich) und Kugelschreiber, Textmarker, Radierer (ganze Striche), Klebeband (ziehen deckt ab, antippen deckt auf), Farben, Rückgängig und Wiederholen, Zoom.
-- **Apple Pencil:** Stift und Maus zeichnen, Finger scrollen. Das lässt sich umschalten, dann zeichnen auch die Finger.
-- **Mit Claude gestalten:** „Anleitung für Claude kopieren“ liefert einen Prompt mit dem Seitenformat. Claudes Markdown-Antwort fügst du über „Von Claude einfügen“ ein. Hat eine eingefügte Seite denselben Titel wie eine bestehende, wird diese ersetzt. Die Handschrift geht dabei an den ähnlichsten neuen Block.
+## Was die App kann
+
+- **Mit xbu gestalten:** PDF, PowerPoint (`.pptx`), Fotos von Mitschriften oder Text hochladen. xbu (Gemini über die Supabase-Funktion `gemini`) macht daraus Lernseiten. Das geht als neues Notizbuch oder angehängt ans aktuelle. Folien lassen sich auch ohne KI übernehmen, eine Seite pro Folie.
+- **Seite verbessern:** xbu gestaltet die aktuelle Seite neu, die Handschrift wandert mit.
+- **Frag dein Notizbuch:** xbu antwortet nur aus deinen Seiten und deinen Textfeldern, mit Links wie „S. 3“ auf die Fundstelle.
+- **Seiten aus Blöcken:** Text, Zwischenüberschrift, Merke-Kasten, Tabelle, Liste, Code und Übung mit Schreiblinien.
+- **Handschrift hängt am Inhalt:** Jeder Strich und jedes Textfeld ist an einem Block verankert, in Blockbreiten gemessen. Bei „Lernzettel“, neuen Kästen oder ersetzten Seiten wandert alles mit.
+- **Werkzeuge:**
+  - Füller, Kugelschreiber, Textmarker
+  - Radierer (ganze Striche und Textfelder)
+  - Klebeband: ziehen deckt ab, antippen deckt auf
+  - **Lasso:** auswählen, verschieben, umfärben, kopieren, löschen
+  - **Textfeld**
+  - **Laserpointer**
+  - Farben, Rückgängig und Wiederholen, Zoom
+- **Formerkennung:** Am Ende des Strichs kurz halten. Linie, Dreieck, Rechteck, Viereck und Ellipse werden gerade gezogen. Lässt sich unter „Schreiben“ ausschalten.
+- **Apple Pencil:** Stift und Maus zeichnen, Finger scrollen. Das lässt sich umschalten.
 - **Abfrage vorbereiten:** legt Klebeband über alle markierten Fachbegriffe einer Seite.
 - **Verstehen:** Suche im Notizbuch und Karteikarten aus den Merke-Kästen.
-- **Speichern:** im Browser (localStorage). Export und Import als `.xnotes.json`.
+- **Ohne xbu:** „Anleitung kopieren“ liefert einen Prompt für Claude oder eine andere KI. Die Markdown-Antwort fügst du über „Markdown einfügen“ ein. Export und Import gehen als `.xnotes.json`.
 
-Tastatur: `P` Stift, `M` Marker, `E` Radierer, `K` Klebeband, `⌘Z` / `Strg+Z` rückgängig.
+**Tastatur:**
+
+| Taste | Werkzeug / Aktion |
+| --- | --- |
+| `P` | Stift |
+| `M` | Marker |
+| `E` | Radierer |
+| `K` | Klebeband |
+| `L` | Lasso |
+| `T` | Textfeld |
+| `R` | Laser |
+| `Entf` | Auswahl löschen |
+| `⌘Z` / `Strg+Z` | Rückgängig |
+
+## Dateien
+
+| Datei | Inhalt |
+| --- | --- |
+| `index.html` | Startseite, App, Dialoge |
+| `app.css` | Stile in den Farben von xbu |
+| `app.js` | Seiten, Zeichnen, Werkzeuge, Speichern |
+| `lib.js` | Reine Helfer: Formerkennung, Lasso, `.pptx` lesen, Seite als Markdown. Test: `node xnotes/lib.test.mjs` |
+| `xbu.js` | KI: gestalten, verbessern, fragen |
+| `konto.js` | Anmeldung, Startseite, Cloud-Sync. Startet die App. |
+| `sample.js` | Beispiel-Notizbuch |
+| `server/xnotes.sql` | Tabelle und Rechte in Supabase |
 
 ## Markdown-Format
 
@@ -39,15 +80,14 @@ Absatz mit ==Fachbegriff==, **fett** und `Code`
   id, chapter, title, layout: 'buch' | 'zettel', blank,
   blocks: [{ id, type: 'text' | 'heading' | 'callout' | 'list' | 'table' | 'code' | 'exercise', ... }],
   ink:   [{ id, b: blockId, tool: 'pen' | 'marker', color, w, pts: [[x, y, druck], ...] }],
-  tapes: [{ id, b: blockId, x, y, w, h, open, auto }]
+  tapes: [{ id, b: blockId, x, y, w, h, open, auto }],
+  texts: [{ id, b: blockId, x, y, fs, color, text }]
 }]}
 ```
 
-`x`, `y`, `w`, `h` sind relativ zur linken oberen Ecke des Blocks und in Blockbreiten gemessen. `_t` steht für den Seitentitel, `_page` für die ganze Seite (leere Seiten).
+`x`, `y`, `w`, `h` und `fs` beziehen sich auf die linke obere Ecke des Blocks und sind in Blockbreiten gemessen. `_t` steht für den Seitentitel, `_page` für die ganze Seite (leere Seiten).
 
 ## Noch nicht drin
 
-- MCP-Server für Claude: Notizbuch lesen, Seite als Bild lesen, Seiten anlegen, Seite ersetzen, Notizbuch in Claude öffnen
-- Login und Speicherung in der Cloud
-- PDF- und Folien-Import (bisher Markdown, Text und JSON)
-- Lasso, Formerkennung, Textfeld, Laserpointer
+- MCP-Server für Claude: Notizbuch lesen, Seiten anlegen und ersetzen.
+- Einrichtung in Supabase: In Supabase unter Auth → URL Configuration muss `https://xbubekir68.github.io/xnotes/` bei den Redirect URLs stehen. Sonst führen die Links in Bestätigungs- und Passwort-Mails zu xbu.
