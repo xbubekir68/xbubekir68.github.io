@@ -58,6 +58,7 @@ Lern- und Notizen-App, powered by xbu: Aus deinem Material werden gestaltete Ler
 | `xbu.js` | KI: gestalten, verbessern, fragen |
 | `konto.js` | Anmeldung, Startseite, Cloud-Sync. Startet die App. |
 | `sample.js` | Beispiel-Notizbuch |
+| `brand/wortmarke.webp` | Logo im Stil von xbu: das x aus `xbubekir/brand/xbu-x.webp`, „notes“ in Arial kursiv |
 | `server/xnotes.sql` | Tabelle und Rechte in Supabase |
 
 ## Markdown-Format
