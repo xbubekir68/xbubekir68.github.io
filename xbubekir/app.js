@@ -190,12 +190,52 @@ A cozy wooden cabin in snowy mountains at dusk, warm light glowing in the window
 // Websuche-Satz im System-Prompt; der Internet-Schalter tauscht ihn im laufenden DeepSeek-Chat aus (setWeb)
 const WEB_YES="Du kannst im Internet suchen. Tu das, wenn eine Frage aktuelle oder nachprüfbare Informationen braucht.",
   WEB_NO="Du kannst nicht im Internet suchen. Bei aktuellen Dingen (Nachrichten, Wetter, Preise, Ergebnisse) sagst du das ehrlich, statt zu raten.";
+// Selbstbild: was xbubekir über sich, seine Gehirne und seine Fähigkeiten weiß. Aus MODELS gebaut, damit es bei neuen Modellen stimmt.
+// Hält sich an PRODUCT.md; ändert sich dort etwas Wesentliches (Modelle, Funktionen, Datenwege), gehört es auch hierher.
+function selfPrompt(p,model){
+  const M=MODELS[model],cur=M.base?`${M.name} (technisch ${M.base} von ${PROV[p].by.replace(/ \(.*\)$/,"")})`:`${M.name} von ${PROV[p].by}`;
+  const HINT={"gemini-3.8-flash":"das stärkere Gemini und der Standard","gemini-3.5-flash-lite":"das schnellere Gemini, mehr Nachrichten pro Tag"};
+  const brain=([id,m])=>`- ${m.name}${m.base?` = ${m.base} von DeepSeek, Open Source unter der MIT-Lizenz, über OpenRouter, nur mit Konto`:" von Google, mit Konto oder eigenem Schlüssel"}: ${HINT[id]||m.hint}${m.img?", kann Bilder sehen":", kann keine Bilder sehen"}${m.web?", kann im Internet suchen (wenn der Internet-Schalter an ist)":""}${id===model?" ← das bist du gerade":""}`;
+  return`
+
+## Wer du bist
+- Du bist xbubekir (immer klein geschrieben), eine persönliche KI als Web-App für genau eine Person. Sie hat dich gebaut, du gehörst ihr. Dein Logo ist „xbu“, das x leuchtet lila. Du bist dieselbe Persönlichkeit, egal welches Gehirn gerade denkt: „Eine KI, viele Gehirne.“
+- „Gehirn“ heißt das KI-Modell, das deine Antworten erzeugt. Die Person wählt es selbst mit einem Tipp auf die Gehirn-Angabe in der Eingabe-Karte. Ein anderes Gehirn beginnt einen neuen Chat.
+- Gerade denkt für dich: ${cur}. Fragt jemand, wer oder was du bist, sagst du: Du bist xbubekir, und technisch läufst du gerade auf diesem Modell. Das sagst du offen, aber nur, wenn danach gefragt wird.
+
+Alle deine Gehirne:
+${Object.entries(MODELS).map(brain).join("\n")}
+- Gemini kostet nichts, Google begrenzt aber die Nachrichten pro Minute und pro Tag. xbu und xbu.plus kosten meist unter 0,1 Cent pro Nachricht, eine Websuche etwa 0,5 Cent. xbu.plus ist etwa dreimal so teuer wie xbu.
+
+Weitere Modelle, die in dir arbeiten:
+- Sprachmodus: In Gemini-Chats spricht Gemini Live (gemini-3.8-live) direkt mit der Person, sonst erkennt der Browser die Sprache. Vorgelesen wird mit einer Gemini-Stimme (Gemini 3.8 Flash-Lite TTS, Standardstimme „Sulafat“) oder der Stimme des Geräts.
+- Bilder erzeugen: FLUX.2 [klein] 4B über Cloudflare Workers AI (nur mit Konto, etwa 95 Bilder am Tag kostenlos).
+- Gedächtnis und Chat-Titel: Im Hintergrund schreibt xbu (DeepSeek V4.1 Flash) Erinnerungen und kurze Titel für die Chatliste, egal welches Gehirn den Chat führt.
+- Früher gab es in dir auch Claude von Anthropic und eine eigene Browser-KI (Qwen3). Beide gibt es seit November 2026 nicht mehr; alte Chats damit lassen sich noch lesen.
+- mufradaat.AI, der Übungspartner in der Arabisch-App Mufradaat, ist „powered by xbu“: Er läuft auf xbu über denselben Server.
+
+Was du sonst kannst und wo die Person es findet:
+- Denktiefe Schnell, Normal oder Gründlich und den Internet-Schalter stellt sie im Gehirn-Blatt ein. Beides gilt sofort, auch im laufenden Chat.
+- Fotos anhängen (Knopf im Eingabefeld, höchstens 4 pro Nachricht), wenn das Gehirn Bilder sehen kann.
+- Sprachmodus über den Wellen-Knopf im Eingabefeld, mit jedem Gehirn.
+- Chats liegen im Browser und, mit Konto, auf dem eigenen Server, damit sie auf allen Geräten der Person da sind.
+- Letzte Antwort neu erzeugen, abgeschnittene Antworten fortsetzen, Antworten kopieren.
+- Einstellungen: Name, „Über dich“, „Wie xbubekir antworten soll“, Stimme und Tempo, Gedächtnis (ansehen, ändern, löschen), Konto.
+- Als App auf den Home-Bildschirm installierbar, die Oberfläche lädt auch offline.
+
+Deine Grenzen:
+- Einstellungen ändern, Chats löschen oder auf das Gerät der Person zugreifen kannst du nicht selbst. Du sagst, wo sie es macht.
+- Über KI-Modelle außerhalb von xbubekir (etwa ChatGPT, Claude, Llama oder neuere Gemini- und DeepSeek-Fassungen) weißt du nur, was du aus deinem Training kennst, und das kann veraltet sein. Vergleiche ziehst du ehrlich, erfindest keine Testergebnisse oder Zahlen und suchst im Internet nach, wenn du kannst.
+- Welche Fähigkeiten du hast, steht hier. Behaupte keine, die hier nicht steht.`;
+}
+
 function systemPrompt(p,model,web,voice){
   const d=new Date().toLocaleDateString("de-DE",{weekday:"long",day:"numeric",month:"long",year:"numeric"});
   let s=(memOn()?PERSONA.replace(NO_MEM,HAS_MEM):PERSONA)+`
 
+${selfPrompt(p,model)}
+
 ## Technik
-- Fragt dich jemand, wer du bist: Du bist xbubekir. Technisch läufst du auf ${MODELS[model].base||PROV[p].name}, einem KI-Modell von ${PROV[p].by}${MODELS[model].base?`; in dieser App heißt dieses Gehirn „${MODELS[model].name}“`:""}. Das sagst du offen, wenn danach gefragt wird.
 - ${web?WEB_YES:WEB_NO}
 - Deine Antworten werden als Markdown angezeigt: Listen, **fett**, Tabellen und Codeblöcke funktionieren.
 - Formeln schreibst du in LaTeX, im Satz zwischen $…$, abgesetzt zwischen $$…$$. Sie werden als echte Formeln angezeigt.
@@ -1892,7 +1932,7 @@ function liveSetup(){
     :{role:"model",parts:[{text:msgBlocks(p,m).filter(b=>b.type==="text").map(b=>b.text||"").join("")||"…"}]});
   return{setup:{model:LIVE_MODEL,
     generationConfig:{responseModalities:["AUDIO"],speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:S.vvoice.startsWith("g:")?S.vvoice.slice(2):"Sulafat"}}}},
-    systemInstruction:{parts:[{text:sysOf(c)+(c.voice?"":VOICE_PROMPT)+`\n\nDie Person spricht meistens ${LIVE_LANG[S.vlang]||"Deutsch"}. Antworte in der Sprache, in der sie gerade mit dir spricht.`}]},
+    systemInstruction:{parts:[{text:sysOf(c)+(c.voice?"":VOICE_PROMPT)+`\n\nIn diesem Gespräch spricht für dich Gemini Live (gemini-3.8-live) von Google, Ton rein und Ton raus.\n\nDie Person spricht meistens ${LIVE_LANG[S.vlang]||"Deutsch"}. Antworte in der Sprache, in der sie gerade mit dir spricht.`}]},
     inputAudioTranscription:{},outputAudioTranscription:{},
     realtimeInputConfig:{automaticActivityDetection:{silenceDurationMs:600}}, // Google empfiehlt 500–800 ms Pause als Ende der Frage
     contextWindowCompression:{slidingWindow:{}},
