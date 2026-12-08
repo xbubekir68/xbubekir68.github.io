@@ -1468,9 +1468,8 @@ function openBrain(){renderBrain();dBrain.style.minHeight="";$("#brMain").hidden
 function pickBrain(id){ // wählt ohne Speichern-Knopf; gilt auch im laufenden Chat (ab der nächsten Antwort)
   const M=MODELS[id];if(!M)return;
   shut(dBrain);
-  const was=cur?.msgs.length?byName(cur.model):"";
   S.provider=M.p;S.model=S.models[M.p]=id;saveS();
-  if(cur?.msgs.length&&switchModel(cur,id)&&was)toast(`Ab jetzt antwortet ${M.name} in diesem Chat.`);
+  if(cur?.msgs.length)switchModel(cur,id); // ohne Hinweis-Popup
   if(busy){updBrain();return}
   render();
   if(keyOf(M.p)&&desk.matches)inp.focus();
@@ -1536,7 +1535,7 @@ $("#fSet").addEventListener("submit",async e=>{
     else if(!await checkKey(key,$("#setMsg"),$("#bSave")))return;
   }
   dSet.close();
-  if(S.model!==was&&cur?.msgs.length&&switchModel(cur,S.model))toast(`Gespeichert. Ab jetzt antwortet ${MODELS[S.model].name} auch in diesem Chat.`);
+  if(S.model!==was&&cur?.msgs.length)switchModel(cur,S.model);
   if(busy)updBrain();else render();
 });
 $("#sProv").addEventListener("change",fillModels);
