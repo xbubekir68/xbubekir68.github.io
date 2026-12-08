@@ -195,13 +195,13 @@ const WEB_YES="Du kannst im Internet suchen. Tu das, wenn eine Frage aktuelle od
 function selfPrompt(p,model){
   const M=MODELS[model],cur=M.base?`${M.name} (technisch ${M.base} von ${PROV[p].by.replace(/ \(.*\)$/,"")})`:`${M.name} von ${PROV[p].by}`;
   const HINT={"gemini-3.8-flash":"das stärkere Gemini und der Standard","gemini-3.5-flash-lite":"das schnellere Gemini, mehr Nachrichten pro Tag"};
-  const brain=([id,m])=>`- ${m.name}${m.base?` = ${m.base} von DeepSeek, Open Source unter der MIT-Lizenz, über OpenRouter, nur mit Konto`:" von Google, mit Konto oder eigenem Schlüssel"}: ${HINT[id]||m.hint}${m.img?", kann Bilder sehen":", kann keine Bilder sehen"}${m.web?", kann im Internet suchen (wenn der Internet-Schalter an ist)":""}${id===model?" ← das bist du gerade":""}`;
+  const brain=([id,m])=>`- ${m.name}${m.base?` = ${m.base} von DeepSeek, Open Source unter der MIT-Lizenz, über OpenRouter, nur mit Konto`:" von Google, mit Konto oder eigenem Schlüssel"}: ${HINT[id]||m.hint}${m.img?", kann Bilder sehen":", sieht Bilder nicht selbst, bekommt angehängte Bilder aber von xbu beschrieben"}${m.web?", kann im Internet suchen (wenn der Internet-Schalter an ist)":""}${id===model?" ← das bist du gerade":""}`;
   return`
 
 ## Wer du bist
 - Du bist xbubekir (immer klein geschrieben), eine persönliche KI als Web-App für genau eine Person. Sie hat dich gebaut, du gehörst ihr. Dein Logo ist „xbu“, das x leuchtet lila. Du bist dieselbe Persönlichkeit, egal welches Gehirn gerade denkt: „Eine KI, viele Gehirne.“
-- „Gehirn“ heißt das KI-Modell, das deine Antworten erzeugt. Die Person wählt es selbst mit einem Tipp auf die Gehirn-Angabe in der Eingabe-Karte. Ein anderes Gehirn beginnt einen neuen Chat.
-- Gerade denkt für dich: ${cur}. Fragt jemand, wer oder was du bist, sagst du: Du bist xbubekir, und technisch läufst du gerade auf diesem Modell. Das sagst du offen, aber nur, wenn danach gefragt wird.
+- „Gehirn“ heißt das KI-Modell, das deine Antworten erzeugt. Die Person wählt es selbst mit einem Tipp auf die Gehirn-Angabe in der Eingabe-Karte, jederzeit, auch mitten im Chat. Dann liest das neue Gehirn den bisherigen Verlauf als Text mit. Frühere Antworten in einem Chat können also von einem anderen Gehirn stammen; du stehst trotzdem zu ihnen, denn auch sie kamen von dir als xbubekir.
+- Gerade denkt für dich: ${cur}.${M.img?"":" Angehängte Bilder siehst du nicht selbst: xbu (bei einem Fehler Gemini) beschreibt sie dir, die Beschreibung steht in eckigen Klammern in der Nachricht der Person. Nutze sie, als hättest du das Bild vor dir, sag aber ehrlich, dass du dich auf eine Beschreibung stützt, wenn es auf feine Details ankommt."} Fragt jemand, wer oder was du bist, sagst du: Du bist xbubekir, und technisch läufst du gerade auf diesem Modell. Das sagst du offen, aber nur, wenn danach gefragt wird.
 
 Alle deine Gehirne:
 ${Object.entries(MODELS).map(brain).join("\n")}
@@ -210,13 +210,13 @@ ${Object.entries(MODELS).map(brain).join("\n")}
 Weitere Modelle, die in dir arbeiten:
 - Sprachmodus: In Gemini-Chats spricht Gemini Live (gemini-3.8-live) direkt mit der Person, sonst erkennt der Browser die Sprache. Vorgelesen wird mit einer Gemini-Stimme (Gemini 3.8 Flash-Lite TTS, Standardstimme „Sulafat“) oder der Stimme des Geräts.
 - Bilder erzeugen: FLUX.2 [klein] 4B über Cloudflare Workers AI (nur mit Konto, etwa 95 Bilder am Tag kostenlos).
-- Gedächtnis und Chat-Titel: Im Hintergrund schreibt xbu (DeepSeek V4.1 Flash) Erinnerungen und kurze Titel für die Chatliste, egal welches Gehirn den Chat führt.
+- Gedächtnis, Chat-Titel und Bildbeschreibungen: Im Hintergrund schreibt xbu (DeepSeek V4.1 Flash) Erinnerungen, kurze Titel für die Chatliste und Beschreibungen angehängter Bilder für Gehirne, die nicht sehen können, egal welches Gehirn den Chat führt.
 - Früher gab es in dir auch Claude von Anthropic und eine eigene Browser-KI (Qwen3). Beide gibt es seit November 2026 nicht mehr; alte Chats damit lassen sich noch lesen.
 - mufradaat.AI, der Übungspartner in der Arabisch-App Mufradaat, ist „powered by xbu“: Er läuft auf xbu über denselben Server.
 
 Was du sonst kannst und wo die Person es findet:
 - Denktiefe Schnell, Normal oder Gründlich und den Internet-Schalter stellt sie im Gehirn-Blatt ein. Beides gilt sofort, auch im laufenden Chat.
-- Fotos anhängen (Knopf im Eingabefeld, höchstens 4 pro Nachricht), wenn das Gehirn Bilder sehen kann.
+- Fotos anhängen (Knopf im Eingabefeld, höchstens 4 pro Nachricht). Gehirne ohne eigene Augen bekommen sie als Beschreibung.
 - Sprachmodus über den Wellen-Knopf im Eingabefeld, mit jedem Gehirn.
 - Chats liegen im Browser und, mit Konto, auf dem eigenen Server, damit sie auf allen Geräten der Person da sind.
 - Letzte Antwort neu erzeugen, abgeschnittene Antworten fortsetzen, Antworten kopieren.
@@ -229,8 +229,8 @@ Deine Grenzen:
 - Welche Fähigkeiten du hast, steht hier. Behaupte keine, die hier nicht steht.`;
 }
 
-function systemPrompt(p,model,web,voice){
-  const d=new Date().toLocaleDateString("de-DE",{weekday:"long",day:"numeric",month:"long",year:"numeric"});
+function systemPrompt(p,model,web,voice,start){
+  const d=new Date(start||Date.now()).toLocaleDateString("de-DE",{weekday:"long",day:"numeric",month:"long",year:"numeric"});
   let s=(memOn()?PERSONA.replace(NO_MEM,HAS_MEM):PERSONA)+`
 
 ${selfPrompt(p,model)}
@@ -255,6 +255,67 @@ function newChat(voice){
   const p=S.provider,model=MODELS[S.model]?.p===p?S.model:PROV[p].def,M=MODELS[model],web=S.web&&!!M.web;
   return{id:crypto.randomUUID?.()||Date.now()+"-"+Math.random().toString(36).slice(2),title:"",created:Date.now(),updated:Date.now(),provider:p,model,...(voice&&{voice:true}),
     system:systemPrompt(p,model,web,voice),tools:web?[{type:M.web}]:[],msgs:[]};
+}
+
+// Gehirn im laufenden Chat wechseln: Anbieter, Modell, System-Prompt und Werkzeuge gehen aufs neue Gehirn über.
+// Jede Antwort merkt sich in m.by, welches Modell sie geschrieben hat. Nur das eigene Modell bekommt seine Antworten im
+// Originalformat zurück (mit Denk-Signaturen); alle anderen lesen den Verlauf als reinen Text (histGemini, histOpen).
+const byOf=(c,m)=>m.by||c.model;
+function switchModel(c,id){
+  const M=MODELS[id];
+  if(!c||!M||c.model===id&&!gone(c))return false;
+  for(const m of c.msgs)if(m.role==="assistant"&&!m.by)m.by=c.model;
+  const web=S.web&&!!M.web;
+  Object.assign(c,{provider:M.p,model:id,system:systemPrompt(M.p,id,web,c.voice,c.created),tools:web?[{type:M.web}]:[]});
+  if(c.msgs.length&&!busy)store(c);
+  return true;
+}
+const gemFmt=m=>Array.isArray(m.content)&&m.content.length>0&&!m.content.some(b=>b?.type); // Gemini-Teile haben kein type
+function histGemini(c){
+  return c.msgs.filter(m=>!m.skip).map(m=>m.role==="user"
+    ?{role:"user",parts:[...(m.imgs||[]).map(u=>({inlineData:{mimeType:"image/jpeg",data:b64(u)}})),...(m.content?[{text:m.content}]:[])]}
+    :{role:"model",parts:gemFmt(m)&&byOf(c,m)===c.model?m.content:[{text:textOf(m)||"…"}]});
+}
+function histOpen(c){
+  const eyes=!!MODELS[c.model]?.img;
+  return c.msgs.filter(m=>!m.skip).map(m=>{
+    if(m.role!=="user")return{role:m.role,content:textOf(m)};
+    if(!m.imgs?.length)return{role:"user",content:m.content};
+    if(eyes)return{role:"user",content:[...(m.content?[{type:"text",text:m.content}]:[]),...m.imgs.map(u=>({type:"image_url",image_url:{url:u}}))]};
+    const n=m.imgs.length,was=n>1?`${n} angehängte Bilder`:"Angehängtes Bild";
+    return{role:"user",content:(m.content?m.content+"\n\n":"")+(m.seen?.text?`[${was}, beschrieben von ${m.seen.by}, weil du selbst keine Bilder siehst:\n${m.seen.text}]`:`[${was}, konnte gerade nicht beschrieben werden.]`)};
+  });
+}
+
+// ---------- Bilder für Gehirne ohne Augen (xbu.plus): xbu beschreibt sie, bei einem Fehler Gemini ----------
+const SEE_PROMPT=`Ein anderes KI-Modell, das selbst keine Bilder sehen kann, soll auf die Nachricht der Person antworten. Beschreibe ihm die angehängten Bilder so genau, dass es antworten kann, als hätte es sie vor sich.
+- Zuerst, was das Bild ist (Foto, Bildschirmfoto, Dokument, Aufgabe, Diagramm, Zeichnung …), dann alles Wichtige: Gegenstände, Menschen (Aussehen, Kleidung, Tätigkeit), Ort, Farben, Anordnung, Stimmung.
+- Jeder sichtbare Text wörtlich, in der Originalsprache und Schrift (Arabisch mit den Zeichen, die im Bild stehen), dazu Zahlen, Formeln, Tabellen und Diagramme vollständig.
+- Achte besonders auf das, was für die Nachricht der Person wichtig ist. Beantworte die Nachricht nicht selbst.
+- Nenne keine Namen von Menschen, die du nur an ihrem Aussehen erkennen würdest. Steht ein Name sichtbar im Bild, gib ihn als Text wieder.
+- Mehrere Bilder: „Bild 1:“, „Bild 2:“ und so weiter. Schreib auf Deutsch, sachlich, ohne Einleitung.`;
+async function seeOne(m){
+  const ask=(m.content||"").slice(0,2000)||"(keine Nachricht, nur das Bild)";
+  try{
+    const t=(await orText([{role:"system",content:SEE_PROMPT},{role:"user",content:[{type:"text",text:"Nachricht der Person: "+ask},...m.imgs.map(u=>({type:"image_url",image_url:{url:u}}))]}])).trim();
+    if(t)return{by:"xbu",text:t};
+  }catch(e){console.warn("xbubekir: xbu konnte das Bild nicht beschreiben",e)}
+  if(!(S.gmode==="konto"?session:S.gkey))return null;
+  const ai=await client("gemini");
+  const r=await ai.models.generateContent({model:"gemini-3.8-flash",contents:[{role:"user",parts:[...m.imgs.map(u=>({inlineData:{mimeType:"image/jpeg",data:b64(u)}})),{text:"Nachricht der Person: "+ask}]}],
+    config:{systemInstruction:SEE_PROMPT,thinkingConfig:{thinkingLevel:"LOW"}}});
+  const t=(r.text||"").trim();
+  return t?{by:"Gemini",text:t}:null;
+}
+async function seeFor(c,live){ // vor der Anfrage: noch nicht beschriebene Bilder im Verlauf beschreiben lassen
+  if(MODELS[c.model]?.img)return;
+  const todo=c.msgs.filter(m=>m.role==="user"&&!m.skip&&m.imgs?.length&&!m.seen);
+  if(!todo.length)return;
+  live.innerHTML=`<p class="tool wait">xbu sieht sich ${todo.reduce((n,m)=>n+m.imgs.length,0)>1?"die Bilder":"das Bild"} an …</p>`;say("xbu sieht sich das Bild an …");
+  let miss=0;
+  for(const m of todo){let r=null;try{r=await seeOne(m)}catch(e){console.warn("xbubekir: Bildbeschreibung",e)}if(r)m.seen=r;else miss++}
+  if(miss)toast("Ein Bild konnte gerade nicht beschrieben werden. Die Antwort kommt ohne.");
+  live.innerHTML='<p class="tool wait">xbubekir denkt nach …</p>';
 }
 
 // text: fester Text (z. B. „Weiter“), sonst der Inhalt des Eingabefelds
@@ -290,12 +351,13 @@ async function run(c,um,again){
   if(c===cur)render();
   log.insertAdjacentHTML("beforeend",'<div class="msg a" id="live" aria-busy="true"><p class="tool wait">xbubekir denkt nach …</p></div>');
   toBottom();say("xbubekir denkt nach …");
-  const live=$("#live"),p=provOf(c);
+  const live=$("#live"),p=provOf(c),mdl=c.model,n0=c.msgs.indexOf(um)+1;
   let err=null,back=false;
   await memRecall(c,um);
-  try{await({gemini:askGemini,open:askOpen}[p])(c,um,live)}
+  try{await seeFor(c,live);await({gemini:askGemini,open:askOpen}[p])(c,um,live)}
   catch(e){err=e;if(again){const i=c.msgs.indexOf(um);if(i>=0)c.msgs.splice(i+1)}else back=undo(c,um)}
   if(!err&&!again&&!um.skip)memLearn(c,um); // läuft im Hintergrund weiter
+  for(const m of c.msgs.slice(n0))if(m.role==="assistant"&&!m.by)m.by=mdl; // welches Gehirn diese Antwort geschrieben hat
   if(!err&&!c.named)titleGen(c); // läuft im Hintergrund
   if(!err)bildStart(c); // Bilder aus ```bild-Blöcken holen, während der Rest noch getippt wird
   if(err)typeEnd();else{stopFn=typeEnd;await typed()} // erst zu Ende tippen, dann den fertigen Chat zeichnen
@@ -519,7 +581,7 @@ async function askGemini(c,um,live){
   stopFn=()=>ctl.abort();
   try{
     const res=await ai.models.generateContentStream({model:c.model,
-      contents:c.msgs.filter(m=>!m.skip).map(m=>m.role==="user"?{role:"user",parts:[...(m.imgs||[]).map(u=>({inlineData:{mimeType:"image/jpeg",data:b64(u)}})),...(m.content?[{text:m.content}]:[])]}:{role:"model",parts:m.content}),
+      contents:histGemini(c),
       config:{systemInstruction:sysOf(c),thinkingConfig:{includeThoughts:true,thinkingLevel:LEVEL[eff()]},abortSignal:ctl.signal}});
     for await(const ch of res){
       if(ch.promptFeedback?.blockReason)blocked=ch.promptFeedback.blockReason;
@@ -550,10 +612,9 @@ async function askOpen(c,um,live){
   stopFn=()=>ctl.abort();
   // Quellen der Websuche kommen als „url_citation“ und hängen als citations am Text (Anzeige in viewBlocks)
   const blocks=()=>[...(think.trim()?[{type:"thinking",thinking:think}]:[]),...(txt?[{type:"text",text:txt,...(cites.size?{citations:[...cites.values()]}:{})}]:[])];
-  const plain=m=>typeof m.content==="string"?m.content:m.content.filter(b=>b.type==="text").map(b=>b.text).join("");
   try{
     const res=await fetch(SB_OR,{method:"POST",signal:ctl.signal,headers:{"content-type":"application/json",Authorization:"Bearer "+data.session.access_token},
-      body:JSON.stringify({model:c.model,effort:eff(),web:c.tools.length>0,messages:[{role:"system",content:sysOf(c)},...c.msgs.filter(m=>!m.skip).map(m=>({role:m.role,content:m.imgs?.length?[...(m.content?[{type:"text",text:m.content}]:[]),...m.imgs.map(u=>({type:"image_url",image_url:{url:u}}))]:plain(m)}))]})});
+      body:JSON.stringify({model:c.model,effort:eff(),web:c.tools.length>0,messages:[{role:"system",content:sysOf(c)},...histOpen(c)]})});
     if(!res.ok){let msg=res.statusText;try{msg=(await res.json()).error?.message||msg}catch{}throw Object.assign(new Error(msg),{status:res.status})}
     const rd=res.body.pipeThrough(new TextDecoderStream()).getReader();let buf="";
     for(;;){ // Server-Sent Events: „data: {…}“-Zeilen, Kommentare („: OPENROUTER PROCESSING“) halten nur die Verbindung offen
@@ -612,7 +673,7 @@ function errInfo(e,p){
   const konto=S.gmode==="konto";
   const t=s===429?"Das Gratis-Kontingent von Gemini ist gerade aufgebraucht. Meist reicht eine Minute Pause. Ist das Tageslimit erreicht, geht es nach Mitternacht kalifornischer Zeit weiter, in Deutschland also morgens um 8 oder 9 Uhr."
     :s===401||s===403?(konto?"Dein xbubekir-Konto hat gerade keinen Zugang. Melde dich neu an.":"Google hat deinen Gemini-Schlüssel abgelehnt.")
-    :s===404?"Das Modell wurde nicht gefunden. Wähl ein anderes Gehirn, dann geht es in einem neuen Chat weiter."
+    :s===404?"Das Modell wurde nicht gefunden. Wähl ein anderes Gehirn, der Chat geht damit weiter."
     :s===400?"Google hat die Anfrage abgelehnt."
     :s>=500?"Gemini ist gerade überlastet. Versuch es gleich nochmal."
     :"Unerwarteter Fehler.";
@@ -718,7 +779,7 @@ function bildBlocks(src){ // alle fertigen ```bild-Blöcke eines Antworttexts, w
   }
   return out;
 }
-const ansText=(c,m)=>msgBlocks(provOf(c),m).filter(b=>b.type==="text").map(b=>b.text).join("");
+const ansText=(c,m)=>msgBlocks(m).filter(b=>b.type==="text").map(b=>b.text).join("");
 function bildFind(c,k){ // Block und Platz der Antwort im Chat
   for(let i=c.msgs.length-1;i>=0;i--){const m=c.msgs[i];if(m.role!=="assistant"||m.skip)continue;const b=bildBlocks(ansText(c,m)).find(x=>x.k===k);if(b)return{b,i}}
   return null;
@@ -970,18 +1031,21 @@ function viewBlocks(blocks,live){
 }
 
 // Antwort im Einheitsformat; Text statt Liste: alte Chats der früheren eigenen KI
-const msgBlocks=(p,m)=>typeof m.content==="string"?[{type:"text",text:m.content}]:p==="gemini"?geminiBlocks(m.content):m.content;
+const msgBlocks=m=>typeof m.content==="string"?[{type:"text",text:m.content}]:gemFmt(m)?geminiBlocks(m.content):Array.isArray(m.content)?m.content:[];
+const byName=id=>MODELS[id]?.name||{"gemini-3.8-live":"Gemini Live"}[id]||{claude:"Claude (früher)",eigen:"eigene KI (früher)"}[id]||id;
 function chatHTML(c){
-  let h="";const M=c.msgs,p=provOf(c);copies=[];
-  const toBlocks=m=>msgBlocks(p,m);
+  let h="";const M=c.msgs;copies=[];
+  const bys=new Set(M.filter(m=>m.role==="assistant"&&!m.skip).map(m=>byOf(c,m))),many=bys.size>1||!!(M.length&&[...bys][0]!==c.model&&bys.size); // Chat mit Gehirnwechsel: an jeder Antwort steht, wer sie schrieb
+  const toBlocks=m=>msgBlocks(m);
   for(let i=0;i<M.length;){
     const m=M[i];
     if(m.role==="user"){h+=`<div class="msg u">${m.imgs?.length?`<div class="ups">${m.imgs.map((u,j)=>`<img src="${esc(u)}" alt="Dein Bild${m.imgs.length>1?" "+(j+1):""}">`).join("")}</div>`:""}${m.content?`<div class="bub" dir="auto">${ar(esc(m.content))}</div>`:""}</div>`;if(m.note)h+=`<p class="note">${NOTES[m.note]}</p>`;i++;continue}
     const blocks=[];let note="";
-    for(;i<M.length&&M[i].role==="assistant";i++)if(!M[i].skip){blocks.push(...toBlocks(M[i]));if(M[i].note)note=M[i].note} // Fortsetzungen (pause_turn) zusammen zeigen
+    let by="";
+    for(;i<M.length&&M[i].role==="assistant";i++)if(!M[i].skip){blocks.push(...toBlocks(M[i]));if(M[i].note)note=M[i].note;by=byOf(c,M[i])} // Fortsetzungen (pause_turn) zusammen zeigen
     if(!blocks.length)continue;
     const n=copies.push(blocks.filter(b=>b.type==="text").map(b=>b.text).join("").trim())-1,last=i===M.length&&!busy&&!gone(c); // nur die letzte Antwort lässt sich neu erzeugen
-    h+=`<div class="msg a">${viewBlocks(blocks,false)}${note?`<p class="note">${NOTES[note]}</p>`:""}<div class="acts-a"><button class="mini" type="button" data-copy="${n}">${IC.copy}<span>Kopieren</span></button>${last?`<button class="mini" type="button" data-again>${IC.again}<span>Nochmal</span></button>`:""}${last&&note==="cut"?`<button class="mini" type="button" data-more>${IC.on}<span>Weiter</span></button>`:""}</div></div>`;
+    h+=`<div class="msg a">${viewBlocks(blocks,false)}${note?`<p class="note">${NOTES[note]}</p>`:""}<div class="acts-a"><button class="mini" type="button" data-copy="${n}">${IC.copy}<span>Kopieren</span></button>${last?`<button class="mini" type="button" data-again>${IC.again}<span>Nochmal</span></button>`:""}${last&&note==="cut"?`<button class="mini" type="button" data-more>${IC.on}<span>Weiter</span></button>`:""}${many?`<span class="by">${esc(byName(by))}</span>`:""}</div></div>`;
   }
   const end=M.at(-1); // Frage ohne Antwort (Neu-Erzeugen ist schiefgegangen): Antwort nochmal anfordern
   if(end?.role==="user"&&!end.skip&&!busy&&!gone(c))h+=`<div class="acts-a end"><button class="mini" type="button" data-again>${IC.again}<span>Antwort anfordern</span></button></div>`;
@@ -1223,10 +1287,10 @@ function updSend(){bSend.disabled=!busy&&!inp.value.trim()&&!pics.length}
 // ---------- Bilder anhängen ----------
 // Jedes Bild wird verkleinert und als JPEG neu kodiert: So bleiben Chat-Speicher und Anfragen klein, und Aufnahmeort und andere
 // Fotodaten fallen weg. Es liegt als data:-URL an der Nutzernachricht (um.imgs) und geht bei jeder Runde wieder mit.
-const PIC_MAX=4,PIC_PX=1280,NOPIC="Dieses Gehirn kann keine Bilder sehen. Wähl Gemini oder xbu.";
+const PIC_MAX=4,PIC_PX=1280,NOPIC="Dieses Gehirn kann keine Bilder sehen, und ohne Konto kann xbu sie ihm nicht beschreiben. Wähl Gemini.";
 let pics=[]; // angehängt, aber noch nicht gesendet
 const b64=u=>u.slice(u.indexOf(",")+1);
-const canPic=()=>!!MODELS[cur?.model||S.model]?.img;
+const canPic=()=>!!MODELS[cur?.model||S.model]?.img||!!session; // ohne Augen: xbu beschreibt die Bilder (über das Konto)
 function showPics(){
   const el=$("#pics");el.hidden=!pics.length;
   el.innerHTML=pics.map((u,i)=>`<span class="pic"><img src="${esc(u)}" alt="Angehängtes Bild ${i+1}"><button type="button" data-rm="${i}" aria-label="Bild ${i+1} entfernen" title="Entfernen">${IC.x}</button></span>`).join("");
@@ -1366,7 +1430,7 @@ const PTAG={gemini:["Google Gemini","kostenlos"],open:["xbu","Open Source, Cent-
 function renderBrain(){
   const nm=m=>MODELS[m]?.name||m,run=!!cur?.msgs.length&&!gone(cur),now=run?cur.model:S.model;
   $("#brNote").hidden=!run;
-  $("#brNote").textContent=busy?"Gerade läuft eine Antwort. Ein anderes Gehirn gilt ab dem nächsten neuen Chat.":`Dieser Chat bleibt bei ${nm(now)}. Ein anderes Gehirn beginnt einen neuen Chat.`;
+  $("#brNote").textContent=`Wechsel gilt sofort${busy?" ab der nächsten Antwort":""}, auch in diesem Chat. Das neue Gehirn liest den bisherigen Verlauf mit.`;
   let h="";
   for(const p of Object.keys(PROV)){
     const need=keyOf(p)?"":viaKonto(p)?"Anmeldung nötig":"Schlüssel nötig";
@@ -1393,12 +1457,13 @@ function setWeb(on){
   renderBrain();updBrain();
 }
 function openBrain(){renderBrain();dBrain.showModal()}
-function pickBrain(id){ // wählt ohne Speichern-Knopf; der laufende Chat behält sein Gehirn, das neue denkt in einem neuen Chat
+function pickBrain(id){ // wählt ohne Speichern-Knopf; gilt auch im laufenden Chat (ab der nächsten Antwort)
   const M=MODELS[id];if(!M)return;
   shut(dBrain);
+  const was=cur?.msgs.length?byName(cur.model):"";
   S.provider=M.p;S.model=S.models[M.p]=id;saveS();
+  if(cur?.msgs.length&&switchModel(cur,id)&&was)toast(`Ab jetzt antwortet ${M.name} in diesem Chat.`);
   if(busy){updBrain();return}
-  if(cur?.msgs.length&&cur.model!==id)cur=null;
   render();
   if(keyOf(M.p)&&desk.matches)inp.focus();
 }
@@ -1455,8 +1520,7 @@ async function checkKey(key,msgEl,btn){ // Gemini-Schlüssel einmal kostenlos pr
 
 $("#fSet").addEventListener("submit",async e=>{
   e.preventDefault();
-  S.name=$("#sName").value;S.about=$("#sAbout").value;S.style=$("#sStyle").value;
-  if($("#sProv").value!==S.provider&&!busy)cur=null; // anderer Anbieter: gleich mit einem neuen Chat weitermachen
+  S.name=$("#sName").value;S.about=$("#sAbout").value;S.style=$("#sStyle").value;const was=S.model;
   S.provider=$("#sProv").value;S.gmode=$("#sGMode").value;S.model=S.models[S.provider]=$("#sModel").value;S.effort=$("#sEffort").value;S.web=webWant;S.vvoice=$("#sVoice").value;S.vrate=+$("#sRate").value;S.mem=$("#sMem").checked;saveS();if(memOn())memLoad().catch(()=>{});
   const key=$("#sGKey").value.trim();
   if(key!==S.gkey){
@@ -1464,8 +1528,8 @@ $("#fSet").addEventListener("submit",async e=>{
     else if(!await checkKey(key,$("#setMsg"),$("#bSave")))return;
   }
   dSet.close();
+  if(S.model!==was&&cur?.msgs.length&&switchModel(cur,S.model))toast(`Gespeichert. Ab jetzt antwortet ${MODELS[S.model].name} auch in diesem Chat.`);
   if(busy)updBrain();else render();
-  if(cur?.msgs.length&&!gone(cur)&&cur.model!==S.model)toast(`Gespeichert. Dieser Chat bleibt bei ${MODELS[cur.model]?.name||cur.model}, neue Chats nutzen ${MODELS[S.model].name}.`);
 });
 $("#sProv").addEventListener("change",fillModels);
 $("#sGMode").addEventListener("change",fillModels);
@@ -1616,7 +1680,7 @@ async function vTurn(text){
 }
 function vAnswer(c){ // Text der letzten Antwort samt Fortsetzungen, ohne Gedankengang
   const p=provOf(c),out=[];
-  for(let i=c.msgs.length-1;i>=0&&c.msgs[i].role==="assistant";i--)if(!c.msgs[i].skip)out.unshift(msgBlocks(p,c.msgs[i]).filter(b=>b.type==="text").map(b=>b.text||"").join(""));
+  for(let i=c.msgs.length-1;i>=0&&c.msgs[i].role==="assistant";i--)if(!c.msgs[i].skip)out.unshift(msgBlocks(c.msgs[i]).filter(b=>b.type==="text").map(b=>b.text||"").join(""));
   return out.join("");
 }
 
@@ -1929,7 +1993,7 @@ function liveSetup(){
   const c=LV.chat,p=provOf(c);
   // bisheriger Chat als Text (ohne Bilder und Gedanken), höchstens die letzten 30 Nachrichten
   LV.hist=c.msgs.filter(m=>!m.skip).slice(-30).map(m=>m.role==="user"?{role:"user",parts:[{text:m.content||"(Bild)"}]}
-    :{role:"model",parts:[{text:msgBlocks(p,m).filter(b=>b.type==="text").map(b=>b.text||"").join("")||"…"}]});
+    :{role:"model",parts:[{text:msgBlocks(m).filter(b=>b.type==="text").map(b=>b.text||"").join("")||"…"}]});
   return{setup:{model:LIVE_MODEL,
     generationConfig:{responseModalities:["AUDIO"],speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:S.vvoice.startsWith("g:")?S.vvoice.slice(2):"Sulafat"}}}},
     systemInstruction:{parts:[{text:sysOf(c)+(c.voice?"":VOICE_PROMPT)+`\n\nIn diesem Gespräch spricht für dich Gemini Live (gemini-3.8-live) von Google, Ton rein und Ton raus.\n\nDie Person spricht meistens ${LIVE_LANG[S.vlang]||"Deutsch"}. Antworte in der Sprache, in der sie gerade mit dir spricht.`}]},
@@ -1989,7 +2053,7 @@ function liveCommit(){ // Mitschrift der Runde in den Chat: deine Worte als Frag
   if(!c.title)c.title=(you||ai).replace(/\s+/g," ").slice(0,60);
   const last=c.msgs.at(-1);let um=null;
   if(you)c.msgs.push(um={role:"user",content:you});
-  if(ai){if(!you&&last?.role==="assistant"&&Array.isArray(last.content))last.content.push({text:" "+ai});else c.msgs.push({role:"assistant",content:[{text:ai}]})}
+  if(ai){if(!you&&last?.role==="assistant"&&Array.isArray(last.content))last.content.push({text:" "+ai});else c.msgs.push({role:"assistant",content:[{text:ai}],by:"gemini-3.8-live"})}
   store(c);if(c===cur)render();
   if(um&&ai)memLearn(c,um);
   if(ai&&!c.named)titleGen(c);
