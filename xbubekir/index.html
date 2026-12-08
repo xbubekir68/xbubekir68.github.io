@@ -90,6 +90,10 @@ body.start #log{flex:none;overflow:visible;padding-top:0;padding-bottom:0}
 /* Startbild */
 .hello{text-align:center;padding:0 0 30px}
 .hello .mark{display:block;width:84px;height:auto;margin:0 auto}
+/* xbu-Zeichen: das x liegt als eigene Ebene unter „bu“ und atmet langsam auf und ab */
+.xmark{position:relative}.xmark img{display:block;width:100%;height:auto}.xmark .xm-x{position:absolute;inset:0}.xmark .xm-bu{position:relative}
+@media (prefers-reduced-motion:no-preference){.xmark .xm-x{animation:xGlow 3.6s ease-in-out infinite;will-change:filter}}
+@keyframes xGlow{0%,100%{filter:brightness(.8) saturate(.92)}50%{filter:brightness(1.14) saturate(1.12) drop-shadow(0 0 4px rgb(132 84 255/.6))}}
 .hello .hi{margin:8px 0 0;font-size:32px;font-weight:450;line-height:1.2;letter-spacing:-.022em;color:var(--ink);text-wrap:balance}
 .recent{display:none}
 /* Nachrichten */

@@ -958,9 +958,10 @@ function hiPick(){ // „%“ wird zum Namen; ohne Namen fällt „, %“ weg
   hiLast=pool[Math.floor(Math.random()*pool.length)];
   const n=S.name.trim();return hiLast.replace(", %",n?", "+esc(n):"");
 }
+const xMark=(cls,label)=>`<span class="${cls} xmark"${label?` role="img" aria-label="${label}"`:' aria-hidden="true"'}><img class="xm-x" src="brand/xbu-x.webp" alt="" width="640" height="376"><img class="xm-bu" src="brand/xbu-bu.webp" alt="" width="640" height="376"></span>`; // xbu als zwei Ebenen: nur das x leuchtet auf und ab
 function helloHTML(){ // für genau eine Person: Begrüßung mit Namen, am Handy darunter die letzten Chats
   const rec=chats.slice(0,3);hiLine||=hiPick();
-  return`<div class="hello"><img class="mark" src="brand/xbu.webp" alt="xbu" width="640" height="376"><h2 class="hi">${hiLine}</h2></div>`
+  return`<div class="hello">${xMark("mark","xbu")}<h2 class="hi">${hiLine}</h2></div>`
     +(rec.length?`<section class="recent" aria-labelledby="rcH"><h3 id="rcH">Weiter, wo du warst</h3><ul>${rec.map(c=>itemHTML(c,false)).join("")}</ul>${chats.length>rec.length?'<button class="linkbtn" type="button" data-all>Alle Chats</button>':""}</section>`:"");
 }
 // ---------- Willkommen: beim allerersten Öffnen statt gleich der Anmeldung ----------
@@ -980,7 +981,7 @@ const WEL=[
 function welcomeHTML(){
   return`<section class="wel" aria-labelledby="welH">
 <div class="wel-mid">
-<img class="wel-mark" src="brand/xbu.webp" alt="" width="640" height="376">
+${xMark("wel-mark")}
 <h2 class="wel-h" id="welH">Eine KI. <span>Viele Gehirne.</span></h2>
 <p class="wel-sub">Deine persönliche KI für Fragen, Lernen und Planen. Du entscheidest, wer gerade dahinter denkt.</p>
 <div class="wel-ask" id="wAsk" aria-hidden="true"><p class="wa-q"><span id="waQ"></span><i class="wa-caret"></i></p><div class="wa-bar"><span class="wa-b" id="waB"></span><span class="wa-s" id="waS">${IC.send}</span></div></div>
