@@ -72,6 +72,7 @@ Nach dem Öffnen zeigt xnotes alle Notizbücher, aufgebaut wie die Dokumente-Ans
 | `xbu.js` | KI: gestalten, verbessern, fragen |
 | `konto.js` | Anmeldung, Startseite, Cloud-Sync. Startet die App. |
 | `sample.js` | Beispiel-Notizbuch |
+| `brand/wortmarke.webp` | Logo im Stil von xbu: das x aus `xbubekir/brand/xbu-x.webp`, „notes“ in Arial kursiv |
 | `server/xnotes.sql` | Tabelle und Rechte in Supabase |
 
 ## Markdown-Format
