@@ -16,6 +16,15 @@ Lern- und Notizen-App, powered by xbu: Aus deinem Material werden gestaltete Ler
 
 Nach dem Öffnen zeigt xnotes alle Notizbücher, aufgebaut wie die Dokumente-Ansicht von Goodnotes. Antippen öffnet ein Notizbuch, das Haus oben links führt zurück. Die App merkt sich, auf welcher Seite du warst.
 
+## Kopfzeile im Notizbuch
+
+Aufgebaut wie bei Goodnotes:
+
+- **Tab-Leiste:** Haus (zur Bibliothek), die offenen Notizbücher als Tabs und **+** (Notizbuch öffnen, neues Notizbuch, Mit xbu gestalten, Datei importieren). Ein Tab wechselt das Notizbuch, das × schließt ihn (auch mittlere Maustaste). Der Pfeil am aktiven Tab öffnet sein Menü: Umbenennen, Farbe, Favoriten, Verschieben, Duplizieren, Exportieren, Papierkorb. Die Tabs bleiben nach dem Neuladen, aber nur auf diesem Gerät. Rechts zeigt der Punkt den Abgleich.
+- **Werkzeugzeile:** links Seitenleiste ein/aus, Suchen, Frag xbu und Gestalten (öffnen und schließen die rechte Leiste), in der Mitte Lasso, Stift, Textmarker, Radierer, Textfeld, Klebeband und Laserpointer, rechts Seite hinzufügen, Exportieren und Mehr.
+- **Schwebende Leisten über der Seite:** Rückgängig/Wiederholen links, in der Mitte die Optionen des Werkzeugs (Stifttyp mit Menü, drei Stärken, Farben), unten rechts Seite und Zoom.
+- Am Handy wandern Suchen, Gestalten, Seite hinzufügen und Exportieren ins Mehr-Menü.
+
 - **Dokumente:** Ordner und Notizbücher als Raster mit Cover, Name und Datum der letzten Änderung. Ordner lassen sich ineinander schachteln, der Pfad steht über dem Titel.
 - **Neu:** Notizbuch, Ordner, Mit xbu gestalten, Datei importieren, Markdown einfügen. Neues landet im Ordner, der gerade offen ist.
 - **Neues Notizbuch** wie in Goodnotes: Titel, Umschlag (Etikett, Einfach, Gummiband, Leinen, neun Farben) und Papier. Papier heißt Vorlage, Papierfarbe (Weiß, Gelb, Dunkel) und Hoch- oder Querformat. Vorlagen: Leer, Gepunktet, Liniert schmal, Liniert breit, Kariert, Millimeterpapier, Cornell, Notizblock, Zwei Spalten, Notenlinien, To-do-Liste, Wochenplan, Stundenplan. Das nächste Notizbuch beginnt mit dem zuletzt gewählten Papier.
@@ -42,10 +51,10 @@ Nach dem Öffnen zeigt xnotes alle Notizbücher, aufgebaut wie die Dokumente-Ans
   - **Textfeld**
   - **Laserpointer**
   - Farben, Rückgängig und Wiederholen, Zoom
-- **Formerkennung:** Am Ende des Strichs kurz halten. Linie, Dreieck, Rechteck, Viereck und Ellipse werden gerade gezogen. Lässt sich unter „Schreiben“ ausschalten.
+- **Formerkennung:** Am Ende des Strichs kurz halten. Linie, Dreieck, Rechteck, Viereck und Ellipse werden gerade gezogen. Lässt sich im Menü am Stifttyp ausschalten.
 - **Apple Pencil:** Stift und Maus zeichnen, Finger scrollen. Das lässt sich umschalten.
 - **Abfrage vorbereiten:** legt Klebeband über alle markierten Fachbegriffe einer Seite.
-- **Verstehen:** Suche im Notizbuch und Karteikarten aus den Merke-Kästen.
+- **Suchen** im Notizbuch, **Karteikarten** aus den Merke-Kästen (unter Frag xbu).
 - **Ohne xbu:** „Anleitung kopieren“ liefert einen Prompt für Claude oder eine andere KI. Die Markdown-Antwort fügst du über „Markdown einfügen“ ein. Export und Import gehen als `.xnotes.json`.
 
 **Tastatur:**
