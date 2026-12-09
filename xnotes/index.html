@@ -11,7 +11,7 @@
   <meta name="apple-mobile-web-app-title" content="xnotes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Crect x='3' y='3' width='22' height='22' rx='6' fill='%237c3aed'/%3E%3Cpath d='M9 9l10 10M19 9L9 19' stroke='%23fff' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="./app.css?v=6">
+  <link rel="stylesheet" href="./app.css?v=7">
 </head>
 <body class="t-pen">
   <!-- Startseite: ohne Anmeldung und ohne Gastmodus -->
@@ -175,13 +175,14 @@
         </div>
         <button class="card-btn" id="autoTape"><strong>Abfrage vorbereiten</strong><span>Klebeband über alle Fachbegriffe</span></button>
         <button class="card-btn" id="addBox"><strong>Merke-Kasten einfügen</strong><span>oben auf der Seite, alles darunter rückt nach</span></button>
+        <button class="card-btn" id="paperBtn"><strong>Papier ändern</strong><span id="paperBtnSub">Vorlage, Papierfarbe, Hoch- oder Querformat</span></button>
         <div class="row-btns">
           <button class="chip" id="addBlank">+ Leere Seite</button>
           <button class="chip" id="delPage">Seite löschen</button>
         </div>
         <h3>Notizbuch</h3>
         <div class="row-btns">
-          <button class="chip" id="renameNb">Umbenennen</button>
+          <button class="chip" id="renameNb">Bearbeiten</button>
           <button class="chip" id="exportBtn">Exportieren</button>
           <label class="chip file">Importieren<input type="file" id="importIn" accept=".json,application/json"></label>
           <button class="chip" id="delNb">In den Papierkorb</button>
@@ -319,6 +320,43 @@
     </form>
   </dialog>
 
+  <dialog id="nbDlg" aria-labelledby="nbTitle">
+    <form class="nbd" id="nbForm">
+      <aside class="nbd-side">
+        <h2 id="nbTitle">Neues Notizbuch</h2>
+        <label class="nbd-name" id="nbNameWrap"><span>Titel</span><input id="nbName" placeholder="Unbenanntes Notizbuch" autocomplete="off" maxlength="80" enterkeyhint="done"></label>
+        <div class="nbd-cards">
+          <button type="button" class="nbd-card" data-pane="cover" id="nbCovCard" aria-pressed="false"><span class="nbd-prev" id="nbCovPrev"></span><b>Umschlag</b><small id="nbCovName"></small></button>
+          <button type="button" class="nbd-card" data-pane="paper" aria-pressed="true"><span class="nbd-prev" id="nbPapPrev"></span><b>Papier</b><small id="nbPapName"></small></button>
+        </div>
+      </aside>
+      <div class="nbd-main">
+        <div class="nbd-bar">
+          <div class="nbd-opts" id="nbPaperOpts">
+            <div class="seg" role="group" aria-label="Papierfarbe" id="nbTint"></div>
+            <div class="seg nbd-orient" role="group" aria-label="Ausrichtung" id="nbOrient">
+              <button type="button" data-orient="hoch" aria-label="Hochformat" title="Hochformat"><svg viewBox="0 0 24 24"><rect x="6.5" y="3.5" width="11" height="17" rx="1.6"/></svg></button>
+              <button type="button" data-orient="quer" aria-label="Querformat" title="Querformat"><svg viewBox="0 0 24 24"><rect x="3.5" y="6.5" width="17" height="11" rx="1.6"/></svg></button>
+            </div>
+          </div>
+          <div class="nbd-opts" id="nbCoverOpts" hidden>
+            <div class="covers" id="nbColors" role="radiogroup" aria-label="Farbe des Umschlags"></div>
+          </div>
+        </div>
+        <div class="nbd-pane" id="nbPane"></div>
+        <div class="nbd-foot">
+          <label class="nbd-all" id="nbAllWrap"><input type="checkbox" id="nbAll"> Papier auch auf alle vorhandenen Seiten anwenden</label>
+          <p class="nbd-note" id="nbNote"></p>
+          <div class="dlg-btns">
+            <button type="button" class="chip" id="nbCancel">Abbrechen</button>
+            <button type="button" class="chip" id="nbAllPages">Für alle Seiten</button>
+            <button type="submit" class="chip primary" id="nbGo">Notizbuch erstellen</button>
+          </div>
+        </div>
+      </div>
+    </form>
+  </dialog>
+
   <dialog id="moveDlg" aria-labelledby="moveTitle">
     <form class="dlg" id="moveForm">
       <h2 id="moveTitle">Verschieben</h2>
@@ -337,8 +375,8 @@
 
   <script src="./sample.js?v=4"></script>
   <script src="./lib.js?v=4"></script>
-  <script src="./app.js?v=4"></script>
-  <script src="./library.js?v=1"></script>
+  <script src="./app.js?v=5"></script>
+  <script src="./library.js?v=2"></script>
   <script src="./xbu.js?v=4"></script>
   <script src="./konto.js?v=4"></script>
 </body>

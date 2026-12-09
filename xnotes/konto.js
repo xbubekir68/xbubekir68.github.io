@@ -352,7 +352,7 @@ function applyRows(rows) {
   else { renderSide(); updateCrumb(); if (libOpen()) renderLib(); }
 }
 // Notizbuch, von dem erst Seiten oder nur die Kopfzeile aus der Cloud da sind
-function emptyNb(id, title) { return { id, title, pages: [], color: coverColor('', id), folder: '', fav: false, trashed: 0, changed: Date.now() }; }
+function emptyNb(id, title) { return { id, title, pages: [], color: coverColor('', id), folder: '', fav: false, trashed: 0, changed: Date.now(), cover: 'etikett', tpl: normTpl() }; }
 addEventListener('online', () => sync());
 addEventListener('offline', () => { if (session) setSync('offline'); });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') sync(); else if (session) persist(true); });

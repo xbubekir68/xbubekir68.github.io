@@ -17,13 +17,15 @@ Lern- und Notizen-App, powered by xbu: Aus deinem Material werden gestaltete Ler
 Nach dem Öffnen zeigt xnotes alle Notizbücher, aufgebaut wie die Dokumente-Ansicht von Goodnotes. Antippen öffnet ein Notizbuch, das Haus oben links führt zurück. Die App merkt sich, auf welcher Seite du warst.
 
 - **Dokumente:** Ordner und Notizbücher als Raster mit Cover, Name und Datum der letzten Änderung. Ordner lassen sich ineinander schachteln, der Pfad steht über dem Titel.
-- **Neu:** Notizbuch (Name und Cover-Farbe), Ordner, Mit xbu gestalten, Datei importieren, Markdown einfügen. Neues landet im Ordner, der gerade offen ist.
-- **Menü am Namen** (auch Rechtsklick oder lange drücken): Öffnen, Umbenennen, Farbe, Zu Favoriten, Verschieben, Duplizieren, Exportieren, In den Papierkorb.
+- **Neu:** Notizbuch, Ordner, Mit xbu gestalten, Datei importieren, Markdown einfügen. Neues landet im Ordner, der gerade offen ist.
+- **Neues Notizbuch** wie in Goodnotes: Titel, Umschlag (Etikett, Einfach, Gummiband, Leinen, neun Farben) und Papier. Papier heißt Vorlage, Papierfarbe (Weiß, Gelb, Dunkel) und Hoch- oder Querformat. Vorlagen: Leer, Gepunktet, Liniert schmal, Liniert breit, Kariert, Millimeterpapier, Cornell, Notizblock, Zwei Spalten, Notenlinien, To-do-Liste, Wochenplan, Stundenplan. Das nächste Notizbuch beginnt mit dem zuletzt gewählten Papier.
+- **Menü am Namen** (auch Rechtsklick oder lange drücken): Öffnen, Umbenennen, Umschlag und Papier, Farbe, Zu Favoriten, Verschieben, Duplizieren, Exportieren, In den Papierkorb.
 - **Sortieren** nach Datum oder Name, Ordner stehen vorne. **Suchen** findet Notizbücher und Ordner in allen Ordnern.
 - **Auswählen:** mehrere Objekte auf einmal verschieben, zu Favoriten machen oder löschen. Am Rechner geht Verschieben auch per Ziehen auf einen Ordner, auf den Pfad oder auf „Dokumente“.
 - **Favoriten:** alle Notizbücher und Ordner mit Stern.
 - **Papierkorb:** Gelöschte Notizbücher bleiben dort, bis du sie endgültig löschst. Ein gelöschter Ordner nimmt seine Notizbücher mit. Direkt nach dem Löschen gibt es „Rückgängig“.
-- Ordner, Farben, Favoriten und Papierkorb gleichen sich wie die Seiten über das Konto ab.
+- **Im Notizbuch** (Gestalten): „Papier ändern“ für diese Seite oder alle Seiten, mit Rückgängig. „Bearbeiten“ ändert Titel, Umschlag und das Papier für neue Seiten. Eine neue leere Seite übernimmt das Papier der aktuellen leeren Seite. Die Ausrichtung wechseln nur Seiten ohne Inhalt, damit nichts Geschriebenes abgeschnitten wird. Auf dunklem Papier wird die schwarze Tinte hell.
+- Ordner, Farben, Umschläge, Favoriten und Papierkorb gleichen sich wie die Seiten über das Konto ab.
 
 ## Was die App kann
 
@@ -91,14 +93,16 @@ Absatz mit ==Fachbegriff==, **fett** und `Code`
 ## Datenformat
 
 ```js
-{ id, title, color, folder, fav, trashed, changed, pages: [{
-  id, chapter, title, layout: 'buch' | 'zettel', blank,
+{ id, title, color, folder, fav, trashed, changed, cover, tpl: { paper, tint, landscape }, pages: [{
+  id, chapter, title, layout: 'buch' | 'zettel', blank, paper, tint, landscape,
   blocks: [{ id, type: 'text' | 'heading' | 'callout' | 'list' | 'table' | 'code' | 'exercise', ... }],
   ink:   [{ id, b: blockId, tool: 'pen' | 'marker', color, w, pts: [[x, y, druck], ...] }],
   tapes: [{ id, b: blockId, x, y, w, h, open, auto }],
   texts: [{ id, b: blockId, x, y, fs, color, text }]
 }]}
 ```
+
+`cover` ist der Umschlag (`etikett`, `einfach`, `band`, `leinen`), `tpl` das Papier für neue Seiten. Auf einer Seite stehen `paper` (Vorlage, etwa `kariert` oder `cornell`), `tint` (`gelb`, `dunkel`) und `landscape` nur, wenn sie vom Standard abweichen: leere Seiten sind sonst „Liniert schmal“, Inhaltsseiten „Leer“, weiß und hochkant. Alte Daten bleiben so unverändert.
 
 Ordner: `{ id, title, color, parent, fav, changed }`. `folder` und `parent` sind Ordner-IDs, leer heißt oberste Ebene. `trashed` ist der Zeitpunkt des Löschens (0 = nicht im Papierkorb), `changed` der der letzten Änderung (ms).
 

@@ -28,6 +28,44 @@ const SAMPLE_ID = 'nb-informatik';
 // Farben für Cover und Ordner in der Bibliothek
 const COVERS = [['#8b5cf6', 'Violett'], ['#b4a0e5', 'Lavendel'], ['#3b82f6', 'Blau'], ['#14b8a6', 'Türkis'], ['#2fc27a', 'Grün'], ['#f59e0b', 'Orange'], ['#ef4444', 'Rot'], ['#ec4899', 'Pink'], ['#4b4a52', 'Graphit']];
 const NONE = { id: '', title: '', pages: [], folder: '' }; // kein Notizbuch offen
+const COVER_STYLES = [['etikett', 'Etikett'], ['einfach', 'Einfach'], ['band', 'Gummiband'], ['leinen', 'Leinen']];
+// Papier wie in Goodnotes: Vorlage, Farbe und Ausrichtung je Seite. Das Notizbuch merkt sich in tpl, womit neue Seiten anfangen.
+const PAPERS = [
+  ['leer', 'Leer', 'Herkömmlich'], ['punkte', 'Gepunktet', 'Herkömmlich'], ['liniert-schmal', 'Liniert schmal', 'Herkömmlich'],
+  ['liniert', 'Liniert breit', 'Herkömmlich'], ['kariert', 'Kariert', 'Herkömmlich'], ['millimeter', 'Millimeterpapier', 'Herkömmlich'],
+  ['cornell', 'Cornell', 'Schreibpapier'], ['notizblock', 'Notizblock', 'Schreibpapier'], ['spalten', 'Zwei Spalten', 'Schreibpapier'], ['noten', 'Notenlinien', 'Schreibpapier'],
+  ['todo', 'To-do-Liste', 'Planung'], ['woche', 'Wochenplan', 'Planung'], ['stunden', 'Stundenplan', 'Planung']
+];
+const TINTS = [['weiss', 'Weiß'], ['gelb', 'Gelb'], ['dunkel', 'Dunkel']];
+const paperName = id => (PAPERS.find(x => x[0] === id) || PAPERS[0])[1];
+const tintName = id => (TINTS.find(x => x[0] === id) || TINTS[0])[1];
+const defPaper = p => p.blank ? 'liniert-schmal' : 'leer'; // so sahen leere Seiten und Inhaltsseiten schon immer aus
+const paperOf = p => p.paper || defPaper(p);
+// Papier einer Seite setzen. Gespeichert wird nur, was vom Standard abweicht: alte Seiten bleiben Zeichen für Zeichen gleich
+function setPaper(p, t) {
+  delete p.paper; delete p.tint; delete p.landscape;
+  if (PAPERS.some(x => x[0] === t.paper) && t.paper !== defPaper(p)) p.paper = t.paper;
+  if (TINTS.some(x => x[0] === t.tint) && t.tint !== 'weiss') p.tint = t.tint;
+  if (t.landscape) p.landscape = true;
+  return p;
+}
+const paperTpl = p => ({ paper: paperOf(p), tint: p.tint || 'weiss', landscape: !!p.landscape });
+function normTpl(t) {
+  t = t || {};
+  return { paper: PAPERS.some(x => x[0] === t.paper) ? t.paper : 'liniert-schmal', tint: TINTS.some(x => x[0] === t.tint) ? t.tint : 'weiss', landscape: !!t.landscape };
+}
+// Hintergrund einer Vorlage; Maße in Millimetern (--mm), damit er auf der Seite und in der Vorschau gleich aussieht
+function paperHTML(id, landscape) {
+  if (!id || id === 'leer') return '';
+  let inner = '';
+  if (id === 'spalten') inner = '<div></div><div></div>';
+  else if (id === 'cornell') inner = '<div class="cn-cue"><span>Stichworte</span></div><div class="cn-notes"><span>Notizen</span></div><div class="cn-sum"><span>Zusammenfassung</span></div>';
+  else if (id === 'todo') inner = '<i></i>'.repeat(landscape ? 18 : 28);
+  else if (id === 'woche') inner = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag', 'Notizen'].map(d => `<div><span>${d}</span></div>`).join('');
+  else if (id === 'stunden') inner = '<b></b>' + ['Mo', 'Di', 'Mi', 'Do', 'Fr'].map(d => `<b>${d}</b>`).join('') + Array.from({ length: 10 }, (_, i) => `<b>${i + 1}.</b>` + '<i></i>'.repeat(5)).join('');
+  return `<div class="paper p-${id}" aria-hidden="true"><div class="pz">${inner}</div></div>`;
+}
+const pageBase = el => el.classList.contains('quer') ? 1075 : 760; // Seitenbreite, auf die sich Stift- und Schriftgrößen beziehen
 
 /* ---------- Zustand ---------- */
 const ui = {
@@ -45,7 +83,8 @@ const ui = {
   cardBack: false,
   view: 'lib', // 'lib' = Bibliothek, 'nb' = Notizbuch offen
   sort: 'date', // Bibliothek: 'date' oder 'name'
-  pos: {} // zuletzt gelesene Seite je Notizbuch (nur auf diesem Gerät)
+  pos: {}, // zuletzt gelesene Seite je Notizbuch (nur auf diesem Gerät)
+  tpl: null // zuletzt gewähltes Papier für neue Notizbücher
 };
 let store = load();
 const undoStack = [];
@@ -71,7 +110,11 @@ function load() {
 const isSample = n => n.id === SAMPLE_ID && JSON.stringify(n.pages) === JSON.stringify(normNotebook(window.XNOTES_SAMPLE()).pages);
 
 /* Zeilen für die Cloud: Notizbuch (Titel, Seitenreihenfolge, Platz in der Bibliothek), jede Seite einzeln und jeder Ordner */
-function nbRow(n) { return JSON.stringify({ id: n.id, title: n.title, pages: n.pages.map(p => p.id), color: n.color, folder: n.folder, fav: n.fav, trashed: n.trashed, changed: n.changed }); }
+// Umschlag und Papier nur, wenn sie vom Standard abweichen: sonst ändert sich die Zeile jedes alten Notizbuchs (neues Datum, neuer Upload)
+function nbRow(n) {
+  const tpl = n.tpl && JSON.stringify(n.tpl) !== JSON.stringify(normTpl()) ? n.tpl : undefined;
+  return JSON.stringify({ id: n.id, title: n.title, pages: n.pages.map(p => p.id), color: n.color, folder: n.folder, fav: n.fav, trashed: n.trashed, changed: n.changed, cover: n.cover !== 'etikett' ? n.cover : undefined, tpl });
+}
 function rowsOf(s) {
   const out = {};
   for (const n of s.notebooks) {
@@ -104,8 +147,8 @@ function save() {
 function persist(quiet) { // quiet: beim Abgleich selbst, damit er sich nicht neu anstößt
   clearTimeout(saveTimer);
   try {
-    const { penOnly, pen, size, zoom, mode, shapes, view, sort, pos } = ui;
-    store.ui = { penOnly, pen, size, zoom, mode, shapes, view, sort, pos };
+    const { penOnly, pen, size, zoom, mode, shapes, view, sort, pos, tpl } = ui;
+    store.ui = { penOnly, pen, size, zoom, mode, shapes, view, sort, pos, tpl };
     markDirty();
     localStorage.setItem(KEY, JSON.stringify(store));
     setStatus(typeof syncLabel === 'function' ? syncLabel() : 'Gespeichert');
@@ -123,9 +166,11 @@ function cleanId(id) { return id ? String(id).replace(/:/g, '-') : uid(); } // �
 function normNotebook(n) {
   n.id = cleanId(n.id);
   n.title = String(n.title || 'Notizbuch');
+  n.tpl = normTpl(n.tpl); // Papier für neue Seiten
   n.pages = (Array.isArray(n.pages) ? n.pages : []).map(normPage);
-  if (!n.pages.length) n.pages.push(blankPage());
+  if (!n.pages.length) n.pages.push(blankPage('Leere Seite', n.tpl));
   n.color = coverColor(n.color, n.id);
+  n.cover = COVER_STYLES.some(x => x[0] === n.cover) ? n.cover : 'etikett';
   n.folder = n.folder ? cleanId(n.folder) : ''; // Ordner in der Bibliothek, '' = oberste Ebene
   n.fav = !!n.fav;
   n.trashed = +n.trashed || 0; // Zeitpunkt, an dem es in den Papierkorb kam
@@ -139,6 +184,8 @@ function applyMeta(n, d) {
   if ('fav' in d) n.fav = !!d.fav;
   if ('trashed' in d) n.trashed = +d.trashed || 0;
   if ('changed' in d) n.changed = +d.changed || n.changed;
+  n.cover = COVER_STYLES.some(x => x[0] === d.cover) ? d.cover : 'etikett'; // fehlt in der Zeile = Standard
+  n.tpl = normTpl(d.tpl);
   return n;
 }
 function normFolder(f) {
@@ -156,7 +203,7 @@ function coverColor(c, id) {
 function normPage(p) {
   p = p || {};
   const blocks = (Array.isArray(p.blocks) ? p.blocks : []).map(normBlock).filter(Boolean);
-  return {
+  return setPaper({
     id: cleanId(p.id),
     chapter: String(p.chapter || ''),
     title: String(p.title || 'Ohne Titel'),
@@ -166,7 +213,7 @@ function normPage(p) {
     ink: (Array.isArray(p.ink) ? p.ink : []).filter(s => s && Array.isArray(s.pts) && s.pts.length),
     tapes: (Array.isArray(p.tapes) ? p.tapes : []).filter(t => t && t.w > 0 && t.h > 0),
     texts: (Array.isArray(p.texts) ? p.texts : []).filter(t => t && String(t.text || '').trim()) // Textfelder: { id, b, x, y, fs, color, text }
-  };
+  }, p);
 }
 function normBlock(b) {
   if (!b || typeof b !== 'object') return null;
@@ -182,8 +229,8 @@ function normBlock(b) {
   }
   return o;
 }
-function blankPage(title = 'Leere Seite') {
-  return { id: uid(), chapter: '', title, layout: 'buch', blank: true, blocks: [], ink: [], tapes: [], texts: [] };
+function blankPage(title = 'Leere Seite', tpl) {
+  return setPaper({ id: uid(), chapter: '', title, layout: 'buch', blank: true, blocks: [], ink: [], tapes: [], texts: [] }, tpl || {});
 }
 
 /* ---------- Seiten darstellen ---------- */
@@ -212,8 +259,8 @@ function blockHTML(b) {
 }
 function pageHTML(p, i) {
   const head = `${p.chapter ? `<div class="pchap">${inline(p.chapter)}</div>` : ''}<h1 class="blk" data-b="_t">${inline(p.title)}</h1>`;
-  return `<section class="page" data-p="${esc(p.id)}" id="page-${esc(p.id)}" aria-label="Seite ${i + 1}: ${esc(p.title)}">
-    ${p.blank ? '<div class="blank-lines"></div>' : ''}
+  return `<section class="page${p.landscape ? ' quer' : ''}${p.tint ? ' tint-' + p.tint : ''}" data-p="${esc(p.id)}" id="page-${esc(p.id)}" aria-label="Seite ${i + 1}: ${esc(p.title)}">
+    ${paperHTML(paperOf(p), p.landscape)}
     <div class="page-body ${p.layout}">${head}${p.blocks.map(blockHTML).join('')}</div>
     <div class="tapes"></div>
     <svg class="ink" aria-hidden="true"><g class="mk"></g><g class="pn"></g><g class="lv"></g></svg>
@@ -274,6 +321,7 @@ function strokeEl(s, absPts, widthPx) {
   el.setAttribute('d', strokeD(absPts));
   el.setAttribute('fill', 'none');
   el.setAttribute('stroke', s.color);
+  if (s.color === COLORS[0]) el.style.stroke = 'var(--ink)'; // Tinte passt sich dem Papier an: auf dunklem Papier hell
   el.setAttribute('stroke-width', Math.max(0.6, widthPx).toFixed(2));
   el.setAttribute('stroke-linejoin', 'round');
   el.setAttribute('stroke-linecap', s.tool === 'marker' ? 'butt' : 'round');
@@ -308,7 +356,7 @@ function renderOverlay(pageEl) {
     d.className = 'tx';
     d.dataset.id = t.id;
     d.textContent = t.text;
-    Object.assign(d.style, { left: r.x + t.x * r.w + 'px', top: r.y + t.y * r.w + 'px', fontSize: t.fs * r.w + 'px', color: t.color, maxWidth: Math.max(60, W - (r.x + t.x * r.w) - 8) + 'px' });
+    Object.assign(d.style, { left: r.x + t.x * r.w + 'px', top: r.y + t.y * r.w + 'px', fontSize: t.fs * r.w + 'px', color: t.color === COLORS[0] ? 'var(--ink)' : t.color, maxWidth: Math.max(60, W - (r.x + t.x * r.w) - 8) + 'px' });
     tl.appendChild(d);
   }
   // Maße erst nach dem Einfügen bekannt: für Treffer beim Antippen, Radieren und Lasso
@@ -362,12 +410,35 @@ function commit(pid, before) {
 function applySnap(entry, which) {
   if (store.current !== entry.nb) { store.current = entry.nb; renderBook(); }
   const n = nb();
-  const i = n.pages.findIndex(p => p.id === entry.pid);
-  if (i < 0) return;
-  n.pages[i] = JSON.parse(entry[which]);
-  renderPage(entry.pid);
-  if (entry.pid === ui.currentPage) syncPageControls();
+  for (const e of entry.multi || [entry]) { // multi: mehrere Seiten auf einmal (z. B. Papier für alle Seiten)
+    const i = n.pages.findIndex(p => p.id === e.pid);
+    if (i < 0) continue;
+    n.pages[i] = JSON.parse(e[which]);
+    renderPage(e.pid);
+  }
+  syncPageControls();
   save();
+}
+// Papier auf mehrere Seiten anwenden, als ein Schritt rückgängig zu machen. Die Ausrichtung wechseln nur Seiten ohne Inhalt,
+// damit nichts Geschriebenes unten abgeschnitten wird
+const pageEmpty = p => p.blank && !p.ink.length && !p.texts.length && !p.tapes.length;
+function applyPaper(n, pages, t, orient) {
+  const multi = [];
+  for (const p of pages) {
+    const before = JSON.stringify(p);
+    setPaper(p, { ...t, landscape: orient && pageEmpty(p) ? t.landscape : !!p.landscape });
+    const after = JSON.stringify(p);
+    if (after !== before) multi.push({ pid: p.id, before, after });
+  }
+  if (!multi.length) return 0;
+  if (n.id === store.current) {
+    multi.forEach(m => renderPage(m.pid));
+    undoStack.push({ nb: n.id, multi });
+    if (undoStack.length > 150) undoStack.shift();
+    redoStack.length = 0;
+    updateUndo();
+  }
+  return multi.length;
 }
 function undo() { const e = undoStack.pop(); if (!e) return; redoStack.push(e); applySnap(e, 'before'); updateUndo(); }
 function redo() { const e = redoStack.pop(); if (!e) return; undoStack.push(e); applySnap(e, 'after'); updateUndo(); }
@@ -512,7 +583,8 @@ function editText(pageEl, p, [x, y]) {
   const before = snapshot(p.id);
   if (!t) {
     const b = anchorFor(p, rects, { x, y, w: 1, h: 1 }), r = rectFor(rects, b);
-    t = { id: uid(), b, x: (x - r.x) / r.w, y: (y - 10 * pageW / 760 - r.y) / r.w, fs: 15 * pageW / 760 / r.w, color: ui.color, text: '' };
+    const u = pageW / pageBase(pageEl);
+    t = { id: uid(), b, x: (x - r.x) / r.w, y: (y - 10 * u - r.y) / r.w, fs: 15 * u / r.w, color: ui.color, text: '' };
     p.texts.push(t);
   }
   const r = rectFor(rects, t.b);
@@ -520,7 +592,7 @@ function editText(pageEl, p, [x, y]) {
   ta.className = 'tx-edit';
   ta.value = t.text;
   ta.setAttribute('aria-label', 'Text auf der Seite');
-  Object.assign(ta.style, { left: r.x + t.x * r.w + 'px', top: r.y + t.y * r.w + 'px', fontSize: t.fs * r.w + 'px', color: t.color, width: Math.max(120, pageW - (r.x + t.x * r.w) - 12) + 'px' });
+  Object.assign(ta.style, { left: r.x + t.x * r.w + 'px', top: r.y + t.y * r.w + 'px', fontSize: t.fs * r.w + 'px', color: t.color === COLORS[0] ? 'var(--ink)' : t.color, width: Math.max(120, pageW - (r.x + t.x * r.w) - 12) + 'px' });
   const old = $(`.tx[data-id="${CSS.escape(t.id)}"]`, pageEl);
   if (old) old.style.visibility = 'hidden';
   pageEl.appendChild(ta);
@@ -664,8 +736,8 @@ function drawLive() {
   const lv = $('.lv', g.pageEl);
   const s = { tool: g.tool, color: g.tool === 'marker' ? ui.marker : ui.color };
   const pageW = g.pageEl.getBoundingClientRect().width;
-  const el = strokeEl(s, g.pts, liveWidth(g.pts) * pageW / 760);
-  if (g.tool === 'marker') el.style.mixBlendMode = 'multiply';
+  const el = strokeEl(s, g.pts, liveWidth(g.pts) * pageW / pageBase(g.pageEl));
+  if (g.tool === 'marker') el.style.mixBlendMode = g.pageEl.classList.contains('tint-dunkel') ? 'screen' : 'multiply';
   lv.replaceChildren(el);
 }
 function addStroke(p, pageEl, pts, tool) {
@@ -673,7 +745,7 @@ function addStroke(p, pageEl, pts, tool) {
   const b = anchorFor(p, rects, bbox(pts));
   const r = rectFor(rects, b);
   const pageW = rects._page.w;
-  const wPx = liveWidth(pts) * pageW / 760;
+  const wPx = liveWidth(pts) * pageW / pageBase(pageEl);
   p.ink.push({
     id: uid(), b, tool,
     color: tool === 'marker' ? ui.marker : ui.color,
@@ -745,7 +817,7 @@ function replacePage(oldP, newP) {
   newP.tapes = [...oldP.tapes.map(move), ...newP.tapes];
   newP.texts = [...(oldP.texts || []).map(move), ...(newP.texts || [])];
   newP.blank = !newP.blocks.length;
-  return newP;
+  return setPaper(newP, paperTpl(oldP)); // Papier der alten Seite bleibt
 }
 
 function setLayout(layout) {
@@ -793,7 +865,9 @@ function addBox() {
   if (!text || !text.trim()) return;
   const before = snapshot(p.id);
   p.blocks.unshift({ id: uid(), type: 'callout', title: 'Merke', text: text.trim() });
+  const tpl = paperTpl(p);
   p.blank = false;
+  setPaper(p, tpl); // Linien oder Karos bleiben unter dem Kasten
   renderPage(p.id);
   commit(p.id, before);
   renderSide();
@@ -996,6 +1070,7 @@ function syncPageControls() {
   const auto = p && p.tapes.some(t => t.auto);
   $('#autoTape strong').textContent = auto ? 'Abfrage beenden' : 'Abfrage vorbereiten';
   $('#autoTape span').textContent = auto ? 'Klebeband der Abfrage entfernen' : 'Klebeband über alle Fachbegriffe';
+  if ((!!p && p.tint === 'dunkel') !== swDark) renderSwatches();
 }
 let trackRaf;
 function trackPage() {
@@ -1021,10 +1096,13 @@ function setTool(t) {
   renderSwatches();
 }
 function applyTouchMode() { document.body.classList.toggle('finger-draw', !ui.penOnly); }
+let swDark = false;
 function renderSwatches() {
   const list = ui.tool === 'marker' ? MARKERS : COLORS;
   const cur = ui.tool === 'marker' ? ui.marker : ui.color;
-  $('#swatches').innerHTML = list.map(c => `<button class="sw" style="--c:${c}" data-color="${c}" aria-pressed="${c === cur}" aria-label="Farbe ${c}"></button>`).join('');
+  const p = pageById(ui.currentPage);
+  swDark = !!p && p.tint === 'dunkel'; // Standardtinte ist auf dunklem Papier hell
+  $('#swatches').innerHTML = list.map(c => `<button class="sw" style="--c:${c === COLORS[0] && swDark ? '#ECEAF0' : c}" data-color="${c}" aria-pressed="${c === cur}" aria-label="Farbe ${c}"></button>`).join('');
 }
 function setMode(m) {
   const narrow = matchMedia('(max-width: 900px)').matches;
@@ -1130,8 +1208,9 @@ $('#exportBtn').onclick = () => {
 };
 $('#addBlank').onclick = () => {
   const n = nb();
-  const p = blankPage('Notizen');
-  const i = n.pages.findIndex(x => x.id === ui.currentPage);
+  const i = n.pages.findIndex(x => x.id === ui.currentPage), cur = n.pages[i];
+  // gleiches Papier wie die aktuelle leere Seite, sonst das des Notizbuchs
+  const p = blankPage('Notizen', cur && cur.blank ? paperTpl(cur) : n.tpl);
   n.pages.splice(i + 1, 0, p);
   renderBook(); save();
   requestAnimationFrame(() => scrollToPage(p.id));
@@ -1142,7 +1221,7 @@ $('#delPage').onclick = () => {
   if (!p || !confirm(`Seite „${plain(p.title)}“ samt Handschrift löschen?`)) return;
   n.pages = n.pages.filter(x => x.id !== p.id);
   const empty = !n.pages.length;
-  if (empty) n.pages.push(blankPage());
+  if (empty) n.pages.push(blankPage('Leere Seite', n.tpl));
   ui.currentPage = null;
   undoStack.splice(0, undoStack.length, ...undoStack.filter(u => u.pid !== p.id));
   redoStack.length = 0; updateUndo();
@@ -1171,7 +1250,8 @@ document.addEventListener('keydown', e => {
   }
 });
 $('#shapesOn').onchange = e => { ui.shapes = e.target.checked; save(); };
-$('#renameNb').onclick = () => { closeDrawers(); renameItem(nb()); };
+$('#renameNb').onclick = () => { closeDrawers(); openNbDlg('edit', nb()); };
+$('#paperBtn').onclick = () => { closeDrawers(); openNbDlg('page', nb()); };
 $('#delNb').onclick = () => trashItems([nb()]);
 
 /* Alles neu zeichnen, z. B. nach dem Wechsel des Kontos oder neuen Daten aus der Cloud */
