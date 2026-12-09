@@ -33,7 +33,7 @@ Aufgebaut wie bei Goodnotes:
 - **Auswählen:** mehrere Objekte auf einmal verschieben, zu Favoriten machen oder löschen. Am Rechner geht Verschieben auch per Ziehen auf einen Ordner, auf den Pfad oder auf „Dokumente“.
 - **Favoriten:** alle Notizbücher und Ordner mit Stern.
 - **Papierkorb:** Gelöschte Notizbücher bleiben dort, bis du sie endgültig löschst. Ein gelöschter Ordner nimmt seine Notizbücher mit. Direkt nach dem Löschen gibt es „Rückgängig“.
-- **Im Notizbuch** (Gestalten): „Papier ändern“ für diese Seite oder alle Seiten, mit Rückgängig. „Bearbeiten“ ändert Titel, Umschlag und das Papier für neue Seiten. Eine neue leere Seite übernimmt das Papier der aktuellen leeren Seite. Die Ausrichtung wechseln nur Seiten ohne Inhalt, damit nichts Geschriebenes abgeschnitten wird. Auf dunklem Papier wird die schwarze Tinte hell.
+- **Im Notizbuch** (Gestalten): „Papier ändern“ für diese Seite oder alle Seiten, mit Rückgängig. „Bearbeiten“ ändert Titel, Umschlag und das Papier für neue Seiten. Eine neue leere Seite übernimmt das Papier der aktuellen leeren Seite. Leere Seiten sind nur Papier ohne Überschrift; im Inhaltsverzeichnis heißen sie „Seite 1“, „Seite 2“ usw. Die Ausrichtung wechseln nur Seiten ohne Inhalt, damit nichts Geschriebenes abgeschnitten wird. Auf dunklem Papier wird die schwarze Tinte hell.
 - Ordner, Farben, Umschläge, Favoriten und Papierkorb gleichen sich wie die Seiten über das Konto ab.
 
 ## Was die App kann

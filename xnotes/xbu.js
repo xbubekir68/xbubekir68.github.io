@@ -108,8 +108,8 @@ async function improvePage() {
   if (btn.disabled) return;
   btn.disabled = true; $('strong', btn).textContent = 'xbu verbessert die Seite …';
   try {
-    const md = await xbu(LAYOUT + `\n\nAufgabe: Verbessere genau diese eine Seite. Mach sie verständlicher und besser gegliedert, markiere Fachbegriffe, mit mindestens einem Merke-Kasten und einer Übung. Der Inhalt bleibt derselbe, erfinde nichts dazu. Behalte den Seitentitel exakt bei: „## ${p.title}“. Gib nur diese eine Seite zurück, ohne #-Kapitelzeile.`, [{ text: XLib.pageToMd({ ...p, texts: [] }) }]);
-    const res = parseInput(unfence(md), p.title);
+    const md = await xbu(LAYOUT + `\n\nAufgabe: Verbessere genau diese eine Seite. Mach sie verständlicher und besser gegliedert, markiere Fachbegriffe, mit mindestens einem Merke-Kasten und einer Übung. Der Inhalt bleibt derselbe, erfinde nichts dazu. Behalte den Seitentitel exakt bei: „## ${p.title || 'Notizen'}“. Gib nur diese eine Seite zurück, ohne #-Kapitelzeile.`, [{ text: XLib.pageToMd({ ...p, texts: [] }) }]);
+    const res = parseInput(unfence(md), p.title || 'Notizen');
     const np = res && res.pages[0];
     if (!np || !np.blocks.length) throw new Error('xbu hat keine brauchbare Seite geschickt. Versuch es noch einmal.');
     const cur = pageById(p.id);

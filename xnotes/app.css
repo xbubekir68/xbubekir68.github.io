@@ -178,18 +178,16 @@ body.t-tape .page { cursor: copy; }
 .page.quer .page-body.zettel { font-size: 1.27cqw; }
 .page.quer .pnum { right: 1.13cqw; bottom: .85cqw; font-size: 1.06cqw; }
 /* Vorschaublatt im Dialog: echte Vorlage, Linien weiter auseinander und kräftiger */
-.sheet-mini { --ink: #1F1D24; --muted: #6B6775; --desk: #F4F2EF; --paper: #fff; --rule: #d6d0de; --rule2: #bdb6c8; --rule-acc: #EFA3A3; --ttl: rgba(124,58,237,.38); position: relative; display: block; width: 100%; aspect-ratio: 1 / 1.414; background: var(--paper); border-radius: 3px; container-type: inline-size; overflow: hidden; box-shadow: 0 1px 2px rgba(0,0,0,.3), 0 5px 14px rgba(0,0,0,.28); }
+.sheet-mini { --ink: #1F1D24; --muted: #6B6775; --desk: #F4F2EF; --paper: #fff; --rule: #d6d0de; --rule2: #bdb6c8; --rule-acc: #EFA3A3; position: relative; display: block; width: 100%; aspect-ratio: 1 / 1.414; background: var(--paper); border-radius: 3px; container-type: inline-size; overflow: hidden; box-shadow: 0 1px 2px rgba(0,0,0,.3), 0 5px 14px rgba(0,0,0,.28); }
 .sheet-mini.quer { aspect-ratio: 1.414 / 1; }
 .sheet-mini .paper { --k: 1.9; --mmc0: transparent; --mmc1: rgba(230,126,60,.26); }
 .sheet-mini .p-noten { --k: 2.4; }
 .sheet-mini .p-punkte .pz { background-image: radial-gradient(circle, var(--rule2) .7px, transparent 1.1px); } /* echte Punkte wären hier unsichtbar klein */
 .sheet-mini .p-todo i:nth-child(2n) { display: none; }
 .sheet-mini .pz span { font-size: calc(var(--mm) * 4.2); letter-spacing: 0; }
-.sheet-mini::before { content: ""; position: absolute; left: 7.4cqw; top: 11.5cqw; width: 34cqw; height: 3.4cqw; border-radius: 1cqw; background: var(--ttl); }
-.sheet-mini.quer::before { left: 5.2cqw; top: 8.1cqw; width: 24cqw; height: 2.4cqw; }
 /* Papierfarben */
 .tint-gelb { --paper: #FBF6E4; --rule: #E6D9B6; --rule2: #D2C29A; --desk: #F3ECD6; --acc-soft: #F4ECDB; }
-.tint-dunkel { --ttl: rgba(183,148,246,.5); --paper: #29282E; --ink: #ECEAF0; --muted: #A6A2B0; --line: #423F49; --desk: #34333A; --acc: #B794F6; --acc-soft: #372F46; --rule: #3F3D46; --rule2: #57535F; --rule-acc: #7A4650; color-scheme: dark; }
+.tint-dunkel { --paper: #29282E; --ink: #ECEAF0; --muted: #A6A2B0; --line: #423F49; --desk: #34333A; --acc: #B794F6; --acc-soft: #372F46; --rule: #3F3D46; --rule2: #57535F; --rule-acc: #7A4650; color-scheme: dark; }
 .page.tint-dunkel .ink .mk { mix-blend-mode: screen; }
 .page.tint-dunkel .tx-edit { background: rgba(41,40,46,.94); color-scheme: dark; }
 .page.tint-dunkel .page-body mark { background: #ffd64040; }
@@ -197,18 +195,17 @@ body.t-tape .page { cursor: copy; }
 .paper { --mm: calc(100cqw / 210); --k: 1; --t: 26.73; --s: 12.6; --b: 17.8; --gap: 5.46; position: absolute; inset: 0; pointer-events: none; overflow: hidden; border-radius: inherit; }
 .quer > .paper, .paper.quer { --mm: calc(100cqw / 297); --t: 22; --b: 14; }
 .pz { position: absolute; inset: calc(var(--mm) * var(--t)) calc(var(--mm) * var(--s)) calc(var(--mm) * var(--b)); }
-.paper.p-cornell, .paper.p-notizblock, .paper.p-spalten, .paper.p-noten, .paper.p-todo, .paper.p-woche, .paper.p-stunden { --t: 38; }
+/* Leere Seiten haben keinen Titel: Kästen und Raster beginnen oben, Liniert behält den Kopfrand (alte Handschrift bleibt auf den Linien) */
+.paper.p-cornell, .paper.p-spalten, .paper.p-noten, .paper.p-todo, .paper.p-woche, .paper.p-stunden { --t: 15; }
+.paper.p-notizblock { --t: 30; }
+.paper.p-punkte, .paper.p-kariert, .paper.p-millimeter { --t: 10; --s: 10; --b: 10; }
 .pz span { position: absolute; font: 600 calc(var(--mm) * 2.6)/1 var(--sans); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); opacity: .7; }
 .lined, .p-liniert-schmal .pz, .p-liniert .pz, .p-spalten .pz > div, .p-notizblock .pz, .p-cornell .cn-notes { background: repeating-linear-gradient(to bottom, transparent 0 calc(var(--mm) * var(--gap) * var(--k) - 1px), var(--rule) calc(var(--mm) * var(--gap) * var(--k) - 1px) calc(var(--mm) * var(--gap) * var(--k))); }
 .p-liniert { --gap: 8.5; }
 .p-liniert .pz { left: 0; padding-left: calc(var(--mm) * 13); background-clip: content-box; } /* Rand links vom Titel */
 .p-liniert .pz::before { content: ""; position: absolute; top: calc(var(--mm) * var(--t) * -1); bottom: calc(var(--mm) * var(--b) * -1); left: calc(var(--mm) * 13); border-left: 1.5px solid var(--rule-acc); }
-.p-punkte .pz, .p-kariert .pz, .p-millimeter .pz { --s: 10; }
-.p-punkte { --s: 10; --b: 10; }
 .p-punkte .pz { background: radial-gradient(circle, var(--rule2) calc(var(--mm) * .32), transparent calc(var(--mm) * .42)) 0 0 / calc(var(--mm) * 5 * var(--k)) calc(var(--mm) * 5 * var(--k)); }
-.p-kariert { --s: 10; --b: 10; }
 .p-kariert .pz { background: linear-gradient(var(--rule) 1px, transparent 1px) 0 0 / 100% calc(var(--mm) * 5 * var(--k)), linear-gradient(90deg, var(--rule) 1px, transparent 1px) 0 0 / calc(var(--mm) * 5 * var(--k)) 100%; border-right: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
-.p-millimeter { --s: 10; --b: 10; }
 .p-millimeter .pz { background:
   linear-gradient(var(--mmc2) 1px, transparent 1px) 0 0 / 100% calc(var(--mm) * 10 * var(--k)), linear-gradient(90deg, var(--mmc2) 1px, transparent 1px) 0 0 / calc(var(--mm) * 10 * var(--k)) 100%,
   linear-gradient(var(--mmc1) 1px, transparent 1px) 0 0 / 100% calc(var(--mm) * 5 * var(--k)), linear-gradient(90deg, var(--mmc1) 1px, transparent 1px) 0 0 / calc(var(--mm) * 5 * var(--k)) 100%,

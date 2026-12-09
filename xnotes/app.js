@@ -171,7 +171,7 @@ function normNotebook(n) {
   n.title = String(n.title || 'Notizbuch');
   n.tpl = normTpl(n.tpl); // Papier für neue Seiten
   n.pages = (Array.isArray(n.pages) ? n.pages : []).map(normPage);
-  if (!n.pages.length) n.pages.push(blankPage('Leere Seite', n.tpl));
+  if (!n.pages.length) n.pages.push(blankPage('', n.tpl));
   n.color = coverColor(n.color, n.id);
   n.cover = COVER_STYLES.some(x => x[0] === n.cover) ? n.cover : 'etikett';
   n.folder = n.folder ? cleanId(n.folder) : ''; // Ordner in der Bibliothek, '' = oberste Ebene
@@ -209,7 +209,7 @@ function normPage(p) {
   return setPaper({
     id: cleanId(p.id),
     chapter: String(p.chapter || ''),
-    title: String(p.title || 'Ohne Titel'),
+    title: String(p.title || ''),
     layout: p.layout === 'zettel' ? 'zettel' : 'buch',
     blank: !!p.blank || !blocks.length,
     blocks,
@@ -232,7 +232,8 @@ function normBlock(b) {
   }
   return o;
 }
-function blankPage(title = 'Leere Seite', tpl) {
+// Leere Seiten sind nur Papier, ohne Überschrift wie in Goodnotes
+function blankPage(title = '', tpl) {
   return setPaper({ id: uid(), chapter: '', title, layout: 'buch', blank: true, blocks: [], ink: [], tapes: [], texts: [] }, tpl || {});
 }
 
@@ -260,9 +261,12 @@ function blockHTML(b) {
     default: return `<p ${a.replace('%', 'txt')}>${inline(b.text)}</p>`;
   }
 }
+const hasTitle = p => !p.blank && !!p.title;
+const pageName = (p, i) => hasTitle(p) ? plain(p.title) : 'Seite ' + (i + 1); // für Inhaltsverzeichnis und Rückfragen
 function pageHTML(p, i) {
-  const head = `${p.chapter ? `<div class="pchap">${inline(p.chapter)}</div>` : ''}<h1 class="blk" data-b="_t">${inline(p.title)}</h1>`;
-  return `<section class="page${p.landscape ? ' quer' : ''}${p.tint ? ' tint-' + p.tint : ''}" data-p="${esc(p.id)}" id="page-${esc(p.id)}" aria-label="Seite ${i + 1}: ${esc(p.title)}">
+  // Überschrift nur auf Inhaltsseiten; leere Seiten zeigen auch alte Titel wie „Erste Seite“ nicht mehr
+  const head = p.blank ? '' : `${p.chapter ? `<div class="pchap">${inline(p.chapter)}</div>` : ''}${p.title ? `<h1 class="blk" data-b="_t">${inline(p.title)}</h1>` : ''}`;
+  return `<section class="page${p.landscape ? ' quer' : ''}${p.tint ? ' tint-' + p.tint : ''}" data-p="${esc(p.id)}" id="page-${esc(p.id)}" aria-label="${esc(hasTitle(p) ? `Seite ${i + 1}: ${plain(p.title)}` : `Seite ${i + 1}`)}">
     ${paperHTML(paperOf(p), p.landscape)}
     <div class="page-body ${p.layout}">${head}${p.blocks.map(blockHTML).join('')}</div>
     <div class="tapes"></div>
@@ -869,6 +873,7 @@ function addBox() {
   const before = snapshot(p.id);
   p.blocks.unshift({ id: uid(), type: 'callout', title: 'Merke', text: text.trim() });
   const tpl = paperTpl(p);
+  if (p.blank) p.title = ''; // eine leere Seite bekommt mit dem Kasten keine Überschrift wie „Erste Seite“
   p.blank = false;
   setPaper(p, tpl); // Linien oder Karos bleiben unter dem Kasten
   renderPage(p.id);
@@ -1006,7 +1011,7 @@ function renderSide() {
   n.pages.forEach((p, i) => {
     if (p.chapter && p.chapter !== chap) { html += `<div class="chap">${esc(plain(p.chapter))}</div>`; }
     chap = p.chapter;
-    html += `<a href="#page-${esc(p.id)}" data-goto="${esc(p.id)}" aria-current="${p.id === ui.currentPage}"><span>${esc(plain(p.title))}</span><span>${i + 1}</span></a>`;
+    html += `<a href="#page-${esc(p.id)}" data-goto="${esc(p.id)}" aria-current="${p.id === ui.currentPage}"><span>${esc(pageName(p, i))}</span><span>${i + 1}</span></a>`;
   });
   $('#toc').innerHTML = html;
   renderCards();
@@ -1029,7 +1034,7 @@ function search(q) {
   if (q.length < 2) { out.innerHTML = ''; return; }
   const hits = [];
   nb().pages.forEach(p => {
-    if (plain(p.title).toLowerCase().includes(q)) hits.push({ p, b: null, text: plain(p.title) });
+    if (hasTitle(p) && plain(p.title).toLowerCase().includes(q)) hits.push({ p, b: null, text: plain(p.title) });
     p.blocks.forEach(b => { const t = plain(blockText(b)); if (t.toLowerCase().includes(q)) hits.push({ p, b: b.id, text: t }); });
   });
   if (!hits.length) { out.innerHTML = '<p class="muted small">Nichts gefunden.</p>'; return; }
@@ -1306,7 +1311,7 @@ $('#addBlank').onclick = () => {
   const n = nb();
   const i = n.pages.findIndex(x => x.id === ui.currentPage), cur = n.pages[i];
   // gleiches Papier wie die aktuelle leere Seite, sonst das des Notizbuchs
-  const p = blankPage('Notizen', cur && cur.blank ? paperTpl(cur) : n.tpl);
+  const p = blankPage('', cur && cur.blank ? paperTpl(cur) : n.tpl);
   n.pages.splice(i + 1, 0, p);
   renderBook(); save();
   requestAnimationFrame(() => scrollToPage(p.id));
@@ -1314,10 +1319,10 @@ $('#addBlank').onclick = () => {
 $('#delPage').onclick = () => {
   const n = nb();
   const p = pageById(ui.currentPage);
-  if (!p || !confirm(`Seite „${plain(p.title)}“ samt Handschrift löschen?`)) return;
+  if (!p || !confirm(hasTitle(p) ? `Seite „${plain(p.title)}“ samt Handschrift löschen?` : `${pageName(p, n.pages.indexOf(p))} samt Handschrift löschen?`)) return;
   n.pages = n.pages.filter(x => x.id !== p.id);
   const empty = !n.pages.length;
-  if (empty) n.pages.push(blankPage('Leere Seite', n.tpl));
+  if (empty) n.pages.push(blankPage('', n.tpl));
   ui.currentPage = null;
   undoStack.splice(0, undoStack.length, ...undoStack.filter(u => u.pid !== p.id));
   redoStack.length = 0; updateUndo();

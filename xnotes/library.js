@@ -581,7 +581,7 @@ function applyNbDlg(allPages) {
   $('#nbDlg').close();
   if (nbd.mode === 'new') {
     ui.tpl = t; // das nächste Notizbuch beginnt mit demselben Papier
-    const nn = normNotebook({ id: uid(), title, color: nbd.color, cover: nbd.cover, tpl: t, folder: targetFolder(), pages: [blankPage('Erste Seite', t)] });
+    const nn = normNotebook({ id: uid(), title, color: nbd.color, cover: nbd.cover, tpl: t, folder: targetFolder(), pages: [blankPage('', t)] });
     store.notebooks.push(nn);
     openNotebook(nn.id);
     return;
