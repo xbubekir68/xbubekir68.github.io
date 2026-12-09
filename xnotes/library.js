@@ -134,7 +134,7 @@ function applyView() {
   if (on) ui.view = 'lib';
   $('#lib').hidden = !on;
   document.body.classList.toggle('in-lib', on);
-  for (const el of [$('.top'), $('.layout'), $('.toolbar')]) el.inert = on; // das Notizbuch dahinter ist nicht erreichbar
+  for (const el of [$('.top'), $('.layout')]) el.inert = on; // das Notizbuch dahinter ist nicht erreichbar
   if (on) renderLib(); else { closeMenu(); endSelect(); }
 }
 function openNotebook(id, fromHistory) {
@@ -142,18 +142,21 @@ function openNotebook(id, fromHistory) {
   if (!n || n.trashed) return;
   if (editing) finishText();
   clearSel(); closeMenu(); endSelect();
+  if (ui.view === 'nb' && store.current !== id && ui.currentPage) ui.pos[store.current] = ui.currentPage; // Tabwechsel: Leseposition merken
   if (store.current !== id || !$('.page', book)) {
     store.current = id; ui.currentPage = null;
     undoStack.length = redoStack.length = 0; updateUndo();
     renderBook();
   }
   ui.view = 'nb';
+  renderTabs();
   applyView();
   // Weiterlesen, wo man aufgehört hat
   const pid = ui.pos[id], el = pid && $(`.page[data-p="${CSS.escape(pid)}"]`, book);
   if (el) el.scrollIntoView({ block: 'start' }); else book.scrollTop = 0;
   trackPage(); syncPageControls();
-  if (!fromHistory) history.pushState({ xnotes: 'nb', id }, '');
+  // Zwischen Tabs wechseln ersetzt den Eintrag, damit Zurück und das Haus in die Bibliothek führen
+  if (!fromHistory) history[history.state?.xnotes === 'nb' ? 'replaceState' : 'pushState']({ xnotes: 'nb', id }, '');
   save();
 }
 function showLibrary() {
@@ -169,6 +172,59 @@ function showLibrary() {
   applyView();
   save();
 }
+/* ---------- Tabs: offene Notizbücher wie bei Goodnotes ---------- */
+const XICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg>';
+const MAX_TABS = 12;
+function renderTabs() {
+  ui.tabs = ui.tabs.filter((id, i, a) => a.indexOf(id) === i && nbById(id) && !nbById(id).trashed);
+  const cur = nb();
+  if (ui.view === 'nb' && cur !== NONE && !cur.trashed && !ui.tabs.includes(cur.id)) {
+    ui.tabs.push(cur.id);
+    while (ui.tabs.length > MAX_TABS) ui.tabs.splice(ui.tabs.findIndex(id => id !== cur.id), 1); // der älteste Tab geht
+  }
+  $('#tabs').innerHTML = ui.tabs.map(id => {
+    const n = nbById(id), on = id === store.current;
+    return `<div class="tab${on ? ' on' : ''}" data-tab="${esc(id)}">
+      <button type="button" class="tab-main" data-tabopen="${esc(id)}"${on ? ' aria-current="page" aria-haspopup="menu" aria-expanded="false"' : ''} title="${esc(n.title)}"><span class="tab-cover" style="--c:${esc(n.color || COVERS[0][0])}" aria-hidden="true"></span><span class="tab-name">${esc(n.title)}</span>${on ? CHEV : ''}</button>
+      <button type="button" class="tab-x" data-tabclose="${esc(id)}" aria-label="${esc(n.title)} schließen" title="Schließen">${XICON}</button>
+    </div>`;
+  }).join('');
+  const box = $('#tabs'), on = $('.tab.on', box); // aktiven Tab sichtbar halten, ohne sonst etwas zu scrollen
+  if (on) {
+    const l = on.offsetLeft - 10, r = on.offsetLeft + on.offsetWidth + 10;
+    if (l < box.scrollLeft) box.scrollLeft = l; else if (r > box.scrollLeft + box.clientWidth) box.scrollLeft = r - box.clientWidth;
+  }
+}
+function closeTab(id) {
+  const i = ui.tabs.indexOf(id);
+  if (i < 0) return;
+  ui.tabs.splice(i, 1);
+  if (id === store.current && ui.view === 'nb') {
+    const next = ui.tabs[i] || ui.tabs[i - 1];
+    if (next) openNotebook(next);
+    else { if (ui.currentPage) ui.pos[id] = ui.currentPage; goHome(); } // letzter Tab zu: zurück in die Bibliothek
+  } else renderTabs();
+  save();
+}
+$('#tabs').addEventListener('click', e => {
+  const x = e.target.closest('[data-tabclose]'), b = e.target.closest('[data-tabopen]');
+  if (x) closeTab(x.dataset.tabclose);
+  else if (b) { if (b.dataset.tabopen === store.current) itemMenu('nb:' + store.current, b, null, true); else openNotebook(b.dataset.tabopen); }
+});
+// Mittlere Maustaste schließt einen Tab, wie im Browser
+$('#tabs').addEventListener('auxclick', e => { const t = e.target.closest('[data-tab]'); if (t && e.button === 1) { e.preventDefault(); closeTab(t.dataset.tab); } });
+function tabAddMenu() {
+  if (menuFor && menuFor.id === 'tabadd') { closeMenu(); return; }
+  openMenu($('#tabAdd'), [
+    { label: 'Notizbuch öffnen …', run: goHome },
+    { label: 'Neues Notizbuch', run: newNotebook },
+    { sep: true },
+    { label: 'Mit xbu gestalten …', run: () => openXbu() },
+    { label: 'Datei importieren …', run: () => $('#libFile').click() }
+  ], null, 'tabadd');
+}
+$('#tabAdd').onclick = tabAddMenu;
+
 function goHome() { if (history.state?.xnotes === 'nb') history.back(); else showLibrary(); }
 addEventListener('popstate', e => {
   const st = e.state, n = st?.xnotes === 'nb' ? nbById(st.id) : null;
@@ -330,7 +386,7 @@ document.addEventListener('pointerdown', e => { if (menuFor && !e.target.closest
 addEventListener('resize', closeMenu);
 $('#libMain').addEventListener('scroll', closeMenu, { passive: true });
 
-function itemMenu(key, anchor, at) {
+function itemMenu(key, anchor, at, inTab) {
   const x = byKey(key);
   if (!x) return;
   if (menuFor && menuFor.id === key) { closeMenu(); return; }
@@ -346,11 +402,12 @@ function itemMenu(key, anchor, at) {
       { colors: true, current: x.color, run: c => setColor(x, c) },
       { label: x.fav ? 'Aus Favoriten entfernen' : 'Zu Favoriten', run: () => toggleFav([x]) },
       { label: 'Verschieben …', run: () => openMove([x]) },
-      ...(fd ? [] : [{ label: 'Duplizieren', run: () => duplicate(x) }, { label: 'Exportieren', run: () => exportNb(x) }]),
+      ...(fd ? [] : [{ label: 'Duplizieren', run: () => { duplicate(x); if (inTab) openNotebook(store.notebooks[store.notebooks.indexOf(x) + 1].id); } }, { label: 'Exportieren', run: () => exportNb(x) }]),
       { sep: true },
       { label: fd ? 'Ordner löschen' : 'In den Papierkorb', danger: true, run: () => trashItems([x]) }
     ];
   }
+  if (inTab) items = items.filter(it => it.label !== 'Öffnen');
   openMenu(anchor, items, at, key);
 }
 function newMenu() {
@@ -584,5 +641,4 @@ $('#libXbu').onclick = () => openXbu();
 $('#libFile').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) importFile(f); };
 [$('#libAcct'), $('#libAcctTab'), $('#libSettings')].forEach(b => { b.onclick = () => openAccount(); });
 $('#homeBtn').onclick = goHome;
-$('#logoBtn').onclick = goHome;
 $('#sideHome').onclick = goHome;

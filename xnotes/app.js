@@ -31,7 +31,9 @@ const NONE = { id: '', title: '', pages: [], folder: '' }; // kein Notizbuch off
 
 /* ---------- Zustand ---------- */
 const ui = {
-  mode: 'schreiben',
+  panel: '', // rechte Leiste: '' (zu), 'suchen', 'verstehen', 'gestalten' oder 'schreiben'
+  side: true, // Seitenleiste mit dem Inhalt (breite Bildschirme)
+  tabs: [], // offene Notizbücher als Tabs, wie bei Goodnotes (nur auf diesem Gerät)
   tool: 'pen',
   pen: 'fueller',
   size: 1,
@@ -59,6 +61,7 @@ function load() {
       s.folders = (Array.isArray(s.folders) ? s.folders : []).map(normFolder);
       Object.assign(ui, s.ui || {});
       ui.pos = ui.pos && typeof ui.pos === 'object' ? ui.pos : {};
+      ui.tabs = Array.isArray(ui.tabs) ? ui.tabs.filter(id => typeof id === 'string') : [];
       s.sync = s.sync || { sig: {}, dirty: {}, pull: null };
       return s;
     }
@@ -104,8 +107,8 @@ function save() {
 function persist(quiet) { // quiet: beim Abgleich selbst, damit er sich nicht neu anstößt
   clearTimeout(saveTimer);
   try {
-    const { penOnly, pen, size, zoom, mode, shapes, view, sort, pos } = ui;
-    store.ui = { penOnly, pen, size, zoom, mode, shapes, view, sort, pos };
+    const { penOnly, pen, size, zoom, shapes, view, sort, pos, side, tabs } = ui;
+    store.ui = { penOnly, pen, size, zoom, shapes, view, sort, pos, side, tabs };
     markDirty();
     localStorage.setItem(KEY, JSON.stringify(store));
     setStatus(typeof syncLabel === 'function' ? syncLabel() : 'Gespeichert');
@@ -934,7 +937,7 @@ function renderSide() {
   $('#toc').innerHTML = html;
   renderCards();
 }
-function updateCrumb() { const k = nb().pages.length; $('#crumb').textContent = nb().title + ' · ' + k + (k === 1 ? ' Seite' : ' Seiten'); }
+function updateCrumb() { if (typeof renderTabs === 'function') renderTabs(); } // Titel und Farbe stehen im Tab (library.js)
 
 function scrollToPage(pid, blockId) {
   const el = $(`.page[data-p="${CSS.escape(pid)}"]`, book);
@@ -1018,26 +1021,116 @@ function setTool(t) {
   document.body.className = document.body.className.replace(/\bt-\w+/g, '').trim() + ' t-' + t;
   applyTouchMode();
   $$('[data-tool]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.tool === t)));
-  renderSwatches();
+  renderSubbar();
 }
 function applyTouchMode() { document.body.classList.toggle('finger-draw', !ui.penOnly); }
-function renderSwatches() {
-  const list = ui.tool === 'marker' ? MARKERS : COLORS;
-  const cur = ui.tool === 'marker' ? ui.marker : ui.color;
-  $('#swatches').innerHTML = list.map(c => `<button class="sw" style="--c:${c}" data-color="${c}" aria-pressed="${c === cur}" aria-label="Farbe ${c}"></button>`).join('');
+
+/* Optionen des Werkzeugs, wie die schwebende Leiste bei Goodnotes: Stifttyp, Stärke, Farben */
+const PEN_ICON = {
+  fueller: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 4h7l1.5 6-5 10.5L7 10z"/><path d="M12 13v7.5"/><circle cx="12" cy="11" r="1.3"/></svg>',
+  kuli: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3.5h5v11L12 20.5l-2.5-6z"/><path d="M9.5 7.5h5M9.5 14.5h5"/></svg>'
+};
+const PEN_NAME = { fueller: 'Füller', kuli: 'Kugelschreiber' };
+const SIZES = [[0.6, 'Fein', 1.4], [1, 'Mittel', 2.6], [1.8, 'Dick', 4.4]];
+const TOOL_HINT = {
+  eraser: 'Radiert ganze Striche und Textfelder',
+  lasso: 'Einkreisen, dann verschieben, umfärben, kopieren oder löschen',
+  tape: 'Ziehen deckt ab, antippen deckt auf',
+  laser: 'Zeigt etwas, ohne zu schreiben'
+};
+function renderSubbar() {
+  const t = ui.tool, bar = $('#subbar');
+  if (!bar) return;
+  if (TOOL_HINT[t]) { bar.innerHTML = `<span class="sub-hint">${TOOL_HINT[t]}</span>`; return; }
+  const list = t === 'marker' ? MARKERS : COLORS;
+  const cur = t === 'marker' ? ui.marker : ui.color;
+  const swatches = `<div class="swatches" id="swatches">${list.map(c => `<button class="sw" type="button" style="--c:${c}" data-color="${c}" aria-pressed="${c === cur}" aria-label="Farbe ${c}"></button>`).join('')}</div>`;
+  if (t === 'text') { bar.innerHTML = `<span class="sub-hint">Antippen setzt Text</span><span class="sep"></span>${swatches}`; return; }
+  const sizes = SIZES.map(([v, name, w]) => `<button class="wbtn" type="button" data-size="${v}" aria-pressed="${v === ui.size}" aria-label="Stärke ${name}" title="${name}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14" stroke-width="${t === 'marker' ? w * 1.7 : w}"${t === 'marker' ? ' stroke-linecap="butt"' : ''}/></svg></button>`).join('');
+  const pentype = t === 'pen' ? `<button class="pentype" type="button" id="penType" aria-haspopup="menu" aria-expanded="false" aria-label="Stifttyp: ${PEN_NAME[ui.pen]}" title="${PEN_NAME[ui.pen]}">${PEN_ICON[ui.pen] || PEN_ICON.fueller}<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg></button><span class="sep"></span>` : '';
+  bar.innerHTML = pentype + sizes + '<span class="sep"></span>' + swatches;
 }
-function setMode(m) {
-  const narrow = matchMedia('(max-width: 900px)').matches;
-  if (narrow && ui.mode === m && $('#panel').classList.contains('open')) { closeDrawers(); return; }
-  ui.mode = m;
-  $$('.modes button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mode === m)));
-  $$('[data-panel]').forEach(p => { p.hidden = p.dataset.panel !== m; });
-  if (narrow) { $('#panel').classList.add('open'); $('#scrim').classList.add('on'); }
-  save();
+const renderSwatches = renderSubbar;
+function syncPenSettings() {
+  $$('[data-pen]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.pen === ui.pen)));
+  $$('[data-size]').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.size === ui.size)));
+  $('#penOnly').checked = ui.penOnly;
+  $('#shapesOn').checked = ui.shapes;
+  renderSubbar();
+}
+function penMenu() {
+  if (menuFor && menuFor.id === 'pen') { closeMenu(); return; }
+  const set = (k, v) => { ui[k] = v; if (k === 'penOnly') applyTouchMode(); syncPenSettings(); save(); };
+  openMenu($('#penType'), [
+    { head: 'Stifttyp' },
+    { label: 'Füller', check: ui.pen === 'fueller', run: () => set('pen', 'fueller') },
+    { label: 'Kugelschreiber', check: ui.pen === 'kuli', run: () => set('pen', 'kuli') },
+    { sep: true },
+    { label: 'Nur Apple Pencil zeichnet', check: ui.penOnly, run: () => set('penOnly', !ui.penOnly) },
+    { label: 'Formen erkennen', check: ui.shapes, run: () => set('shapes', !ui.shapes) },
+    { sep: true },
+    { label: 'Stift und Werkzeuge erklärt …', run: () => showPanel('schreiben') }
+  ], null, 'pen');
+}
+
+/* Rechte Leiste und Seitenleiste: breit als Spalte zum Ein- und Ausblenden, schmal als Schublade */
+const panelDrawer = () => matchMedia('(max-width: 900px)').matches;
+const sideDrawer = () => matchMedia('(max-width: 1180px)').matches;
+function showPanel(m) {
+  ui.panel = m || '';
+  $$('[data-panel]').forEach(p => { p.hidden = p.dataset.panel !== ui.panel; });
+  $$('[data-open]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.open === ui.panel)));
+  document.body.classList.toggle('panel-on', !!ui.panel);
+  if (panelDrawer()) {
+    $('#side').classList.remove('open');
+    $('#panel').classList.toggle('open', !!ui.panel);
+    $('#scrim').classList.toggle('on', !!ui.panel);
+    syncNav();
+  }
+  if (ui.panel === 'suchen') setTimeout(() => $('#searchIn').focus({ preventScroll: true }), panelDrawer() ? 230 : 0);
+}
+function togglePanel(m) { showPanel(ui.panel === m ? '' : m); }
+function syncNav() {
+  const open = sideDrawer() ? $('#side').classList.contains('open') : ui.side;
+  $('#navBtn').setAttribute('aria-expanded', String(open));
+  document.body.classList.toggle('side-off', !ui.side);
+}
+function toggleSide() {
+  if (sideDrawer()) {
+    const o = !$('#side').classList.contains('open');
+    closeDrawers();
+    if (o) { $('#side').classList.add('open'); $('#scrim').classList.add('on'); }
+  } else { ui.side = !ui.side; save(); }
+  syncNav();
 }
 function closeDrawers() {
   $('#side').classList.remove('open'); $('#panel').classList.remove('open'); $('#scrim').classList.remove('on');
-  $('#navBtn').setAttribute('aria-expanded', 'false');
+  if (panelDrawer() && ui.panel) showPanel(''); // die Schublade ist zu, also auch kein Bereich mehr aktiv
+  syncNav();
+}
+// Wechsel zwischen Spalte und Schublade, z. B. beim Drehen des iPads
+matchMedia('(max-width: 900px)').addEventListener('change', () => showPanel(panelDrawer() ? '' : ui.panel));
+matchMedia('(max-width: 1180px)').addEventListener('change', () => { $('#side').classList.remove('open'); $('#scrim').classList.toggle('on', $('#panel').classList.contains('open')); syncNav(); });
+
+/* Mehr-Menü rechts in der Werkzeugzeile */
+function moreMenu() {
+  if (menuFor && menuFor.id === 'more') { closeMenu(); return; }
+  const small = matchMedia('(max-width: 600px)').matches; // dort sind Suchen, Gestalten, Seite hinzufügen und Exportieren nur hier
+  openMenu($('#moreBtn'), [
+    ...(small ? [
+      { label: 'Im Notizbuch suchen', run: () => showPanel('suchen') },
+      { label: 'Gestalten', run: () => showPanel('gestalten') },
+      { label: 'Seite hinzufügen', run: () => $('#addBlank').click() },
+      { label: 'Exportieren', run: () => exportNb(nb()) },
+      { sep: true }
+    ] : []),
+    { label: 'Stift und Werkzeuge erklärt', run: () => showPanel('schreiben') },
+    { label: 'Markdown einfügen …', run: openPaste },
+    { label: 'Handschrift dieser Seite löschen', run: () => $('#clearInk').click() },
+    { sep: true },
+    { label: 'Konto und Abgleich', run: () => openAccount() },
+    { label: 'Seite löschen', danger: true, run: () => $('#delPage').click() }
+  ], null, 'more');
 }
 function setZoom(z) {
   ui.zoom = Math.max(0.6, Math.min(2, Math.round(z * 10) / 10));
@@ -1080,11 +1173,12 @@ document.addEventListener('click', e => {
   if (t.dataset.tool) setTool(t.dataset.tool);
   else if (t.dataset.sel) selAction(t.dataset.sel);
   else if (t.dataset.color) { if (ui.tool === 'marker') ui.marker = t.dataset.color; else { ui.color = t.dataset.color; if (!['pen', 'text', 'lasso'].includes(ui.tool)) setTool('pen'); } renderSwatches(); }
-  else if (t.dataset.mode) setMode(t.dataset.mode);
+  else if (t.dataset.open) togglePanel(t.dataset.open);
   else if (t.dataset.goto) { e.preventDefault(); scrollToPage(t.dataset.goto, t.dataset.block || null); }
   else if (t.dataset.layout) setLayout(t.dataset.layout);
-  else if (t.dataset.pen) { ui.pen = t.dataset.pen; $$('[data-pen]').forEach(b => b.setAttribute('aria-pressed', String(b === t))); save(); }
-  else if (t.dataset.size) { ui.size = +t.dataset.size; $$('[data-size]').forEach(b => b.setAttribute('aria-pressed', String(b === t))); save(); }
+  else if (t.dataset.pen) { ui.pen = t.dataset.pen; syncPenSettings(); save(); }
+  else if (t.dataset.size) { ui.size = +t.dataset.size; syncPenSettings(); save(); }
+  else if (t.id === 'penType') penMenu();
   else if (t.dataset.card) { ui.cardIdx += +t.dataset.card; ui.cardBack = false; renderCards(); }
   else if (t.id === 'flip') { ui.cardBack = !ui.cardBack; renderCards(); }
 });
@@ -1092,7 +1186,10 @@ $('#undo').onclick = undo;
 $('#redo').onclick = redo;
 $('#zoomIn').onclick = () => setZoom(ui.zoom + 0.1);
 $('#zoomOut').onclick = () => setZoom(ui.zoom - 0.1);
-$('#navBtn').onclick = () => { const o = !$('#side').classList.contains('open'); closeDrawers(); if (o) { $('#side').classList.add('open'); $('#scrim').classList.add('on'); $('#navBtn').setAttribute('aria-expanded', 'true'); } };
+$('#navBtn').onclick = toggleSide;
+$('#moreBtn').onclick = moreMenu;
+$('#addPageBtn').onclick = () => $('#addBlank').click();
+$('#shareBtn').onclick = () => exportNb(nb());
 $('#scrim').onclick = closeDrawers;
 $('#penOnly').onchange = e => { ui.penOnly = e.target.checked; applyTouchMode(); save(); };
 $('#searchIn').oninput = e => search(e.target.value);
@@ -1166,7 +1263,7 @@ document.addEventListener('keydown', e => {
   else if (!mod && !e.altKey) {
     const k = { p: 'pen', m: 'marker', e: 'eraser', k: 'tape', l: 'lasso', t: 'text', r: 'laser' }[e.key.toLowerCase()];
     if (k) setTool(k);
-    if (e.key === 'Escape') { closeDrawers(); clearSel(); }
+    if (e.key === 'Escape') { closeDrawers(); clearSel(); if (ui.panel) showPanel(''); }
     if ((e.key === 'Delete' || e.key === 'Backspace') && sel) { e.preventDefault(); selAction('del'); }
   }
 });
@@ -1178,10 +1275,8 @@ $('#delNb').onclick = () => trashItems([nb()]);
 function renderAll() {
   const cur = store.notebooks.find(n => n.id === store.current);
   if (!cur || cur.trashed) store.current = null; // offenes Notizbuch gelöscht oder im Papierkorb: zurück in die Bibliothek
-  $('#penOnly').checked = ui.penOnly;
-  $('#shapesOn').checked = ui.shapes;
-  $$('[data-pen]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.pen === ui.pen)));
-  $$('[data-size]').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.size === ui.size)));
+  syncPenSettings();
+  syncNav();
   setZoom(ui.zoom);
   clearSel();
   renderBook();

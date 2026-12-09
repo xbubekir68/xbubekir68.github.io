@@ -361,7 +361,7 @@ addEventListener('pagehide', () => persist(true));
 
 /* ---------- Start ---------- */
 setTool('pen');
-setMode(ui.mode || 'schreiben');
+showPanel(''); // die rechte Leiste ist zu, bis man Suchen, Frag xbu oder Gestalten antippt
 closeDrawers();
 renderAll();
 if (ui.view === 'nb') history.pushState({ xnotes: 'nb', id: store.current }, ''); // Zurück führt in die Bibliothek
