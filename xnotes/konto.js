@@ -355,7 +355,7 @@ function applyRows(rows) {
 function emptyNb(id, title) { return { id, title, pages: [], color: coverColor('', id), folder: '', fav: false, trashed: 0, changed: Date.now(), cover: 'etikett', tpl: normTpl() }; }
 addEventListener('online', () => sync());
 addEventListener('offline', () => { if (session) setSync('offline'); });
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') sync(); else if (session) persist(true); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') sync(); else persist(true); }); // auch ohne Konto: die Leseposition sichern, bevor das Handy die App beendet
 setInterval(() => { if (document.visibilityState === 'visible') sync(); }, 60000);
 addEventListener('pagehide', () => persist(true));
 
@@ -364,7 +364,7 @@ setTool('pen');
 showPanel(''); // die rechte Leiste ist zu, bis man Suchen, Frag xbu oder Gestalten antippt
 closeDrawers();
 renderAll();
-if (ui.view === 'nb') history.pushState({ xnotes: 'nb', id: store.current }, ''); // Zurück führt in die Bibliothek
+if (history.state?.xnotes === 'nb') history.replaceState(null, ''); // nach dem Neuladen steht die Bibliothek offen, nicht das Notizbuch von vorher
 setSync(syncState);
 document.fonts && document.fonts.ready.then(() => $$('.page', book).forEach(renderOverlay));
 if (peekUser() || recovery || linkErr || /access_token|type=/.test(location.hash)) {
