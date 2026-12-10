@@ -1161,7 +1161,7 @@ const sideDrawer = () => matchMedia('(max-width: 1180px)').matches;
 function showPanel(m) {
   ui.panel = m || '';
   $$('[data-panel]').forEach(p => { p.hidden = p.dataset.panel !== ui.panel; });
-  $$('[data-open]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.open === ui.panel)));
+  $$('[data-show-panel]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.showPanel === ui.panel)));
   document.body.classList.toggle('panel-on', !!ui.panel);
   if (panelDrawer()) {
     $('#side').classList.remove('open');
@@ -1255,7 +1255,7 @@ document.addEventListener('click', e => {
   if (t.dataset.tool) setTool(t.dataset.tool);
   else if (t.dataset.sel) selAction(t.dataset.sel);
   else if (t.dataset.color) { if (ui.tool === 'marker') ui.marker = t.dataset.color; else { ui.color = t.dataset.color; if (!['pen', 'text', 'lasso'].includes(ui.tool)) setTool('pen'); } renderSwatches(); }
-  else if (t.dataset.open) togglePanel(t.dataset.open);
+  else if (t.dataset.showPanel) togglePanel(t.dataset.showPanel); // nicht data-open: das nutzen die Notizbücher in der Bibliothek
   else if (t.dataset.goto) { e.preventDefault(); scrollToPage(t.dataset.goto, t.dataset.block || null); }
   else if (t.dataset.layout) setLayout(t.dataset.layout);
   else if (t.dataset.pen) { ui.pen = t.dataset.pen; syncPenSettings(); save(); }
