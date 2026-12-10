@@ -315,6 +315,7 @@ Regeln:
 - **Streamen ohne Flackern:** Antworten werden nicht pro Bild neu gebaut, sondern abgeglichen (`morph`): Nur der Teil, der sich ändert, wird angefasst; aufgeklappte Gedankengänge bleiben offen.
 - **Warten ist ruhig:** Ein Lichtstreif läuft über den Wartetext, statt dass etwas pulsiert.
 - **Hinweise** steigen unten in der Mitte auf und verdecken keinen Inhalt.
+- **Kein Bild fällt aus, auch nicht beim Speichern:** Teure Arbeit (Handschrift ferner Seiten, JSON fürs Speichern) läuft in Leerlaufpausen, nie während der Finger oder Stift sich bewegt. Was sich nur in der Größe ändert, wird skaliert statt neu gebaut. Umschalten (Zoom, Leisten, Sortierung) schreibt nur die kleine Ansicht, nicht alle Daten. Kein `backdrop-filter` über großen, bewegten Flächen. Einzelheiten für xnotes: `xnotes/README.md`, Abschnitt „Flüssig bleiben“.
 - **Weniger Bewegung:** Bei `prefers-reduced-motion: reduce` springt alles sofort an seinen Platz. Die JS-Helfer (`play`, `rise`) tun dann nichts, Karteikarten blenden über statt sich zu drehen.
 
 ## Do's and Don'ts

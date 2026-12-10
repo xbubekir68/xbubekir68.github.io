@@ -93,10 +93,12 @@ code { font-family: var(--mono); font-size: .92em; background: var(--desk); padd
 .icon-btn svg, .tb svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 
 /* Grundraster */
-.layout { display: grid; grid-template-columns: var(--side-w) 1fr var(--panel-w); height: calc(100% - var(--top-h) - env(safe-area-inset-top)); }
+.layout { display: grid; grid-template-columns: var(--side-w) 1fr var(--panel-w); grid-template-areas: "side stage panel"; height: calc(100% - var(--top-h) - env(safe-area-inset-top)); }
 /* Seitenleiste und rechte Leiste lassen sich wie bei Goodnotes ein- und ausblenden */
 @media (min-width: 1181px) { body.side-off { --side-w: 0px; } body.side-off .side { display: none; } }
 @media (min-width: 901px) { body:not(.panel-on) { --panel-w: 0px; } body:not(.panel-on) .panel { display: none; } }
+/* Feste Bereiche: Blendet man eine Leiste aus, rutscht die Bühne nicht in deren 0-px-Spalte */
+.side { grid-area: side; } .stage { grid-area: stage; } .panel { grid-area: panel; }
 .side, .panel { overflow: auto; padding: 18px 16px 110px; background: var(--surface); }
 .side { border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 22px; }
 .panel { background: var(--surface); border-left: 1px solid var(--line); }
@@ -183,6 +185,13 @@ code { font-family: var(--mono); font-size: .92em; background: var(--desk); padd
 .book { position: absolute; inset: 0; overflow: auto; padding: 76px 20px 96px; scroll-padding: 66px 0 70px; /* Sprung zur Seite endet unter der schwebenden Leiste */ display: flex; flex-direction: column; align-items: center; gap: 26px; container-type: inline-size; overscroll-behavior: contain; }
 /* Seiten bleiben helles Papier, damit Tinte und Textmarker (multiply) stimmen */
 .page { --ink: #1F1D24; --muted: #6B6775; --line: #E4E1E8; --desk: #F4F2EF; --acc: #7c3aed; --acc-soft: #F3EFFE; --paper: #fff; --rule: #e3dfe8; --rule2: #cdc7d6; --rule-acc: #F2B8B8; color-scheme: light; color: var(--ink); position: relative; width: min(100cqw - 8px, calc(760px * var(--zoom))); aspect-ratio: 1 / 1.414; background: var(--paper); border-radius: 4px; box-shadow: 0 1px 2px rgba(0,0,0,.3), 0 12px 32px rgba(0,0,0,.35); container-type: inline-size; flex: none; touch-action: pan-x pan-y pinch-zoom; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+/* Ferne Seiten überspringt der Browser bei Stil, Layout und Malen; die Größe steht durch Breite und Seitenverhältnis trotzdem fest,
+   also springt beim Scrollen nichts. Nebenwirkung: Was über den Seitenrand hinausragt, wird abgeschnitten wie auf Papier.
+   Während Auswahl oder Textfeld offen sind (.hot), darf deren Leiste über den Rand. */
+.page { content-visibility: auto; contain-intrinsic-size: auto none; isolation: isolate; }
+.page.hot { content-visibility: visible; }
+/* Der laufende Strich bekommt auf der Seite, auf der gerade geschrieben wird, eine eigene Ebene */
+.page.inking .ink-live { will-change: transform; }
 body.finger-draw .page { touch-action: none; }
 body.t-pen .page, body.t-marker .page { cursor: crosshair; }
 body.t-eraser .page { cursor: cell; }
@@ -286,7 +295,7 @@ body.t-tape .page { cursor: copy; }
 .live { opacity: .9; }
 
 /* Schwebende Leisten über der Seite: Rückgängig links, Optionen des Werkzeugs in der Mitte, Seite und Zoom unten rechts */
-.undo-pill, .subbar, .page-pill { position: absolute; z-index: 6; display: flex; align-items: center; gap: 2px; padding: 4px; background: rgba(41,40,46,.94); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border: 1px solid var(--line-strong); border-radius: 14px; box-shadow: 0 1px 3px rgba(0,0,0,.18), 0 10px 30px rgba(0,0,0,.25); }
+.undo-pill, .subbar, .page-pill { position: absolute; z-index: 6; display: flex; align-items: center; gap: 2px; padding: 4px; background: rgba(41,40,46,.97); /* ohne Weichzeichner: bei dieser Deckkraft unsichtbar, kostet aber bei jedem Scroll-Bild */ border: 1px solid var(--line-strong); border-radius: 14px; box-shadow: 0 1px 3px rgba(0,0,0,.18), 0 10px 30px rgba(0,0,0,.25); }
 .undo-pill { top: 12px; left: 12px; }
 .subbar { top: 12px; left: 50%; transform: translateX(-50%); gap: 4px; padding: 4px 8px; max-width: calc(100% - 24px); overflow-x: auto; scrollbar-width: none; }
 .subbar::-webkit-scrollbar { display: none; }
@@ -348,14 +357,14 @@ body.in-lib:has(#lib.has-selbar) .toast { bottom: calc(86px + env(safe-area-inse
 /* iPad quer und kleiner: Inhalt als Schublade */
 @media (max-width: 1180px) {
   :root { --side-w: 0px; }
-  .layout { grid-template-columns: 1fr var(--panel-w); }
+  .layout { grid-template-columns: 1fr var(--panel-w); grid-template-areas: "stage panel"; }
   .side { position: fixed; z-index: 20; top: 0; bottom: 0; left: 0; width: min(300px, 86vw); padding-top: calc(18px + env(safe-area-inset-top)); transform: translateX(-102%); transition: transform var(--t3) var(--ease-out); box-shadow: 0 0 40px #0002; }
   .side.open { transform: none; }
 }
 /* iPad hoch und Handy: Werkzeuge als Schublade rechts, Modus-Knopf öffnet sie */
 @media (max-width: 900px) {
   :root { --panel-w: 0px; }
-  .layout { grid-template-columns: 1fr; }
+  .layout { grid-template-columns: 1fr; grid-template-areas: "stage"; }
   .panel { position: fixed; z-index: 20; top: 0; bottom: 0; right: 0; width: min(340px, 90vw); padding-top: calc(18px + env(safe-area-inset-top)); transform: translateX(102%); transition: transform var(--t3) var(--ease-out); box-shadow: 0 0 40px #0002; }
   .panel.open { transform: none; }
   .status #statusText { display: none; }
@@ -624,7 +633,7 @@ body.t-laser .page { cursor: pointer; }
 .lib-empty .row-btns { justify-content: center; gap: 8px; }
 .lib-empty .chip { padding: 10px 16px; font-size: 14px; }
 
-.lib-selbar { position: fixed; z-index: 5; left: calc(250px + (100% - 250px) / 2); bottom: calc(18px + env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; align-items: center; gap: 12px; max-width: calc(100vw - 24px); padding: 7px 7px 7px 16px; background: rgba(41,40,46,.94); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); border: 1px solid var(--line-strong); border-radius: 16px; box-shadow: 0 10px 30px rgba(0,0,0,.35); }
+.lib-selbar { position: fixed; z-index: 5; left: calc(250px + (100% - 250px) / 2); bottom: calc(18px + env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; align-items: center; gap: 12px; max-width: calc(100vw - 24px); padding: 7px 7px 7px 16px; background: rgba(41,40,46,.97); border: 1px solid var(--line-strong); border-radius: 16px; box-shadow: 0 10px 30px rgba(0,0,0,.35); }
 #libSelCount { font-size: 13px; color: var(--soft); white-space: nowrap; }
 .lib-selbtns { display: flex; gap: 6px; }
 .lib-selbtns .chip:disabled { opacity: .45; cursor: default; }
@@ -762,7 +771,7 @@ body.t-laser .page { cursor: pointer; }
 /* Handy: Bereiche als Leiste unten, wie in der Goodnotes-App */
 @media (max-width: 760px) {
   .lib { grid-template-columns: minmax(0, 1fr); }
-  .lib-side { position: fixed; z-index: 4; left: 0; right: 0; bottom: 0; flex-direction: row; padding: 4px 6px calc(4px + env(safe-area-inset-bottom)); background: rgba(23,22,26,.95); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); border-right: 0; border-top: 1px solid var(--line); overflow: visible; }
+  .lib-side { position: fixed; z-index: 4; left: 0; right: 0; bottom: 0; flex-direction: row; padding: 4px 6px calc(4px + env(safe-area-inset-bottom)); background: rgba(23,22,26,.97); border-right: 0; border-top: 1px solid var(--line); overflow: visible; }
   .lib-side > .lib-brand, .lib-xbu, .lib-side-foot { display: none; }
   .lib-nav { flex: 1; flex-direction: row; justify-content: space-around; padding: 0; border: 0; }
   .lib-nav button { flex: 1; flex-direction: column; gap: 3px; padding: 6px 2px; font-size: 11px; font-weight: 500; text-align: center; }

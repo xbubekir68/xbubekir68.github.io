@@ -144,6 +144,14 @@ const ui = {
   pos: {}, // zuletzt gelesene Seite je Notizbuch (nur auf diesem Gerät)
   tpl: null // zuletzt gewähltes Papier für neue Notizbücher
 };
+/* Seiten als JSON, gemerkt bis zur nächsten Änderung: Große Notizbücher sind schnell einige MB Text, und Speichern, Prüfsummen
+   und Abgleich brauchen ihn mehrmals. Jede Änderung an einer Seite läuft über commit() (merkt den neuen Text gleich mit) oder
+   save(): save(p) vergisst nur Seite p, save() ohne Angabe alles. Neue Seitenobjekte (Rückgängig, Abgleich, Import) fehlen im
+   Speicher von selbst. */
+let pjc = new WeakMap();
+const pageRow = p => { let c = pjc.get(p); if (!c) { c = { t: JSON.stringify(p), h: null }; pjc.set(p, c); } return c; };
+const pageJSON = p => pageRow(p).t;
+const pageHash = p => { const c = pageRow(p); return c.h ??= XLib.hash(c.t); };
 let store = load();
 const undoStack = [];
 const redoStack = [];
@@ -154,7 +162,11 @@ function load() {
     if (s && Array.isArray(s.notebooks) && (s.notebooks.length || Array.isArray(s.folders))) {
       s.notebooks.forEach(normNotebook);
       s.folders = (Array.isArray(s.folders) ? s.folders : []).map(normFolder);
-      Object.assign(ui, s.ui || {});
+      const rd = k => { try { return JSON.parse(localStorage.getItem(KEY + k)); } catch (e) { return null; } };
+      const { current, ...view } = rd(':ui') || {}, sy = rd(':sync');
+      Object.assign(ui, s.ui || {}, view);
+      if (current && s.notebooks.some(n => n.id === current)) s.current = current;
+      if (sy && typeof sy === 'object' && sy.sig && sy.dirty) s.sync = sy;
       ui.view = 'lib'; // die App startet immer in der Bibliothek, nicht im zuletzt offenen Notizbuch
       ui.pos = ui.pos && typeof ui.pos === 'object' ? ui.pos : {};
       ui.tabs = Array.isArray(ui.tabs) ? ui.tabs.filter(id => typeof id === 'string') : [];
@@ -179,12 +191,20 @@ function rowsOf(s) {
   const out = {};
   for (const n of s.notebooks) {
     out['nb:' + n.id] = nbRow(n);
-    for (const p of n.pages) out['pg:' + n.id + ':' + p.id] = JSON.stringify(p);
+    for (const p of n.pages) out['pg:' + n.id + ':' + p.id] = pageJSON(p);
   }
   for (const f of s.folders || []) out['fd:' + f.id] = JSON.stringify(f);
   return out;
 }
-function sigs(s) { const r = rowsOf(s), o = {}; for (const k in r) o[k] = XLib.hash(r[k]); return o; }
+function sigs(s) { // wie XLib.hash über rowsOf, die Prüfsummen der Seiten aber aus dem Speicher
+  const o = {};
+  for (const n of s.notebooks) {
+    o['nb:' + n.id] = XLib.hash(nbRow(n));
+    for (const p of n.pages) o['pg:' + n.id + ':' + p.id] = pageHash(p);
+  }
+  for (const f of s.folders || []) o['fd:' + f.id] = XLib.hash(JSON.stringify(f));
+  return o;
+}
 // Geänderte und gelöschte Zeilen merken; konto.js lädt sie hoch
 function markDirty() {
   const S = store.sync, now = Date.now(), cur = sigs(store), touched = new Set();
@@ -198,19 +218,54 @@ function markDirty() {
   for (const k in cur) if (S.sig[k] !== cur[k]) { S.sig[k] = cur[k]; S.dirty[k] = now; }
   for (const k in S.sig) if (!(k in cur)) { delete S.sig[k]; S.dirty[k] = now; }
 }
-let saveTimer;
-function save() {
+/* Speichern ohne Ruckeln. Neben dem großen Eintrag (KEY) gibt es zwei kleine: KEY:ui für die Ansicht (Zoom, Leisten, Tabs,
+   Leseposition, offenes Notizbuch) und KEY:sync für den Stand des Abgleichs. Umschalten und Hochladen schreiben nur diese,
+   nicht mehr alle Notizbücher. Beim Laden gelten sie vor dem, was im großen Eintrag steht.
+   Nach einer Änderung entsteht das JSON der Seiten in Leerlaufpausen des Browsers, nie mitten in einem Strich; ändert sich
+   zwischendurch etwas, beginnt ein neuer Durchgang. Beim Verlassen der Seite speichert konto.js Offenes sofort (leave). */
+let saveTimer, saveEpoch = 0, savedEpoch = 0, uiTimer;
+const idle = window.requestIdleCallback ? f => requestIdleCallback(f, { timeout: 1500 }) : f => setTimeout(() => f({ timeRemaining: () => 6, didTimeout: false }), 30);
+const uiState = () => { const { penOnly, pen, size, zoom, shapes, view, sort, pos, side, tabs, tpl } = ui; return { penOnly, pen, size, zoom, shapes, view, sort, pos, side, tabs, tpl }; };
+function save(p) {
+  if (p === undefined) pjc = new WeakMap(); else if (p) pjc.delete(p);
   setStatus('Speichert …');
+  saveEpoch++;
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(persist, 350);
+  saveTimer = setTimeout(persistSoon, 350);
 }
+function persistSoon() {
+  const epoch = saveEpoch, pages = store.notebooks.flatMap(n => n.pages);
+  let i = 0;
+  const step = dl => {
+    if (epoch !== saveEpoch || savedEpoch === saveEpoch) return; // geändert (ein neuer Durchgang übernimmt) oder schon gespeichert
+    if (g) { idle(step); return; } // nicht während der Stift schreibt
+    while (i < pages.length) { pageHash(pages[i++]); if (dl.timeRemaining() < 2) break; }
+    if (i < pages.length) idle(step); else persist(false);
+  };
+  idle(step);
+}
+// Der gespeicherte Text ist zeichengleich mit JSON.stringify(store); die Seiten kommen als fertige Stücke hinein
+function storeJSON() {
+  const parts = [];
+  const shell = { ...store, notebooks: store.notebooks.map(n => ({ ...n, pages: n.pages.map(p => { parts.push(pageJSON(p)); return '\u0001pg' + (parts.length - 1); }) })) };
+  return JSON.stringify(shell).replace(/"\\u0001pg(\d+)"/g, (m, k) => parts[k]);
+}
+// Nur die Ansicht hat sich geändert: kurz sammeln, dann den kleinen Eintrag schreiben
+function saveUI() { clearTimeout(uiTimer); uiTimer = setTimeout(writeUI, 300); }
+function writeUI() {
+  clearTimeout(uiTimer);
+  try { localStorage.setItem(KEY + ':ui', JSON.stringify({ ...uiState(), current: store.current })); } catch (e) { /* die Ansicht ist entbehrlich */ }
+}
+function writeSync() { localStorage.setItem(KEY + ':sync', JSON.stringify(store.sync)); }
+const dropStore = key => ['', ':ui', ':sync'].forEach(s => localStorage.removeItem(key + s));
 function persist(quiet) { // quiet: beim Abgleich selbst, damit er sich nicht neu anstößt
   clearTimeout(saveTimer);
   try {
-    const { penOnly, pen, size, zoom, shapes, view, sort, pos, side, tabs, tpl } = ui;
-    store.ui = { penOnly, pen, size, zoom, shapes, view, sort, pos, side, tabs, tpl };
+    store.ui = uiState();
     markDirty();
-    localStorage.setItem(KEY, JSON.stringify(store));
+    localStorage.setItem(KEY, storeJSON());
+    writeSync(); writeUI(); // nach dem großen Eintrag: der kleine ist nie älter
+    savedEpoch = saveEpoch;
     setStatus(typeof syncLabel === 'function' ? syncLabel() : 'Gespeichert');
     if (!quiet && typeof onSaved === 'function') onSaved();
   } catch (e) {
@@ -327,18 +382,65 @@ function pageHTML(p, i) {
     ${paperHTML(paperOf(p), p.landscape)}
     <div class="page-body ${p.layout}">${head}${p.blocks.map(blockHTML).join('')}</div>
     <div class="tapes"></div>
-    <svg class="ink" aria-hidden="true"><g class="mk"></g><g class="pn"></g><g class="lv"></g></svg>
+    <svg class="ink" aria-hidden="true"><g class="mk"></g><g class="pn"></g></svg>
+    <svg class="ink ink-live" aria-hidden="true"><g class="lv"></g></svg>
     <div class="texts"></div>
     <div class="pnum">${i + 1}</div>
   </section>`;
 }
 
 const book = $('#book');
-const ro = new ResizeObserver(entries => entries.forEach(e => renderOverlay(e.target)));
+/* Handschrift, Texte und Klebeband zeichnet xnotes nur für Seiten in Sichtweite (eine Bildschirmhöhe Vorlauf).
+   Weiter entfernte Seiten gelten als veraltet und werden beim Herankommen gezeichnet, eine pro Durchgang. Ändert sich nur die
+   Breite, skaliert die vorhandene Zeichnung mit (paintOverlay, scaledBy), statt neu gebaut zu werden.
+   So bleiben Öffnen, Zoomen und das Ein- und Ausblenden der Leisten auch bei langen Notizbüchern flüssig.
+   Zusammen mit content-visibility (app.css) rechnet der Browser für ferne Seiten weder Stil noch Layout. */
+const stale = el => el._w == null;
+const ro = new ResizeObserver(entries => {
+  for (const e of entries) { const el = e.target; if (el._w != null && Math.abs(e.contentRect.width - el._w) > .5) el._w = null; }
+  inkNear();
+});
+let inkLater = 0;
+function inkNear() {
+  clearTimeout(inkLater); inkLater = 0;
+  const b = book.getBoundingClientRect(), m = b.height || innerHeight;
+  if (!b.width) return;
+  const now = [], ahead = [];
+  for (const el of book.children) {
+    if (!stale(el) || !el.classList.contains('page')) continue;
+    const r = el.getBoundingClientRect();
+    if (r.bottom > b.top && r.top < b.bottom) now.push(el); // sichtbar: sofort, noch vor dem nächsten Bild
+    else if (r.bottom > b.top - m && r.top < b.bottom + m) ahead.push(el);
+  }
+  drawInk(now.concat(ahead.slice(0, 1)));
+  if (ahead.length > 1) inkLater = setTimeout(inkNear, 16); // den Rest nach und nach, damit kein Bild ausfällt
+  else inkIdle();
+}
+// Alle übrigen Seiten in Leerlaufpausen vorbereiten, die nächstgelegenen zuerst: Beim Scrollen ist ihre Handschrift dann schon da
+let inkIdleOn = false;
+function inkIdle() {
+  if (inkIdleOn) return;
+  inkIdleOn = true;
+  idle(dl => {
+    inkIdleOn = false;
+    if (g) { inkIdle(); return; }
+    const b = book.getBoundingClientRect(), mid = b.top + b.height / 2;
+    // Nur Seiten, die noch nie gezeichnet wurden. Eine schon gezeichnete skaliert mit (viewBox) und wird angepasst, wenn sie in die Nähe kommt
+    const rest = [...book.children].filter(el => stale(el) && !el._ink && el.classList.contains('page'));
+    if (!rest.length || !b.width) return;
+    const dist = el => { const r = el.getBoundingClientRect(); return Math.abs(r.top + r.height / 2 - mid); };
+    rest.sort((x, y) => dist(x) - dist(y));
+    let n = 0;
+    do drawInk([rest[n++]]); while (n < rest.length && dl.timeRemaining() > 6);
+    if (n < rest.length) inkIdle();
+  });
+}
+function inkAll() { for (const el of book.children) el._w = null; inkNear(); } // etwa wenn die Schrift fertig geladen ist
 function renderBook() {
   ro.disconnect();
   book.innerHTML = nb().pages.map(pageHTML).join('');
-  $$('.page', book).forEach(el => { ro.observe(el); renderOverlay(el); });
+  $$('.page', book).forEach(el => ro.observe(el));
+  inkNear();
   renderSide();
   updateCrumb();
   trackPage();
@@ -355,6 +457,7 @@ function renderPage(pid) {
   old.replaceWith(el);
   ro.observe(el);
   renderOverlay(el);
+  if (old.classList.contains('inking')) el.classList.add('inking');
 }
 
 /* Rechtecke der Blöcke relativ zur Seite: Grundlage für die Verankerung */
@@ -393,27 +496,47 @@ function strokeEl(s, absPts, widthPx) {
   return el;
 }
 
-function renderOverlay(pageEl) {
+function renderOverlay(pageEl) { drawInk([pageEl]); }
+// Erst alle Maße lesen, dann alles schreiben, dann die Texte messen: so rechnet der Browser das Layout nur zweimal, egal wie viele Seiten
+function drawInk(list) {
+  if (!list.length) return;
+  const rects = list.map(blockRects);
+  const done = list.filter((el, i) => paintOverlay(el, rects[i]));
+  for (const el of done) {
+    el._texts = [];
+    for (const d of $('.texts', el).children) el._texts.push({ id: d.dataset.id, x: d.offsetLeft, y: d.offsetTop, w: d.offsetWidth, h: d.offsetHeight });
+    if (sel && sel.pid === el.dataset.p) drawSel(el);
+  }
+}
+function paintOverlay(pageEl, rects) {
   const p = pageById(pageEl.dataset.p);
-  if (!p) return;
-  const rects = blockRects(pageEl);
-  const W = rects._page.w, H = rects._page.h;
-  const svg = $('svg.ink', pageEl);
-  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
-  const mk = $('.mk', svg), pn = $('.pn', svg);
-  mk.replaceChildren(); pn.replaceChildren();
-  pageEl._abs = [];
-  for (const s of p.ink) {
-    const r = rectFor(rects, s.b);
-    const abs = s.pts.map(([x, y]) => [r.x + x * r.w, r.y + y * r.w]);
-    pageEl._abs.push({ id: s.id, pts: abs, w: s.w * r.w });
-    const el = strokeEl(s, abs, s.w * r.w);
-    el.dataset.id = s.id;
-    (s.tool === 'marker' ? mk : pn).appendChild(el);
+  if (!p) return false;
+  const W = rects._page.w, H = rects._page.h, drawn = pageEl._ink;
+  pageEl._w = W;
+  $('svg.ink-live', pageEl).setAttribute('viewBox', `0 0 ${W} ${H}`);
+  const k = drawn && drawn.ink === p.ink && drawn.n === p.ink.length ? scaledBy(drawn, rects) : 0;
+  if (k) {
+    // Nur die Breite hat sich geändert (Zoom, Leisten, Drehen): Der Seiteninhalt wächst mit (cqw), also auch jeder Strich.
+    // Die Zeichnung bleibt, wie sie ist, und skaliert über ihre viewBox mit; neu gerechnet werden nur die Trefferpunkte.
+    for (const a of pageEl._abs) { a.pts = a.pts.map(([x, y]) => [x * k, y * k]); a.w *= k; }
+    drawn.rects = rects; drawn.W = W;
+  } else {
+    const svg = $('svg.ink', pageEl), mk = $('.mk', svg), pn = $('.pn', svg);
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    mk.replaceChildren(); pn.replaceChildren();
+    pageEl._abs = [];
+    for (const s of p.ink) {
+      const r = rectFor(rects, s.b);
+      const abs = s.pts.map(([x, y]) => [r.x + x * r.w, r.y + y * r.w]);
+      pageEl._abs.push({ id: s.id, pts: abs, w: s.w * r.w });
+      const el = strokeEl(s, abs, s.w * r.w);
+      el.dataset.id = s.id;
+      (s.tool === 'marker' ? mk : pn).appendChild(el);
+    }
+    pageEl._ink = { ink: p.ink, n: p.ink.length, rects, W, vw: W }; // vw: Breite, in der gezeichnet wurde (Einheit der viewBox)
   }
   const tl = $('.texts', pageEl);
   tl.replaceChildren();
-  pageEl._texts = [];
   for (const t of p.texts) {
     const r = rectFor(rects, t.b);
     const d = document.createElement('div');
@@ -423,9 +546,7 @@ function renderOverlay(pageEl) {
     Object.assign(d.style, { left: r.x + t.x * r.w + 'px', top: r.y + t.y * r.w + 'px', fontSize: t.fs * r.w + 'px', color: t.color === COLORS[0] ? 'var(--ink)' : t.color, maxWidth: Math.max(60, W - (r.x + t.x * r.w) - 8) + 'px' });
     tl.appendChild(d);
   }
-  // Maße erst nach dem Einfügen bekannt: für Treffer beim Antippen, Radieren und Lasso
-  for (const d of tl.children) pageEl._texts.push({ id: d.dataset.id, x: d.offsetLeft, y: d.offsetTop, w: d.offsetWidth, h: d.offsetHeight });
-  if (sel && sel.pid === p.id) drawSel(pageEl);
+  // Maße der Texte (für Treffer beim Antippen, Radieren und Lasso) liest drawInk, wenn alle Seiten geschrieben sind
   const layer = $('.tapes', pageEl);
   layer.replaceChildren();
   pageEl._tapes = [];
@@ -438,8 +559,21 @@ function renderOverlay(pageEl) {
     Object.assign(d.style, { left: box.x + 'px', top: box.y + 'px', width: box.w + 'px', height: box.h + 'px' });
     layer.appendChild(d);
   }
+  return true;
 }
 
+// Liegt jeder Block genau dort, wo er bei gleichmäßiger Skalierung läge? Dann den Faktor, sonst 0 (neu zeichnen)
+function scaledBy(drawn, rects) {
+  const k = rects._page.w / drawn.W, old = drawn.rects, tol = .5;
+  if (Math.abs(k - 1) < 1e-4) return 0;
+  const ids = Object.keys(old);
+  if (ids.length !== Object.keys(rects).length) return 0;
+  for (const id of ids) {
+    const a = old[id], b = rects[id];
+    if (!b || Math.abs(b.x - a.x * k) > tol || Math.abs(b.y - a.y * k) > tol || Math.abs(b.w - a.w * k) > tol) return 0;
+  }
+  return k;
+}
 /* Block, an dem ein neuer Strich hängen soll: der Block unter seiner Mitte, sonst der nächste */
 function anchorFor(p, rects, bx) {
   if (p.blank) return '_page';
@@ -465,11 +599,12 @@ function snapshot(pid) { return JSON.stringify(pageById(pid)); }
 function commit(pid, before) {
   const after = snapshot(pid);
   if (after === before) return;
+  pjc.set(pageById(pid), { t: after, h: null });
   undoStack.push({ nb: store.current, pid, before, after });
   if (undoStack.length > 150) undoStack.shift();
   redoStack.length = 0;
   updateUndo();
-  save();
+  save(null);
 }
 function applySnap(entry, which) {
   if (store.current !== entry.nb) { store.current = entry.nb; renderBook(); }
@@ -478,10 +613,11 @@ function applySnap(entry, which) {
     const i = n.pages.findIndex(p => p.id === e.pid);
     if (i < 0) continue;
     n.pages[i] = JSON.parse(e[which]);
+    pjc.set(n.pages[i], { t: e[which], h: null }); // JSON.stringify ergibt wieder genau diesen Text
     renderPage(e.pid);
   }
   syncPageControls();
-  save();
+  save(null);
 }
 // Papier auf mehrere Seiten anwenden, als ein Schritt rückgängig zu machen. Die Ausrichtung wechseln nur Seiten ohne Inhalt,
 // damit nichts Geschriebenes unten abgeschnitten wird
@@ -511,10 +647,13 @@ function updateUndo() { $('#undo').disabled = !undoStack.length; $('#redo').disa
 /* ---------- Zeichnen ---------- */
 let g = null; // laufende Geste
 
+// Die Lage der Seite wird pro Geste einmal gemessen (und nach dem Scrollen neu), nicht bei jedem Punkt: das spart ein Layout pro Ereignis
 function localPt(pageEl, e) {
-  const r = pageEl.getBoundingClientRect();
+  const r = g && g.pageEl === pageEl ? (g.r ||= pageEl.getBoundingClientRect()) : pageEl.getBoundingClientRect();
   return [e.clientX - r.left, e.clientY - r.top, e.pointerType === 'pen' ? (e.pressure || 0.5) : 0.5];
 }
+book.addEventListener('scroll', () => { if (g) g.r = null; }, { passive: true });
+addEventListener('resize', () => { if (g) g.r = null; });
 function tapeAt(pageEl, x, y) {
   const list = pageEl._tapes || [];
   for (let i = list.length - 1; i >= 0; i--) {
@@ -533,7 +672,9 @@ book.addEventListener('pointerdown', e => {
   pageEl.setPointerCapture(e.pointerId);
   const pid = pageEl.dataset.p;
   const pt = localPt(pageEl, e);
-  g = { pageEl, pid, id: e.pointerId, pts: [pt], start: pt, moved: false, before: snapshot(pid), tool: ui.tool, tapeHit: tapeAt(pageEl, pt[0], pt[1]), t0: performance.now() };
+  g = { pageEl, pid, id: e.pointerId, pts: [pt], start: pt, moved: false, before: snapshot(pid), tool: ui.tool, tapeHit: tapeAt(pageEl, pt[0], pt[1]), t0: performance.now(), psum: pt[2], pred: [] };
+  // Der laufende Strich liegt auf einer eigenen Ebene der Seite: Neu gemalt wird dann nur er, nicht alles darunter
+  if (!pageEl.classList.contains('inking')) { $$('.page.inking', book).forEach(x => x.classList.toggle('inking', false)); pageEl.classList.add('inking'); }
   setCurrentPage(pid);
   if (g.tool === 'lasso' && sel && sel.pid === pid && inBox(sel.box, pt)) g.tool = 'move'; // Auswahl verschieben
   else if (sel) clearSel();
@@ -555,33 +696,45 @@ book.addEventListener('pointermove', e => {
     const last = g.pts[g.pts.length - 1];
     if (Math.hypot(pt[0] - last[0], pt[1] - last[1]) < 0.8) continue;
     pt[3] = performance.now();
-    g.pts.push(pt);
+    g.pts.push(pt); g.psum += pt[2];
     if (!g.moved && Math.hypot(pt[0] - g.start[0], pt[1] - g.start[1]) > 6) g.moved = true;
     if (g.tool === 'eraser') eraseAt(g, pt);
     if (g.tool === 'pen' && Math.hypot(pt[0] - g.armAt[0], pt[1] - g.armAt[1]) > 3) armShape(pt);
   }
+  // Vorhergesagte Punkte (Chrome, Edge): Der Strich folgt dem Stift ohne sichtbaren Abstand. Sie werden nur gezeigt, nie gespeichert.
+  if (g.tool === 'pen' || g.tool === 'marker') {
+    const pr = e.getPredictedEvents ? e.getPredictedEvents() : [];
+    g.pred = pr.length ? pr.slice(0, 3).map(ev => localPt(g.pageEl, ev)) : [];
+  }
+  // Gezeichnet wird einmal pro Bild, egal wie viele Ereignisse kommen (iPad-Stifte melden bis zu 240 pro Sekunde)
+  g.raf ||= requestAnimationFrame(liveFrame);
+});
+function liveFrame() {
+  if (!g) return;
+  g.raf = 0;
   if (g.tool === 'pen' || g.tool === 'marker') drawLive();
   else if (g.tool === 'laser') drawLaser();
   else if (g.tool === 'lasso') drawLasso();
   else if (g.tool === 'move') moveSel();
-  if (g.tool === 'tape') {
+  else if (g.tool === 'tape') {
     const b = bbox([g.start, g.pts[g.pts.length - 1]]);
     Object.assign(g.rect.style, { left: b.x + 'px', top: b.y + 'px', width: b.w + 'px', height: b.h + 'px' });
   }
-});
+}
 
 function endGesture(e, cancelled) {
   if (!g || e.pointerId !== g.id) return;
   const { pageEl, pid, tool } = g;
   const p = pageById(pid);
-  clearTimeout(g.hold);
+  clearTimeout(g.hold); cancelAnimationFrame(g.raf);
+  if (tool === 'move' && !cancelled) moveSel(); // letzte Lage, falls das Bild dafür noch aussteht
   if (tool === 'laser') fadeLaser(pageEl); else $('.lv', pageEl).replaceChildren();
   const isTap = !g.moved && performance.now() - g.t0 < 400;
   let skip = tool === 'laser' || tool === 'lasso'; // kein Rückgängig-Schritt
   if (!cancelled && p) {
     if (isTap && g.tapeHit && !['eraser', 'text', 'lasso'].includes(tool)) {
       const t = p.tapes.find(t => t.id === g.tapeHit);
-      if (t) { t.open = !t.open; renderOverlay(pageEl); save(); }
+      if (t) { t.open = !t.open; renderOverlay(pageEl); save(p); }
       skip = true; // Aufdecken ist kein Rückgängig-Schritt
     } else if (tool === 'pen' || tool === 'marker') {
       addStroke(p, pageEl, g.pts, tool);
@@ -614,6 +767,7 @@ function armShape(pt) {
     const s = XLib.recognize(gs.pts);
     if (!s) return;
     gs.pts = s.pts; gs.shaped = true;
+    gs.pred = []; gs.dh = null; gs.psum = s.pts.reduce((a, q) => a + (q[2] ?? .5), 0); // der Pfad beginnt neu mit der Form
     drawLive();
     if (navigator.vibrate) navigator.vibrate(8);
   }, 550);
@@ -660,6 +814,7 @@ function editText(pageEl, p, [x, y]) {
   const old = $(`.tx[data-id="${CSS.escape(t.id)}"]`, pageEl);
   if (old) old.style.visibility = 'hidden';
   pageEl.appendChild(ta);
+  pageEl.classList.add('hot'); // das Textfeld darf über den Seitenrand
   const fit = () => { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 'px'; };
   ta.addEventListener('input', fit);
   ta.addEventListener('keydown', ev => {
@@ -676,6 +831,7 @@ function finishText() {
   editing = null;
   const p = pageById(ed.pid);
   ed.ta.remove();
+  if (!sel || sel.pid !== ed.pid) ed.pageEl.classList.toggle('hot', false);
   if (!p) return;
   const t = p.texts.find(t => t.id === ed.id);
   const v = ed.ta.value.replace(/\s+$/, '');
@@ -724,16 +880,21 @@ function drawSel(pageEl) {
   bar.innerHTML = '<button type="button" data-sel="color">Farbe übernehmen</button><button type="button" data-sel="copy">Kopie</button><button type="button" data-sel="del">Löschen</button>';
   Object.assign(bar.style, { left: sel.box.x + 'px', top: Math.max(4, sel.box.y - 44) + 'px' });
   pageEl.append(d, bar);
+  pageEl.classList.add('hot');
+  const maxL = pageEl.clientWidth - bar.offsetWidth - 4; // die Leiste bleibt auf der Seite
+  if (sel.box.x > maxL) bar.style.left = Math.max(4, maxL) + 'px';
 }
 function clearSel() {
   $$('.sel, .sel-bar', book).forEach(el => el.remove());
+  $$('.page.hot', book).forEach(el => { if (!editing || editing.pageEl !== el) el.classList.toggle('hot', false); });
   sel = null;
 }
 function moveSel() {
   const L = g.pts[g.pts.length - 1];
   sel.dx = L[0] - g.start[0]; sel.dy = L[1] - g.start[1];
-  const tr = `translate(${sel.dx}px, ${sel.dy}px)`;
-  $$('svg.ink path[data-id]', g.pageEl).forEach(el => { if (sel.ids.has(el.dataset.id)) el.style.transform = tr; });
+  const tr = `translate(${sel.dx}px, ${sel.dy}px)`, u = g.pageEl._ink ? g.pageEl._ink.vw / g.pageEl._ink.W : 1; // Pfade: in Einheiten der viewBox
+  const trU = `translate(${sel.dx * u}px, ${sel.dy * u}px)`;
+  $$('svg.ink path[data-id]', g.pageEl).forEach(el => { if (sel.ids.has(el.dataset.id)) el.style.transform = trU; });
   $$('.tx', g.pageEl).forEach(el => { if (sel.tids.has(el.dataset.id)) el.style.transform = tr; });
   $$('.sel, .sel-bar', g.pageEl).forEach(el => { el.style.transform = tr; });
 }
@@ -796,13 +957,29 @@ function liveWidth(pts) {
   const avg = pts.reduce((s, p) => s + p[2], 0) / pts.length;
   return penWidthPx() * (0.55 + avg * 0.9);
 }
+// Der laufende Strich ist ein einziger Pfad. Fertige Abschnitte bleiben als Text stehen (g.dh), pro Bild kommen nur die neuen dazu,
+// dazu das Ende und die vorhergesagten Punkte. Die Form ist dieselbe wie bei strokeD, damit beim Loslassen nichts springt.
 function drawLive() {
-  const lv = $('.lv', g.pageEl);
-  const s = { tool: g.tool, color: g.tool === 'marker' ? ui.marker : ui.color };
-  const pageW = g.pageEl.getBoundingClientRect().width;
-  const el = strokeEl(s, g.pts, liveWidth(g.pts) * pageW / pageBase(g.pageEl));
-  if (g.tool === 'marker') el.style.mixBlendMode = g.pageEl.classList.contains('tint-dunkel') ? 'screen' : 'multiply';
-  lv.replaceChildren(el);
+  const P = g.pts, f = n => Math.round(n * 10) / 10;
+  if (!g.live) {
+    const s = { tool: g.tool, color: g.tool === 'marker' ? ui.marker : ui.color };
+    g.live = strokeEl(s, P, 1);
+    $('.ink-live', g.pageEl).style.mixBlendMode = g.tool === 'marker' ? (g.pageEl.classList.contains('tint-dunkel') ? 'screen' : 'multiply') : '';
+    $('.lv', g.pageEl).replaceChildren(g.live);
+    g.pw = g.pageEl.getBoundingClientRect().width;
+  }
+  if (g.dh == null) { g.dh = `M${f(P[0][0])} ${f(P[0][1])}`; g.di = 1; }
+  for (; g.di < P.length - 1; g.di++) {
+    const a = P[g.di], b = P[g.di + 1];
+    g.dh += `Q${f(a[0])} ${f(a[1])} ${f((a[0] + b[0]) / 2)} ${f((a[1] + b[1]) / 2)}`;
+  }
+  const L = P[P.length - 1];
+  let d = P.length === 1 ? g.dh + 'l0.1 0' : g.dh + `L${f(L[0])} ${f(L[1])}`;
+  for (const q of g.pred) d += `L${f(q[0])} ${f(q[1])}`;
+  g.live.setAttribute('d', d);
+  const avg = g.psum / P.length; // wie liveWidth, aber ohne jedes Mal alle Punkte zu summieren
+  const w = (ui.tool === 'marker' || ui.pen === 'kuli' ? penWidthPx() : penWidthPx() * (0.55 + avg * 0.9)) * g.pw / pageBase(g.pageEl);
+  g.live.setAttribute('stroke-width', Math.max(0.6, w).toFixed(2));
 }
 function addStroke(p, pageEl, pts, tool) {
   const rects = blockRects(pageEl);
@@ -1150,6 +1327,7 @@ let trackRaf;
 function trackPage() {
   cancelAnimationFrame(trackRaf);
   trackRaf = requestAnimationFrame(() => {
+    inkNear(); // Seiten, die gleich ins Bild kommen, bekommen ihre Handschrift
     const mid = book.getBoundingClientRect().top + book.clientHeight * 0.35;
     let cur = null;
     for (const el of $$('.page', book)) { if (el.getBoundingClientRect().top <= mid) cur = el; else break; }
@@ -1208,7 +1386,7 @@ function syncPenSettings() {
 }
 function penMenu() {
   if (menuFor && menuFor.id === 'pen') { closeMenu(); return; }
-  const set = (k, v) => { ui[k] = v; if (k === 'penOnly') applyTouchMode(); syncPenSettings(); save(); };
+  const set = (k, v) => { ui[k] = v; if (k === 'penOnly') applyTouchMode(); syncPenSettings(); saveUI(); };
   openMenu($('#penType'), [
     { head: 'Stifttyp' },
     { label: 'Füller', check: ui.pen === 'fueller', run: () => set('pen', 'fueller') },
@@ -1251,7 +1429,7 @@ function toggleSide() {
     closeDrawers();
     if (o) { $('#side').classList.add('open'); $('#scrim').classList.add('on'); }
   } else {
-    ui.side = !ui.side; save();
+    ui.side = !ui.side; saveUI();
     if (ui.side) play($('#side'), [{ opacity: 0, transform: 'translateX(-10px)' }, { opacity: 1, transform: 'none' }], 260);
   }
   syncNav();
@@ -1288,7 +1466,7 @@ function moreMenu() {
 function setZoom(z) {
   ui.zoom = Math.max(0.6, Math.min(2, Math.round(z * 10) / 10));
   document.documentElement.style.setProperty('--zoom', ui.zoom);
-  save();
+  saveUI();
 }
 function setStatus(t) { $('#statusText').textContent = t; $('#libStatusText').textContent = t; }
 let toastTimer;
@@ -1331,8 +1509,8 @@ document.addEventListener('click', e => {
   else if (t.dataset.showPanel) togglePanel(t.dataset.showPanel); // nicht data-open: das nutzen die Notizbücher in der Bibliothek
   else if (t.dataset.goto) { e.preventDefault(); scrollToPage(t.dataset.goto, t.dataset.block || null); }
   else if (t.dataset.layout) setLayout(t.dataset.layout);
-  else if (t.dataset.pen) { ui.pen = t.dataset.pen; syncPenSettings(); save(); }
-  else if (t.dataset.size) { ui.size = +t.dataset.size; syncPenSettings(); save(); }
+  else if (t.dataset.pen) { ui.pen = t.dataset.pen; syncPenSettings(); saveUI(); }
+  else if (t.dataset.size) { ui.size = +t.dataset.size; syncPenSettings(); saveUI(); }
   else if (t.id === 'penType') penMenu();
   else if (t.dataset.card) {
     const dir = +t.dataset.card;
@@ -1350,7 +1528,7 @@ $('#moreBtn').onclick = moreMenu;
 $('#addPageBtn').onclick = () => $('#addBlank').click();
 $('#shareBtn').onclick = () => exportNb(nb());
 $('#scrim').onclick = closeDrawers;
-$('#penOnly').onchange = e => { ui.penOnly = e.target.checked; applyTouchMode(); save(); };
+$('#penOnly').onchange = e => { ui.penOnly = e.target.checked; applyTouchMode(); saveUI(); };
 $('#searchIn').oninput = e => search(e.target.value);
 $('#autoTape').onclick = autoTape;
 $('#addBox').onclick = addBox;
@@ -1429,7 +1607,7 @@ document.addEventListener('keydown', e => {
     if ((e.key === 'Delete' || e.key === 'Backspace') && sel) { e.preventDefault(); selAction('del'); }
   }
 });
-$('#shapesOn').onchange = e => { ui.shapes = e.target.checked; save(); };
+$('#shapesOn').onchange = e => { ui.shapes = e.target.checked; saveUI(); };
 $('#renameNb').onclick = () => { closeDrawers(); openNbDlg('edit', nb()); };
 $('#paperBtn').onclick = () => { closeDrawers(); openNbDlg('page', nb()); };
 $('#delNb').onclick = () => trashItems([nb()]);

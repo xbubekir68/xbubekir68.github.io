@@ -117,6 +117,19 @@ Ordner: `{ id, title, color, parent, fav, changed }`. `folder` und `parent` sind
 
 `x`, `y`, `w`, `h` und `fs` beziehen sich auf die linke obere Ecke des Blocks und sind in Blockbreiten gemessen. `_t` steht für den Seitentitel, `_page` für die ganze Seite (leere Seiten).
 
+## Flüssig bleiben
+
+Große Notizbücher sind schnell einige MB. Diese Regeln halten Schreiben, Scrollen, Zoomen und das Ein- und Ausblenden der Leisten flüssig:
+
+- **Handschrift nur in Sichtweite.** Gezeichnet werden sichtbare Seiten und eine Bildschirmhöhe Vorlauf (`inkNear`), nie gezeichnete Seiten danach in Leerlaufpausen (`inkIdle`). `.page` hat `content-visibility: auto`; eine Seite mit offenem Textfeld oder Auswahl bekommt `.hot` und wird immer gerechnet.
+- **Breite ändern heißt skalieren, nicht neu zeichnen.** Der Seiteninhalt wächst mit der Seitenbreite (`cqw`). Liegt jeder Block nach dem Zoomen oder Umschalten einer Leiste genau dort, wo er bei gleichmäßiger Skalierung läge (`scaledBy`), bleibt die Zeichnung stehen und skaliert über ihre `viewBox`; nur die Trefferpunkte (`_abs`), Texte und Klebeband werden neu gesetzt. Sonst wird die Seite neu gezeichnet. Pfade liegen in den Einheiten ihrer `viewBox` (`_ink.vw`), das Verschieben mit dem Lasso rechnet darin.
+- **Ein Strich wird einmal pro Bild gezeichnet** (`requestAnimationFrame`), der Pfad wächst Stück für Stück, die Lage der Seite wird pro Geste einmal gemessen. Der gerade entstehende Strich liegt in einer eigenen Ebene (`.ink-live`).
+- **Speichern ohne Stillstand.** `localStorage.setItem` blockiert, deshalb:
+  - Das JSON jeder Seite wird gemerkt, bis sie sich ändert. Jede Änderung an Seiten läuft über `commit()` (merkt den neuen Text gleich mit) oder `save()`: `save(p)` vergisst nur Seite `p`, `save()` ohne Angabe alles. Wer eine Seite ändert, ohne eins davon aufzurufen, speichert sie nicht.
+  - Nach einer Änderung entsteht das JSON in Leerlaufpausen, nie während der Stift schreibt (`persistSoon`).
+  - Ansicht (Zoom, Leisten, Tabs, Leseposition, offenes Notizbuch) steht in `KEY:ui` und wird mit `saveUI()` gespeichert, der Stand des Abgleichs in `KEY:sync`. Umschalten und Hochladen schreiben also nur ein paar hundert Byte statt aller Notizbücher. Beim Laden gelten diese beiden vor dem großen Eintrag.
+- **Kein `backdrop-filter`** über der Seite: Weichzeichnen hinter Leisten kostet bei jedem Strich und jedem Scrollschritt.
+
 ## Noch nicht drin
 
 - MCP-Server für Claude: Notizbuch lesen, Seiten anlegen und ersetzen.

@@ -154,10 +154,11 @@ function openNotebook(id, fromHistory) {
   // Weiterlesen, wo man aufgehört hat
   const pid = ui.pos[id], el = pid && $(`.page[data-p="${CSS.escape(pid)}"]`, book);
   if (el) el.scrollIntoView({ block: 'start' }); else book.scrollTop = 0;
+  inkNear(); // die Seite an der Leseposition sofort mit Handschrift zeigen, nicht erst ein Bild später
   trackPage(); syncPageControls();
   // Zwischen Tabs wechseln ersetzt den Eintrag, damit Zurück und das Haus in die Bibliothek führen
   if (!fromHistory) history[history.state?.xnotes === 'nb' ? 'replaceState' : 'pushState']({ xnotes: 'nb', id }, '');
-  save();
+  saveUI(); // nur die Ansicht: kein Notizbuch hat sich geändert
 }
 /* Bibliothek ↔ Notizbuch: Das Cover wächst zur Seite und beim Zurückgehen wieder zum Cover (View Transitions, nur das,
    was sich bewegt, bekommt einen Namen). Ohne diese Schnittstelle blendet die neue Ansicht kurz ein, bei „Bewegung reduzieren“ gar nichts. */
@@ -197,7 +198,7 @@ function showLibrary() {
   }
   ui.view = 'lib';
   applyView();
-  save();
+  saveUI();
 }
 /* ---------- Tabs: offene Notizbücher wie bei Goodnotes ---------- */
 const XICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg>';
@@ -231,7 +232,7 @@ function closeTab(id) {
     if (next) openNotebook(next);
     else { if (ui.currentPage) ui.pos[id] = ui.currentPage; goHome(); } // letzter Tab zu: zurück in die Bibliothek
   } else renderTabs();
-  save();
+  saveUI();
 }
 $('#tabs').addEventListener('click', e => {
   const x = e.target.closest('[data-tabclose]'), b = e.target.closest('[data-tabopen]');
@@ -455,7 +456,7 @@ function newMenu() {
 }
 function sortMenu() {
   if (menuFor && menuFor.id === 'sort') { closeMenu(); return; }
-  const set = s => { ui.sort = s; save(); renderLib(); };
+  const set = s => { ui.sort = s; saveUI(); renderLib(); };
   openMenu($('#libSort'), [
     { head: 'Sortieren nach' },
     { label: 'Datum', check: ui.sort !== 'name', run: () => set('date') },

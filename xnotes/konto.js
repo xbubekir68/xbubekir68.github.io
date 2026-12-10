@@ -59,7 +59,7 @@ function switchStore(id) {
       if (n.folder in fmap) n.folder = fmap[n.folder];
       store.notebooks.push(n); moved++;
     }
-    if (moved || (guest.folders || []).length) localStorage.removeItem(GUEST_KEY);
+    if (moved || (guest.folders || []).length) dropStore(GUEST_KEY);
   }
   renderAll();
   persist(true);
@@ -192,7 +192,7 @@ async function signOut() {
   if (left && !confirm(`${left} Änderungen sind noch nicht in der Cloud (keine Verbindung?). Trotzdem abmelden? Sie bleiben auf diesem Gerät und kommen beim nächsten Anmelden hoch.`)) return;
   localStorage.removeItem(GUEST_FLAG);
   switchStore(null);
-  if (!left) localStorage.removeItem(keyFor(old)); // liegt in der Cloud, auf dem Gerät soll nichts vom Konto bleiben
+  if (!left) dropStore(keyFor(old)); // liegt in der Cloud, auf dem Gerät soll nichts vom Konto bleiben
   await (await auth()).signOut({ scope: 'local' }).catch(() => {});
   session = null;
   setSync('guest');
@@ -244,7 +244,7 @@ function sync() {
 async function syncRun() {
   await auth();
   const uidNow = session.user.id, myKey = KEY, S = store.sync, t = () => sb.from('xnotes');
-  persist(true); // offene Änderungen als „geändert“ markieren
+  if (savedEpoch !== saveEpoch) persist(true); // offene Änderungen als „geändert“ markieren
   // 1. Abholen. 30 s Puffer vor dem letzten Stand, falls ein Schreibvorgang mit früherer Serverzeit erst später fertig wurde
   const got = [];
   for (;;) {
@@ -262,7 +262,7 @@ async function syncRun() {
   if (KEY !== myKey) return;
   markDirty(); // was während des Abholens geschrieben wurde, gilt als eigene Änderung
   applyRows(got);
-  persist(true);
+  if (got.length) persist(true);
   // 2. Hochladen: Notizbücher zuerst, Seiten in Paketen bis etwa 1 MB
   const cur = rowsOf(store);
   const ids = Object.keys(S.dirty).sort((a, b) => (a[0] === 'n' ? 0 : 1) - (b[0] === 'n' ? 0 : 1));
@@ -273,7 +273,7 @@ async function syncRun() {
     if (error) throw error;
     if (KEY !== myKey) return;
     for (const r of batch) if (S.dirty[r.id] === r.updated) delete S.dirty[r.id]; // inzwischen wieder geändert: bleibt für die nächste Runde
-    localStorage.setItem(KEY, JSON.stringify(store));
+    writeSync(); // nur der Stand des Abgleichs, nicht alle Notizbücher
     batch = []; size = 0;
   };
   for (const id of ids) {
@@ -355,9 +355,11 @@ function applyRows(rows) {
 function emptyNb(id, title) { return { id, title, pages: [], color: coverColor('', id), folder: '', fav: false, trashed: 0, changed: Date.now(), cover: 'etikett', tpl: normTpl() }; }
 addEventListener('online', () => sync());
 addEventListener('offline', () => { if (session) setSync('offline'); });
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') sync(); else persist(true); }); // auch ohne Konto: die Leseposition sichern, bevor das Handy die App beendet
+// Beim Verlassen: Offenes sofort speichern, sonst nur die Ansicht (Leseposition), bevor das Handy die App beendet
+const leave = () => { if (savedEpoch !== saveEpoch) persist(true); else writeUI(); };
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') sync(); else leave(); });
 setInterval(() => { if (document.visibilityState === 'visible') sync(); }, 60000);
-addEventListener('pagehide', () => persist(true));
+addEventListener('pagehide', leave);
 
 /* ---------- Start ---------- */
 setTool('pen');
@@ -366,7 +368,7 @@ closeDrawers();
 renderAll();
 if (history.state?.xnotes === 'nb') history.replaceState(null, ''); // nach dem Neuladen steht die Bibliothek offen, nicht das Notizbuch von vorher
 setSync(syncState);
-document.fonts && document.fonts.ready.then(() => $$('.page', book).forEach(renderOverlay));
+document.fonts && document.fonts.ready.then(inkAll); // Schrift geladen: Blöcke können sich verschoben haben
 if (peekUser() || recovery || linkErr || /access_token|type=/.test(location.hash)) {
   auth().catch(e => { console.warn('xnotes: Anmeldung', e); setSync('error'); syncErr = 'Die Anmeldung ließ sich nicht laden.'; });
 } else if (!localStorage.getItem(GUEST_FLAG)) showStart();
