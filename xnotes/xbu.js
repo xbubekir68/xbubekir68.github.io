@@ -158,7 +158,7 @@ async function askNotebook(q) {
   go.disabled = true;
   try {
     const ctx = n.pages.map((p, i) => `[S. ${i + 1}]\n` + XLib.pageToMd(p)).join('\n\n---\n\n');
-    const a = await xbu('Du bist xbu und hilfst beim Lernen in der App xnotes. Antworte auf Deutsch, kurz und klar, nur aus dem Notizbuch unten. Steht die Antwort dort nicht, sag das ehrlich; einen allgemeinen Hinweis darfst du dann kurz und gekennzeichnet ergänzen. Nenne Fundstellen im Format [S. 3]. Formatierung nur mit **fett**.',
+    const a = await xbu('Du bist xbu und hilfst beim Lernen in der App xnotes. Antworte auf Deutsch, kurz und klar, nur aus dem Notizbuch unten. Steht die Antwort dort nicht, sag das ehrlich; einen allgemeinen Hinweis darfst du dann kurz und gekennzeichnet ergänzen. Nenne Fundstellen im Format [S. 3]. Formatierung nur mit **fett**. Formeln schreibst du in LaTeX, im Satz zwischen $…$, abgesetzt zwischen $$…$$, dann erscheinen sie als echte Formeln.',
       [{ text: `Notizbuch „${n.title}“:\n\n${ctx}` }, { text: 'Frage: ' + q }], 0.3, t => { const a = $('.a', item); if (a) a.textContent = t; });
     const pages = n.pages;
     const html = a.split(/\n{2,}/).map(par => '<p>' + inline(par).replace(/\n/g, '<br>') + '</p>').join('')

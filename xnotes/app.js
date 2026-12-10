@@ -350,13 +350,36 @@ function blankPage(title = '', tpl) {
 }
 
 /* ---------- Seiten darstellen ---------- */
+/* Formeln (LaTeX) wie in xbu: temml macht daraus MathML, dieselbe Datei wie in xbu. Sie lädt im Hintergrund;
+   bis dahin steht die Formel als Text da und wird danach auf allen Seiten ersetzt. Scheitert das Laden, bleibt der Text. */
+let TM = null;
+import('../xbubekir/vendor/temml.js').then(m => { TM = m.default; $$('.tex[data-tex]').forEach(upgradeTex); }, () => {});
+// $$…$$ und \[…\] abgesetzt, \(…\) und $…$ im Satz; $5 und $10 bleibt Geld (kein Leerzeichen innen am Rand, keine Ziffer nach dem schließenden $)
+const MATH = /\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\\\((.+?)\\\)|(?<![\\$])\$(?=[^\s$])([^$\n]*?[^\s\\$])\$(?!\d)/g;
+function tex(t, block) {
+  try {
+    const h = TM.renderToString(t, { displayMode: block, throwOnError: true });
+    return block ? `<span class="mblk">${h}</span>` : h;
+  } catch (e) { return null; } // kaputte Formel bleibt Text
+}
+function texHTML(src, t, block) {
+  const h = TM && tex(t, block);
+  if (h) return h;
+  if (TM) return esc(src);
+  return `<span class="tex" data-tex="${esc(t.replace(/\s+/g, ' '))}"${block ? ' data-block' : ''}>${esc(src)}</span>`;
+}
+function upgradeTex(el) {
+  const h = tex(el.dataset.tex, 'block' in el.dataset);
+  if (h) el.outerHTML = h; else el.removeAttribute('data-tex');
+}
 function inline(s) {
-  const codes = [];
-  let h = esc(s).replace(/`([^`]+)`/g, (_, c) => { codes.push(c); return `\u0000${codes.length - 1}\u0000`; });
-  h = h.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+  const keep = [], put = h => `\u0000${keep.push(h) - 1}\u0000`;
+  const t = String(s ?? '').replace(/`([^`]+)`/g, (_, c) => put(`<code>${esc(c)}</code>`))
+    .replace(MATH, (m, a, b, c, d) => put(texHTML(m, a ?? b ?? c ?? d, a != null || b != null)));
+  const h = esc(t).replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
     .replace(/==([^=]+)==/g, '<mark>$1</mark>')
     .replace(/(^|[^*\w])\*([^*\s][^*]*)\*/g, '$1<em>$2</em>');
-  return h.replace(/\u0000(\d+)\u0000/g, (_, i) => `<code>${codes[i]}</code>`);
+  return h.replace(/\u0000(\d+)\u0000/g, (_, i) => keep[i]);
 }
 function blockHTML(b) {
   const a = `class="blk %" data-b="${esc(b.id)}"`;
@@ -1138,6 +1161,14 @@ function mdToPages(md, fallbackTitle) {
       while (i < L.length && !/^\s*```/.test(L[i])) buf.push(L[i++]);
       i++; push({ type: 'code', text: buf.join('\n') }); continue;
     }
+    // Abgesetzte Formel ($$…$$ oder \[…\]) wird ein eigener Absatz, auch wenn sie über mehrere Zeilen geht
+    if ((m = l.match(/^\s*(\$\$|\\\[)/))) {
+      flush(); const end = m[1] === '$$' ? '$$' : '\\]', buf = [l.trim()];
+      let rest = l.slice(l.indexOf(m[1]) + 2);
+      i++;
+      while (!rest.includes(end) && i < L.length && !/^\s*$/.test(L[i])) { rest = L[i]; buf.push(L[i++].trim()); }
+      push({ type: 'text', text: buf.join(' ') }); continue;
+    }
     if (/^\s*>/.test(l)) {
       flush(); const buf = [];
       while (i < L.length && /^\s*>/.test(L[i])) buf.push(L[i++].replace(/^\s*>\s?/, ''));
@@ -1149,7 +1180,9 @@ function mdToPages(md, fallbackTitle) {
     if (/^\s*\|/.test(l)) {
       flush(); const rows = [];
       while (i < L.length && /^\s*\|/.test(L[i])) {
-        const row = L[i++].trim().replace(/^\||\|$/g, '').split('|').map(c => c.trim());
+        const keep = []; // | in einer Formel ($|x|$) trennt keine Zellen
+        const row = L[i++].trim().replace(/^\||\|$/g, '').replace(MATH, f => `\u0000${keep.push(f) - 1}\u0000`)
+          .split('|').map(c => c.replace(/\u0000(\d+)\u0000/g, (_, k) => keep[k]).trim());
         if (row.every(c => /^:?-{2,}:?$/.test(c))) continue;
         rows.push(row);
       }
@@ -1230,8 +1263,10 @@ Normale Absätze, kurz und verständlich.
 Codeblock
 \`\`\`
 Übung: Aufgabentext     → Schreibfläche für den Stift, Übung (6): Aufgabe → 6 Linien
+$f(x) = x^2$             → Formel im Satz, in LaTeX
+$$\\int x^n\\,dx = \\frac{x^{n+1}}{n+1} + C$$   → abgesetzte Formel, in einer eigenen Zeile
 
-Regeln: Folien zu zusammenhängenden Erklärungen umbauen, nichts erfinden, Fachbegriffe markieren, pro Seite mindestens einen Merke-Kasten und eine Übung. Wenn ich eine bestehende Seite verbessern lasse, behalte den Seitentitel exakt bei, dann ersetzt xnotes die Seite und meine Handschrift bleibt erhalten.
+Regeln: Folien zu zusammenhängenden Erklärungen umbauen, nichts erfinden, Fachbegriffe markieren, Formeln immer in LaTeX zwischen $ oder $$ (nicht als Code), pro Seite mindestens einen Merke-Kasten und eine Übung. Wenn ich eine bestehende Seite verbessern lasse, behalte den Seitentitel exakt bei, dann ersetzt xnotes die Seite und meine Handschrift bleibt erhalten.
 
 Hier ist mein Skript:
 `;

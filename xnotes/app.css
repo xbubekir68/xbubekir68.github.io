@@ -205,6 +205,10 @@ body.t-tape .page { cursor: copy; }
 .page-body .h3 { font-size: 1.05em; }
 .page-body p { margin-bottom: 0; }
 .page-body mark { background: #ffd64073; color: inherit; padding: 0 .1em; border-radius: .15em; }
+/* Formeln (MathML von temml, wie in xbu); display:block braucht nur Firefox und Safari, Chromium nimmt „block math“ aus dem style-Attribut */
+math { font-size: 1.1em; direction: ltr; }
+math.tml-display { display: block; width: 100%; }
+.mblk { display: block; overflow-x: auto; overflow-y: hidden; padding: .15em 0; }
 .callout { background: var(--acc-soft); border-radius: .65em; padding: .9em 1em; }
 .callout .ct { font-weight: 600; margin-bottom: .2em; }
 .page-body table { width: 100%; border-collapse: collapse; font-size: .9em; }
