@@ -32,7 +32,7 @@ function onSession(s) {
   if (keyFor(s?.user?.id) !== KEY) switchStore(s?.user?.id || null);
   if (s) {
     $('#start').hidden = true;
-    if ($('#authDlg').open && authMode !== 'newpw') $('#authDlg').close();
+    if ($('#authDlg').open && authMode !== 'newpw') closeDlg($('#authDlg'));
     sync();
   } else if (!localStorage.getItem(GUEST_FLAG)) showStart();
   setSync(s ? syncState === 'guest' ? 'idle' : syncState : 'guest');
@@ -99,7 +99,7 @@ function openAuth(mode, note) {
   $('#authHint').hidden = !up;
   $('#authPw').value = $('#authPw2').value = '';
   authMsg(note || '', !!note && note !== authNote);
-  if (!$('#authDlg').open) $('#authDlg').showModal();
+  openDlg($('#authDlg'));
   (np ? $('#authPw') : $('#authEmail').value ? $('#authPw') : $('#authEmail')).focus();
 }
 const authNote = 'Melde dich an, dann geht es weiter.';
@@ -128,7 +128,7 @@ async function submitAuth() {
       if (error) throw error;
       recovery = false; authMode = 'in';
       history.replaceState(null, '', location.pathname + location.search);
-      $('#authDlg').close();
+      closeDlg($('#authDlg'));
       toast('Dein neues Passwort ist gespeichert. Es gilt auch für xbu.');
       return;
     }
@@ -137,7 +137,7 @@ async function submitAuth() {
       : await a.signInWithPassword({ email: mail, password: pw });
     if (error) throw error;
     if (!data.session) { authMsg('Fast geschafft: Du bekommst gleich eine E-Mail. Tipp auf den Link darin, dann bist du angemeldet.'); return; }
-    $('#authDlg').close();
+    closeDlg($('#authDlg'));
     toast('Angemeldet. Deine Notizbücher werden abgeglichen.');
   } catch (e) {
     authMsg(authError(e), true);
@@ -154,7 +154,7 @@ async function forgot() {
 $('#authForm').onsubmit = e => { e.preventDefault(); submitAuth(); };
 $('#authForgot').onclick = forgot;
 $('#authSwitch').onclick = () => openAuth(authMode === 'up' ? 'in' : 'up');
-$('#authClose').onclick = () => $('#authDlg').close();
+$('#authClose').onclick = () => closeDlg($('#authDlg'));
 
 /* ---------- Konto-Fenster ---------- */
 function openAccount() {
@@ -172,19 +172,19 @@ function openAccount() {
       <p class="muted small">Deine Notizbücher liegen nur auf diesem Gerät. Mit einem Konto sind sie auf allen Geräten da, und xbu kann für dich gestalten und antworten. Beim Anmelden kommen sie mit ins Konto.</p>
       <div class="dlg-btns"><button class="chip" type="button" data-acct="start">Startseite</button><button class="chip" type="button" data-acct="up">Konto erstellen</button><button class="chip primary" type="button" data-acct="in">Anmelden</button></div>`;
   }
-  if (!$('#acctDlg').open) $('#acctDlg').showModal();
+  openDlg($('#acctDlg'));
 }
 $('#status').onclick = openAccount;
 $('#acctDlg').addEventListener('click', async e => {
   const b = e.target.closest('[data-acct]');
-  if (e.target === $('#acctDlg')) { $('#acctDlg').close(); return; } // Klick neben das Fenster
+  if (e.target === $('#acctDlg')) { closeDlg($('#acctDlg')); return; } // Klick neben das Fenster
   if (!b) return;
   const a = b.dataset.acct;
-  if (a === 'close') $('#acctDlg').close();
+  if (a === 'close') closeDlg($('#acctDlg'));
   else if (a === 'sync') { b.disabled = true; await sync(); openAccount(); }
-  else if (a === 'out') { $('#acctDlg').close(); signOut(); }
-  else if (a === 'start') { $('#acctDlg').close(); showStart(); }
-  else { $('#acctDlg').close(); openAuth(a); }
+  else if (a === 'out') { closeDlg($('#acctDlg')); signOut(); }
+  else if (a === 'start') { closeDlg($('#acctDlg')); showStart(); }
+  else { closeDlg($('#acctDlg')); openAuth(a); }
 });
 async function signOut() {
   await sync(); // offene Änderungen noch hochladen

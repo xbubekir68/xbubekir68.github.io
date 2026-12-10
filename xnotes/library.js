@@ -159,6 +159,33 @@ function openNotebook(id, fromHistory) {
   if (!fromHistory) history[history.state?.xnotes === 'nb' ? 'replaceState' : 'pushState']({ xnotes: 'nb', id }, '');
   save();
 }
+/* Bibliothek ↔ Notizbuch: Das Cover wächst zur Seite und beim Zurückgehen wieder zum Cover (View Transitions, nur das,
+   was sich bewegt, bekommt einen Namen). Ohne diese Schnittstelle blendet die neue Ansicht kurz ein, bei „Bewegung reduzieren“ gar nichts. */
+const inView = el => { const r = el.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight && r.width > 0; };
+function morphView(from, update, findTo, fallback) {
+  if (calm.matches) { update(); return; }
+  if (!document.startViewTransition) { update(); play(fallback(), [{ opacity: 0 }, { opacity: 1 }], 220); return; }
+  let to = null;
+  if (from) from.style.viewTransitionName = 'nb-zoom';
+  const vt = document.startViewTransition(() => {
+    if (from) from.style.viewTransitionName = '';
+    update();
+    to = findTo();
+    if (to) to.style.viewTransitionName = 'nb-zoom';
+  });
+  vt.finished.catch(() => {}).finally(() => { if (to) to.style.viewTransitionName = ''; });
+}
+const pageEl = pid => pid ? $(`.page[data-p="${CSS.escape(pid)}"]`, book) : null;
+function zoomOpen(thumb, id) {
+  morphView($('.art > :first-child', thumb), () => openNotebook(id), () => pageEl(ui.pos[id]) || $('.page', book), () => $('.layout'));
+}
+function zoomHome() {
+  const n = nb();
+  morphView(pageEl(ui.currentPage), showLibrary, () => {
+    const c = n !== NONE && $(`.item[data-key="nb:${CSS.escape(n.id)}"] .art > :first-child`, $('#libGrid'));
+    return c && inView(c) ? c : null;
+  }, () => $('#lib'));
+}
 function showLibrary() {
   if (editing) finishText();
   clearSel(); closeDrawers();
@@ -225,11 +252,11 @@ function tabAddMenu() {
 }
 $('#tabAdd').onclick = tabAddMenu;
 
-function goHome() { if (history.state?.xnotes === 'nb') history.back(); else showLibrary(); }
+function goHome() { if (history.state?.xnotes === 'nb') history.back(); else zoomHome(); }
 addEventListener('popstate', e => {
   const st = e.state, n = st?.xnotes === 'nb' ? nbById(st.id) : null;
   if (n && !n.trashed) { if (ui.view !== 'nb' || store.current !== n.id) openNotebook(n.id, true); }
-  else if (ui.view === 'nb') showLibrary();
+  else if (ui.view === 'nb') { if (e.hasUAVisualTransition) showLibrary(); else zoomHome(); } // Wischgeste: Der Browser zeigt schon seine eigene Bewegung
 });
 // Ordner für ein neues Notizbuch: der offene Ordner der Bibliothek, sonst der Ordner des offenen Notizbuchs
 function targetFolder() {
@@ -240,6 +267,7 @@ function goFolder(id) {
   lib.view = 'docs'; lib.folder = id; endSelect(false); clearSearch(false);
   renderLib();
   $('#libMain').scrollTop = 0;
+  rise($('#libGrid'), 260);
 }
 
 /* ---------- Anlegen, ändern, verschieben, löschen ---------- */
@@ -333,10 +361,10 @@ function deleteForever(list, asked) {
 }
 
 /* ---------- Menüs ---------- */
-let menuFor = null;
+let menuFor = null, menuOut = null;
 // items: { label, run, danger, check } · { sep: true } · { head } · { colors, current, run }
 function openMenu(anchor, items, at, id) {
-  closeMenu();
+  closeMenu(true);
   const m = $('#menu');
   m.innerHTML = items.map((it, i) => it.sep ? '<div class="m-sep" role="separator"></div>'
     : it.head ? `<div class="m-head">${esc(it.head)}</div>`
@@ -350,16 +378,25 @@ function openMenu(anchor, items, at, id) {
   x = Math.max(10, Math.min(x, vw - mw - 10));
   y = Math.max(10, Math.min(y, vh - mh - 10));
   Object.assign(m.style, { left: x + 'px', top: y + 'px' });
+  // klappt vom Anker aus auf: oben oder unten, waagrecht auf seiner Mitte
+  m.style.transformOrigin = at ? `${at.x - x}px ${at.y - y}px` : `${Math.round(r.left + r.width / 2 - x)}px ${y < r.top ? '100%' : '0'}`;
+  play(m, [{ opacity: 0, transform: 'scale(.96)' }, { opacity: 1, transform: 'none' }], 180);
   menuFor = { anchor, id };
   anchor.setAttribute('aria-expanded', 'true');
   ($('[data-mi]', m) || m).focus({ preventScroll: true });
 }
-function closeMenu() {
+// now: ohne Ausblenden, etwa wenn gleich ein anderes Menü an seine Stelle tritt
+function closeMenu(now) {
   const m = $('#menu');
   if (!m || m.hidden) return;
-  m.hidden = true;
   if (menuFor) { menuFor.anchor.setAttribute('aria-expanded', 'false'); }
   menuFor = null;
+  const gone = () => { menuOut?.cancel(); menuOut = null; m.hidden = true; m.style.pointerEvents = ''; };
+  if (menuOut) { if (now) gone(); return; } // blendet schon aus
+  const a = !now && play(m, [{ opacity: 1 }, { opacity: 0, transform: 'scale(.98)' }], 120, { easing: EASE_IN, fill: 'forwards' });
+  if (!a) { gone(); return; }
+  menuOut = a; m.style.pointerEvents = 'none';
+  a.onfinish = () => { if (menuOut === a) gone(); };
 }
 $('#menu').addEventListener('click', e => {
   const b = e.target.closest('[data-mi]');
@@ -436,7 +473,7 @@ function askName(o, cb) {
   $('#nameIn').value = o.value;
   $('#nameSw').innerHTML = COVERS.map(([c, name]) => `<button type="button" role="radio" aria-checked="${c === o.color}" aria-label="${name}" style="--c:${c}" data-swatch="${c}"></button>`).join('');
   namePreview();
-  $('#nameDlg').showModal();
+  openDlg($('#nameDlg'));
   $('#nameIn').focus(); $('#nameIn').select();
 }
 function namePreview() {
@@ -462,11 +499,11 @@ $('#nameForm').onsubmit = e => {
   e.preventDefault();
   const title = $('#nameIn').value.trim();
   if (!title) { $('#nameIn').focus(); return; }
-  $('#nameDlg').close();
+  closeDlg($('#nameDlg'));
   const cb = nameCb; nameCb = null;
   if (cb) cb(title, nameColor);
 };
-$('#nameCancel').onclick = () => { nameCb = null; $('#nameDlg').close(); };
+$('#nameCancel').onclick = () => { nameCb = null; closeDlg($('#nameDlg')); };
 
 /* ---------- Dialog: Notizbuch anlegen, Umschlag und Papier (wie in Goodnotes) ---------- */
 // mode: 'new' = neues Notizbuch, 'edit' = Titel, Umschlag und Papier eines Notizbuchs, 'page' = Papier der aktuellen Seite
@@ -491,7 +528,7 @@ function openNbDlg(mode, n) {
   $('#nbDlg').classList.toggle('page-mode', mode === 'page');
   renderNbDlg();
   $('#nbPane').scrollTop = 0;
-  $('#nbDlg').showModal();
+  openDlg($('#nbDlg'));
   // auf Touchgeräten nicht gleich die Tastatur öffnen: sie würde die Vorlagen verdecken
   const sel = $('#nbPane [aria-checked="true"]');
   if (mode !== 'page' && !matchMedia('(pointer: coarse)').matches) $('#nbName').focus();
@@ -572,13 +609,13 @@ $('#nbDlg').addEventListener('keydown', e => { // Pfeiltasten in Vorlagen und Fa
   e.preventDefault();
   list[(i + (e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : -1) + list.length) % list.length].click();
 });
-$('#nbCancel').onclick = () => $('#nbDlg').close();
+$('#nbCancel').onclick = () => closeDlg($('#nbDlg'));
 $('#nbAllPages').onclick = () => applyNbDlg(true);
 $('#nbForm').onsubmit = e => { e.preventDefault(); applyNbDlg(false); };
 function applyNbDlg(allPages) {
   const t = { ...nbd.tpl }, n = nbd.nb;
   const title = nbdTitle();
-  $('#nbDlg').close();
+  closeDlg($('#nbDlg'));
   if (nbd.mode === 'new') {
     ui.tpl = t; // das nächste Notizbuch beginnt mit demselben Papier
     const nn = normNotebook({ id: uid(), title, color: nbd.color, cover: nbd.cover, tpl: t, folder: targetFolder(), pages: [blankPage('', t)] });
@@ -624,14 +661,14 @@ function openMove(list) {
   walk('', 1);
   $('#moveTree').innerHTML = rows.join('');
   markMove();
-  $('#moveDlg').showModal();
+  openDlg($('#moveDlg'));
   ($(`[data-to="${CSS.escape(moveTarget)}"]`, $('#moveTree')) || $('[data-to]', $('#moveTree'))).focus();
 }
 function markMove() { $$('[data-to]', $('#moveTree')).forEach(b => b.setAttribute('aria-checked', String(b.dataset.to === moveTarget))); }
 $('#moveTree').addEventListener('click', e => { const b = e.target.closest('[data-to]'); if (b) { moveTarget = b.dataset.to; markMove(); } });
 $('#moveTree').addEventListener('dblclick', e => { if (e.target.closest('[data-to]')) $('#moveForm').requestSubmit(); });
-$('#moveForm').onsubmit = e => { e.preventDefault(); $('#moveDlg').close(); moveItems(moveList, moveTarget); };
-$('#moveCancel').onclick = () => $('#moveDlg').close();
+$('#moveForm').onsubmit = e => { e.preventDefault(); closeDlg($('#moveDlg')); moveItems(moveList, moveTarget); };
+$('#moveCancel').onclick = () => closeDlg($('#moveDlg'));
 
 /* ---------- Auswählen ---------- */
 function startSelect() { lib.select = true; lib.picked.clear(); closeMenu(); renderLib(); }
@@ -642,8 +679,9 @@ function endSelect(render = true) {
 }
 const pickedItems = () => [...lib.picked].map(byKey).filter(Boolean);
 function renderSelBar() {
-  const bar = $('#libSelBar');
+  const bar = $('#libSelBar'), was = bar.hidden;
   bar.hidden = !lib.select;
+  if (was && lib.select) play(bar, [{ opacity: 0, transform: 'translate(-50%, 12px)' }, { opacity: 1, transform: 'translate(-50%, 0)' }], 300);
   $('#lib').classList.toggle('has-selbar', lib.select);
   if (!lib.select) return;
   const n = lib.picked.size, trash = lib.view === 'trash' && !lib.q.trim();
@@ -693,11 +731,11 @@ $('#lib').addEventListener('click', e => {
     if (!x) return;
     if (isFolder(x)) goFolder(x.id);
     else if (x.trashed) itemMenu(d.open, t);
-    else openNotebook(x.id);
+    else zoomOpen(t, x.id);
   }
   else if (d.menu) itemMenu(d.menu, t);
   else if (d.crumb != null) goFolder(d.crumb);
-  else if (d.libview) { lib.view = d.libview; lib.folder = ''; endSelect(false); clearSearch(false); renderLib(); $('#libMain').scrollTop = 0; }
+  else if (d.libview) { lib.view = d.libview; lib.folder = ''; endSelect(false); clearSearch(false); renderLib(); $('#libMain').scrollTop = 0; rise($('#libGrid'), 260); }
   else if (d.do === 'newNb') newNotebook();
   else if (d.do === 'newFd') newFolder();
   else if (d.do === 'xbu') openXbu();

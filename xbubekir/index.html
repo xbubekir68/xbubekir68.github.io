@@ -20,6 +20,8 @@
 --hov:rgba(255,255,255,.05);--sel:rgba(255,255,255,.085);
 --acc:#7c3aed;--acch:#8b4cf7;--acc2:#a78bfa;--acct:rgba(139,92,246,.22);--on:#fff;--bad:#f2a091;--badl:rgba(242,160,145,.07);
 --col:720px;--pad:32px;--sw:264px;
+/* Bewegung, gleich in xnotes: abbremsend für Erscheinen, beschleunigend für Verschwinden; kurz (Drücken), mittel (Hinweise, Menüs), lang (Fenster, Wechsel) */
+--ease-out:cubic-bezier(.22,1,.36,1);--ease-in:cubic-bezier(.4,0,1,1);--t1:.12s;--t2:.22s;--t3:.34s;
 --sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
 --ar:"Geeza Pro","Noto Naskh Arabic","Sakkal Majalla","Segoe UI","Noto Sans Arabic",Tahoma,sans-serif;color-scheme:dark}
 *,*::before,*::after{box-sizing:border-box}
@@ -44,6 +46,7 @@ noscript{position:fixed;left:0;right:0;bottom:0;z-index:9;background:var(--raise
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .ib{display:grid;place-items:center;width:40px;height:40px;flex:none;border:0;border-radius:10px;background:none;color:var(--soft);transition:background-color .15s,color .15s}
 .ib:hover{background:var(--hov);color:var(--ink)}
+.ib:active,.newb:active,.sb:active,.mini:active,.brain:active,.lst li:active,.bm:active{background:var(--sel);transition-duration:0s} /* Drücken antwortet sofort, Loslassen klingt aus */
 .ib svg{width:20px;height:20px}
 /* Seitenleiste am PC: Neuer Chat, Suche, Chats */
 .side{display:flex;flex-direction:column;min-height:0;padding:10px 8px 8px;background:var(--side);border-right:1px solid var(--line)}
@@ -63,7 +66,7 @@ noscript{position:fixed;left:0;right:0;bottom:0;z-index:9;background:var(--raise
 .lst h3{margin:18px 10px 6px;font-size:12px;font-weight:500;color:var(--mute)}
 .lst h3:first-child{margin-top:8px}
 .lst ul{list-style:none;margin:0;padding:0}
-.lst li{display:flex;align-items:center;border-radius:8px}
+.lst li{display:flex;align-items:center;border-radius:8px;transition:background-color var(--t1)}
 .lst li+li{margin-top:1px}
 .lst li:hover{background:var(--hov)}
 .lst li.on{background:var(--sel)}
@@ -71,7 +74,7 @@ noscript{position:fixed;left:0;right:0;bottom:0;z-index:9;background:var(--raise
 .lst .open b{display:block;font-size:14px;font-weight:400;color:var(--soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .lst li:hover .open b,.lst li.on .open b{color:var(--ink)}
 .lst .open small{display:none}
-.lst .del{width:30px;height:30px;margin-right:3px;border-radius:7px;color:var(--mute);opacity:0}
+.lst .del{width:30px;height:30px;margin-right:3px;border-radius:7px;color:var(--mute);opacity:0;transition:opacity var(--t1),background-color .15s,color .15s}
 .lst li:hover .del,.lst li.on .del,.lst .del:focus-visible{opacity:1}
 .lst .del:hover{color:var(--bad);background:var(--badl)}
 .lst .del svg{width:16px;height:16px}
@@ -163,8 +166,12 @@ math.tml-display{display:block;width:100%}
 .think .md{border-inline-start:2px solid var(--line2);padding:4px 0 2px 14px;margin-top:6px}
 .tool{display:flex;gap:8px;align-items:center;font-size:14px;color:var(--mute);margin:0 0 12px}
 .tool svg{width:16px;height:16px;flex:none}
-.wait{animation:pulse 1.6s ease-in-out infinite}
-@keyframes pulse{50%{opacity:.55}}
+/* Warten: ein ruhiger Lichtstreif läuft über den Text, statt dass er blinkt */
+.tool.wait{width:fit-content}
+@media (prefers-reduced-motion:no-preference){
+  .wait{color:transparent;background:linear-gradient(100deg,var(--mute) 0 38%,var(--ink) 50%,var(--mute) 62% 100%) 0 0/260% 100%;-webkit-background-clip:text;background-clip:text;animation:shine 2.2s linear infinite}
+}
+@keyframes shine{from{background-position:100% 0}to{background-position:-160% 0}}
 .src{font-size:14px;margin-top:16px;padding-top:12px;border-top:1px solid var(--line)}
 .src b{font-weight:600;color:var(--soft)}
 .src ol{margin:4px 0 0;padding-inline-start:1.4em}
@@ -179,6 +186,7 @@ math.tml-display{display:block;width:100%}
 .mini svg{width:16px;height:16px;flex:none}
 .acts-a .by{display:inline-flex;align-items:center;min-height:32px;padding:0 9px;color:var(--mute);font-size:12px} /* welches Gehirn antwortete, nur in Chats mit Wechsel */
 .mini:hover{background:var(--hov);color:var(--ink)}
+.mini.ok{color:var(--ink)}.mini.ok svg{color:var(--acc2)}
 @media (hover:hover) and (pointer:fine){.msg.a:not(:has([data-again])) .acts-a{opacity:0;transition:opacity .15s}.msg.a:hover .acts-a,.msg.a:focus-within .acts-a{opacity:1}}
 .err{background:var(--badl);border:1px solid rgba(242,160,145,.2);color:#f6d2ca;border-radius:12px;padding:12px 14px;margin-top:20px;font-size:15px}
 .err p{margin:0}
@@ -202,8 +210,8 @@ body.nokey .dock{display:none}
 .brain svg{width:15px;height:15px;flex:none}
 .brain .gl{display:inline-flex;color:var(--mute)}
 .brain .gl svg{width:14px;height:14px}
-.send{flex:none;display:grid;place-items:center;width:36px;height:36px;border:0;border-radius:10px;background:var(--acc);color:var(--on);transition:background-color .15s,color .15s,transform .12s cubic-bezier(.16,1,.3,1)}
-.send:active:not(:disabled){transform:scale(.93)}
+.send{flex:none;display:grid;place-items:center;width:36px;height:36px;border:0;border-radius:10px;background:var(--acc);color:var(--on);transition:background-color .2s,color .2s,transform .3s var(--ease-out)}
+.send:active:not(:disabled){transform:scale(.9);transition-duration:.06s}
 .send:hover:not(:disabled){background:var(--acch)}
 .send:disabled{cursor:default;background:var(--raise2);color:var(--mute)}
 .send.stop{background:var(--ink);color:var(--bg)}
@@ -214,13 +222,20 @@ body.nokey .dock{display:none}
 .pic img{display:block;width:56px;height:56px;object-fit:cover;border:1px solid var(--line2);border-radius:10px}
 .pic button{position:absolute;top:-8px;right:-8px;display:grid;place-items:center;width:24px;height:24px;border:1px solid var(--line2);border-radius:50%;background:var(--raise2);color:var(--ink)}
 .pic button svg{width:12px;height:12px}
-.down{position:absolute;left:50%;bottom:calc(100% + 10px);display:grid;place-items:center;width:36px;height:36px;margin-left:-18px;border:1px solid var(--line2);border-radius:50%;background:var(--raise);color:var(--soft);box-shadow:0 4px 14px rgba(0,0,0,.35)}
+.down{position:absolute;left:50%;bottom:calc(100% + 10px);display:grid;place-items:center;width:36px;height:36px;margin-left:-18px;border:1px solid var(--line2);border-radius:50%;background:var(--raise);color:var(--soft);box-shadow:0 4px 14px rgba(0,0,0,.35);
+  opacity:0;visibility:hidden;transform:translateY(6px) scale(.9);transition:opacity var(--t1) var(--ease-in),transform var(--t2) var(--ease-in),visibility 0s var(--t2),color .15s}
+.down.on{opacity:1;visibility:visible;transform:none;transition:opacity var(--t2) var(--ease-out),transform var(--t3) var(--ease-out),visibility 0s,color .15s}
 .down:hover{color:var(--ink)}
 .down svg{width:18px;height:18px}
-.toast{position:fixed;left:50%;bottom:calc(120px + env(safe-area-inset-bottom));z-index:30;max-width:calc(100% - 32px);padding:10px 16px;border:1px solid var(--line2);border-radius:10px;background:var(--raise2);color:var(--ink);font-size:14px;box-shadow:0 10px 30px rgba(0,0,0,.45);transform:translateX(-50%)}
+.toast{position:fixed;left:50%;bottom:calc(120px + env(safe-area-inset-bottom));z-index:30;max-width:calc(100% - 32px);padding:10px 16px;border:1px solid var(--line2);border-radius:12px;background:var(--raise2);color:var(--ink);font-size:14px;box-shadow:0 10px 30px rgba(0,0,0,.45);
+  opacity:0;visibility:hidden;transform:translate(-50%,10px) scale(.97);transition:opacity var(--t2) var(--ease-in),transform var(--t2) var(--ease-in),visibility 0s var(--t2);pointer-events:none}
+.toast.on{opacity:1;visibility:visible;transform:translate(-50%,0);transition:opacity var(--t2) var(--ease-out),transform var(--t3) var(--ease-out),visibility 0s}
 .upd{position:fixed;left:50%;top:calc(10px + env(safe-area-inset-top));z-index:31;display:flex;align-items:center;gap:12px;max-width:calc(100% - 32px);padding:6px 6px 6px 16px;border:1px solid var(--line2);border-radius:12px;background:var(--raise2);color:var(--ink);font-size:14px;box-shadow:0 10px 30px rgba(0,0,0,.45);transform:translateX(-50%);white-space:nowrap}
 .upd button{min-height:36px;padding:6px 14px;border:0;border-radius:8px;background:var(--acc);color:var(--on);font:inherit;font-weight:600;cursor:pointer}
 .upd button:hover{background:var(--acch)}
+.upd button{transition:background-color .15s,transform .3s var(--ease-out)}.upd button:active{transform:scale(.96);transition-duration:.06s}
+@media (prefers-reduced-motion:no-preference){.upd:not([hidden]){animation:drop var(--t3) var(--ease-out)}}
+@keyframes drop{from{opacity:0;transform:translate(-50%,-12px)}}
 /* Anmelden und Einrichten */
 #log>.setup{max-width:460px}
 .setup{margin-top:8vh;background:var(--raise);border:1px solid var(--line);border-radius:16px;padding:28px 24px 24px}
@@ -239,7 +254,8 @@ body.nokey .dock{display:none}
 .setup .forgot{display:block;min-height:44px;margin:2px 0 -10px auto;font-size:14px}
 .alts div{display:flex;flex-direction:column;align-items:flex-start}
 .alts .linkbtn{min-height:44px;text-align:left}
-.btn{min-height:42px;border:0;border-radius:10px;background:var(--acc);color:var(--on);padding:10px 18px;font-size:15px;font-weight:600;transition:background-color .15s}
+.btn{min-height:42px;border:0;border-radius:10px;background:var(--acc);color:var(--on);padding:10px 18px;font-size:15px;font-weight:600;transition:background-color .15s,transform .3s var(--ease-out)}
+.btn:active:not(:disabled){transform:scale(.97);transition-duration:.06s}
 .btn:hover{background:var(--acch)}
 .btn:disabled{opacity:.5;cursor:default}
 .btn.alt{background:none;color:var(--ink);box-shadow:inset 0 0 0 1px var(--line2)}
@@ -343,7 +359,8 @@ label.chk{display:flex;align-items:center;gap:10px;min-height:44px;font-weight:4
 #dBrain{background:var(--side)}
 .mh{position:relative;display:flex;align-items:center;min-height:48px;margin:0 0 14px}
 .mh h2{position:absolute;inset:0 56px;display:grid;place-items:center;margin:0;font-size:17px;font-weight:600;letter-spacing:-.01em;pointer-events:none}
-.rb{display:grid;place-items:center;width:44px;height:44px;border:1px solid var(--line);border-radius:50%;background:var(--raise);color:var(--ink);transition:background-color .15s}
+.rb{display:grid;place-items:center;width:44px;height:44px;border:1px solid var(--line);border-radius:50%;background:var(--raise);color:var(--ink);transition:background-color .15s,transform .3s var(--ease-out)}
+.rb:active{transform:scale(.92);transition-duration:.06s}
 .rb:hover{background:var(--raise2)}
 .rb svg{width:20px;height:20px}
 .gcard{display:block;width:100%;margin:0 0 12px;padding:0 16px;border:0;border-radius:18px;background:var(--raise);color:var(--ink);text-align:left}
@@ -358,7 +375,9 @@ label.chk{display:flex;align-items:center;gap:10px;min-height:44px;font-weight:4
 .bm .ck svg{width:24px;height:24px}
 .bm[aria-current] .ck,.bm[aria-pressed=true] .ck{opacity:1}
 @media (hover:hover){.bm:hover b{color:#fff}.grow:hover{background:#2e2d34}}
-.grow{display:flex;align-items:center;gap:10px;min-height:60px}
+.grow{display:flex;align-items:center;gap:10px;min-height:60px;transition:background-color .15s}
+button.grow:active{background:#323138;transition-duration:0s}
+.bm b,.bm .ck{transition:color .15s,opacity .2s}
 .grow .gl{flex:1;font-size:17px;font-weight:500;letter-spacing:-.01em}
 .grow .gv{font-size:16px;color:var(--soft)}
 .grow .cr{width:20px;height:20px;flex:none;color:var(--mute)}
@@ -373,6 +392,11 @@ label.chk{display:flex;align-items:center;gap:10px;min-height:44px;font-weight:4
 .seg button{min-height:38px;border:0;border-radius:9px;background:none;color:var(--soft);font-size:14px;transition:background-color .15s,color .15s}
 .seg button:hover{color:var(--ink)}
 .seg button[aria-pressed=true]{background:var(--raise2);color:var(--ink);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.3)}
+/* Gleitende Markierung: app.js (segThumbs) legt sie unter den gewählten Abschnitt; dann trägt nur sie Fläche und Schatten */
+.seg{position:relative}
+.seg>.thumb{position:absolute;left:0;top:0;border-radius:9px;background:var(--raise2);box-shadow:0 1px 2px rgba(0,0,0,.3);pointer-events:none;transition:transform var(--t3) var(--ease-out),width var(--t3) var(--ease-out),opacity var(--t1)}
+.seg.slide button{position:relative;z-index:1}
+.seg.slide button[aria-pressed=true]{background:none;box-shadow:none}
 .seg button:disabled{opacity:.45;cursor:default;background:none}
 /* Sprachmodus: ganzer Bildschirm, in der Mitte der Kreis; Zustand steht in data-state (listen, think, speak, pause, error) */
 .voice{margin:0;width:100%;max-width:100%;height:100dvh;max-height:100dvh;border:0;border-radius:0;background:radial-gradient(130% 60% at 50% 105%,#26232d,var(--bg) 62%)}
@@ -400,17 +424,23 @@ label.chk{display:flex;align-items:center;gap:10px;min-height:44px;font-weight:4
 .vhint{margin:0;padding:0 max(24px,env(safe-area-inset-right)) calc(14px + env(safe-area-inset-bottom)) max(24px,env(safe-area-inset-left));text-align:center}
 .vhint:empty{display:none}
 @media (prefers-reduced-motion:no-preference){
-  dialog[open]{animation:pop .18s cubic-bezier(.2,.8,.3,1)}
-  .sheet[open]{animation:slide .26s cubic-bezier(.16,1,.3,1)}
-  dialog[open]::backdrop{animation:fade .22s ease-out}
+  dialog[open]{animation:pop var(--t2) var(--ease-out)}
+  .sheet[open]{animation:slide .3s var(--ease-out)}
+  dialog[open]::backdrop{animation:fade var(--t2) ease-out}
+  /* Schließen (app.js, shut): kurz und beschleunigend, damit das Fenster nicht im Weg steht */
+  dialog[open].out{animation:popOut .16s var(--ease-in) forwards}
+  dialog[open].out::backdrop{animation:fadeOut .18s ease-in forwards}
 }
 @keyframes fade{from{opacity:0}}
+@keyframes fadeOut{to{opacity:0}}
+@keyframes popOut{to{opacity:0;transform:translateY(4px) scale(.985)}}
+@keyframes sink{to{transform:translateY(100%)}}
 /* Wischen (app.js): Während des Ziehens steuert das Skript Lage und Abdunkeln, eingebaute Einblende-Bewegungen sind dann aus */
 .sheet,.pick{will-change:transform}
 dialog.dragged,dialog.drag::backdrop{animation:none!important}
 dialog.snap::backdrop{transition:opacity .24s ease-out}
 .sheet.drag .lst{overflow:hidden}
-@keyframes pop{from{opacity:0;transform:translateY(6px) scale(.99)}}
+@keyframes pop{from{opacity:0;transform:translateY(8px) scale(.98)}}
 @keyframes slide{from{transform:translateX(-100%)}}
 @keyframes rise{from{transform:translateY(100%)}}
 @media (prefers-reduced-motion:reduce){.wait{animation:none}}
@@ -448,7 +478,8 @@ dialog.snap::backdrop{transition:opacity .24s ease-out}
   .recent h3{margin:0 4px 8px;font-size:13px;font-weight:500;color:var(--mute)}
   .recent ul{list-style:none;margin:0;padding:0;display:grid;gap:6px}
   .recent .open{display:block;width:100%;min-height:56px;padding:9px 14px;border:1px solid var(--line);border-radius:12px;background:none;text-align:left}
-  .recent .open{transition:border-color .15s,background-color .15s}
+  .recent .open{transition:border-color .15s,background-color .15s,transform .3s var(--ease-out)}
+  .recent .open:active{transform:scale(.985);transition-duration:.06s}
   .recent .open:hover,.recent .open:active{border-color:var(--line2);background:var(--hov)}
   .recent .open b{display:block;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .recent .open small{display:block;font-size:12.5px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -464,7 +495,11 @@ dialog.snap::backdrop{transition:opacity .24s ease-out}
   .dscroll{padding-inline:16px}.dfoot{padding-inline:16px}
   .dfoot .btn{flex:1}
 }
-@media (max-width:899px) and (prefers-reduced-motion:no-preference),(max-height:540px) and (pointer:coarse) and (prefers-reduced-motion:no-preference){.pick[open]{animation:rise .24s cubic-bezier(.2,.8,.3,1)}}
+@media (max-width:899px) and (prefers-reduced-motion:no-preference),(max-height:540px) and (pointer:coarse) and (prefers-reduced-motion:no-preference){
+  .pick[open]{animation:rise .32s var(--ease-out)}
+  #dSet[open]{animation:rise .38s var(--ease-out)} /* Einstellungen am Handy: als Blatt von unten, wie am iPhone */
+  #dSet[open].out{animation:sink .26s var(--ease-in) forwards}
+}
 @media (max-height:540px) and (pointer:coarse){
   .top{height:44px}
   .hello .mark{display:none}.hello .hi{margin-top:0;font-size:21px}.recent{margin-top:14px}
@@ -508,7 +543,7 @@ dialog.snap::backdrop{transition:opacity .24s ease-out}
   </header>
   <main id="log" aria-label="Gespräch"></main>
   <div class="dock">
-    <button id="bDown" class="down" type="button" aria-label="Zum Ende des Gesprächs" title="Nach unten" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg></button>
+    <button id="bDown" class="down" type="button" aria-label="Zum Ende des Gesprächs" title="Nach unten"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg></button>
     <form id="composer" class="composer">
       <div id="pics" class="pics" hidden></div>
       <label class="sr" for="inp">Nachricht an xbubekir</label>

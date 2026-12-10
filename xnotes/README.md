@@ -76,8 +76,8 @@ Aufgebaut wie bei Goodnotes:
 | Datei | Inhalt |
 | --- | --- |
 | `index.html` | Startseite, Bibliothek, App, Dialoge |
-| `app.css` | Stile in den Farben von xbu |
-| `app.js` | Seiten, Zeichnen, Werkzeuge, Speichern |
+| `app.css` | Stile in den Farben und mit den Bewegungs-Tokens von xbu (`--ease-out`, `--t1` bis `--t3`, siehe `xbubekir/DESIGN.md`, Abschnitt Motion) |
+| `app.js` | Seiten, Zeichnen, Werkzeuge, Speichern. Oben die gemeinsamen Bausteine: `play`/`rise` (Bewegung), `openDlg`/`closeDlg` (Fenster mit Ausblenden; immer diese statt `showModal`/`close` nehmen), `segThumb` (gleitende Markierung) |
 | `library.js` | Bibliothek: Ordner, Notizbücher, Favoriten, Papierkorb, Wechsel ins Notizbuch |
 | `lib.js` | Reine Helfer: Formerkennung, Lasso, `.pptx` lesen, Seite als Markdown. Test: `node xnotes/lib.test.mjs` |
 | `xbu.js` | KI: gestalten, verbessern, fragen |

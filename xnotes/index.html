@@ -11,7 +11,7 @@
   <meta name="apple-mobile-web-app-title" content="xnotes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Crect x='3' y='3' width='22' height='22' rx='6' fill='%237c3aed'/%3E%3Cpath d='M9 9l10 10M19 9L9 19' stroke='%23fff' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="./app.css?v=9">
+  <link rel="stylesheet" href="./app.css?v=10">
 </head>
 <body class="t-pen">
   <!-- Startseite: ohne Anmeldung und ohne Gastmodus -->
@@ -150,12 +150,13 @@
       </section>
       <section>
         <h2>Quellen</h2>
-        <button class="ghost-btn xbu-btn" id="xbuBtn">Mit xbu gestalten</button>
-        <label class="ghost-btn file">
-          + Datei hochladen (PDF, Folien, Foto, Text)
-          <input type="file" id="fileIn" accept=".pdf,.pptx,.md,.markdown,.txt,.json,image/*,application/pdf,text/markdown,text/plain,application/json">
-        </label>
-        <button class="ghost-btn" id="pasteBtn">+ Markdown einfügen</button>
+        <div class="rows">
+          <button class="row-btn xbu-row" id="xbuBtn" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4.5" y="3.5" width="15" height="17" rx="2"/><path d="M8 8h8M8 11.5h5"/><rect x="8" y="14.5" width="8" height="2.5" rx="1"/></svg><span>Mit xbu gestalten</span></button>
+          <label class="row-btn file"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M7.5 8.5L12 4l4.5 4.5M5 14v4.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V14"/></svg><span>Datei hochladen<small>PDF, Folien, Foto, Text</small></span>
+            <input type="file" id="fileIn" accept=".pdf,.pptx,.md,.markdown,.txt,.json,image/*,application/pdf,text/markdown,text/plain,application/json">
+          </label>
+          <button class="row-btn" id="pasteBtn" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4.5" width="14" height="16" rx="2"/><path d="M9 4.5V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v.5M8.5 10h7M8.5 13.5h7M8.5 17h4"/></svg><span>Markdown einfügen</span></button>
+        </div>
       </section>
       <section>
         <h2>Inhalt</h2>
@@ -190,7 +191,7 @@
         <form class="ask" id="askForm">
           <label class="sr" for="askIn">Frage an xbu</label>
           <textarea id="askIn" rows="2" placeholder="z. B. Warum ist Huffman verlustfrei?"></textarea>
-          <button class="chip primary" type="submit" id="askGo">Fragen</button>
+          <button class="ask-go" type="submit" id="askGo" aria-label="Fragen" title="Fragen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
         </form>
         <p class="muted small">xbu antwortet aus diesem Notizbuch und nennt die Seiten.</p>
         <div id="askOut" class="answers"></div>
@@ -391,9 +392,9 @@
 
   <script src="./sample.js?v=5"></script>
   <script src="./lib.js?v=5"></script>
-  <script src="./app.js?v=9"></script>
-  <script src="./library.js?v=4"></script>
-  <script src="./xbu.js?v=7"></script>
-  <script src="./konto.js?v=7"></script>
+  <script src="./app.js?v=10"></script>
+  <script src="./library.js?v=5"></script>
+  <script src="./xbu.js?v=8"></script>
+  <script src="./konto.js?v=8"></script>
 </body>
 </html>

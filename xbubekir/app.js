@@ -8,7 +8,7 @@ function bootFail(){
   if(booted)return;
   let n=0;try{n=+sessionStorage.getItem("xb.boot")||0;sessionStorage.setItem("xb.boot",n+1)}catch{n=2}
   if(n<2){setTimeout(()=>location.reload(),1500*(n+1));return}
-  const t=document.getElementById("toast");if(t){t.textContent="xbubekir konnte nicht richtig starten. Lade die Seite in ein paar Minuten neu.";t.hidden=false}
+  const t=document.getElementById("toast");if(t){t.textContent="xbubekir konnte nicht richtig starten. Lade die Seite in ein paar Minuten neu.";t.hidden=false;t.classList.add("on")}
 }
 addEventListener("error",bootFail);addEventListener("unhandledrejection",bootFail);
 
@@ -51,6 +51,33 @@ const $=s=>document.querySelector(s);
 const log=$("#log"),inp=$("#inp"),bSend=$("#bSend"),bBrain=$("#bBrain"),bDown=$("#bDown"),dSet=$("#dSet"),dChats=$("#dChats"),dBrain=$("#dBrain");
 const desk=matchMedia("(hover:hover) and (pointer:fine)"); // am Rechner schickt Enter ab, am Handy macht Enter eine neue Zeile
 const narrow=matchMedia("(max-width:899px),(max-height:540px) and (pointer:coarse)"); // Handy-Aufbau: Kopfleiste und Chats als Schublade
+const dockEl=$(".dock");
+
+// ---------- Bewegung ----------
+// Bewegung zeigt, woher etwas kommt und wohin es geht, sonst bleibt es still. Nur transform und opacity (laufen auf der Grafikkarte),
+// kurze Zeiten, abbremsende Kurven; dieselben Werte wie in index.html (--ease-out) und in xnotes. Bei „weniger Bewegung“ entfällt alles.
+const calm=matchMedia("(prefers-reduced-motion:reduce)");
+const EASE="cubic-bezier(.22,1,.36,1)";
+function play(el,frames,ms,o){return el&&!calm.matches&&el.animate?el.animate(frames,{duration:ms,easing:EASE,...o}):null}
+const rise=(el,ms=300,o)=>play(el,[{opacity:0,transform:"translateY(8px)"},{opacity:1,transform:"none"}],ms,o);
+// Segment-Schalter: Die Markierung gleitet zum gewählten Abschnitt, statt umzuspringen (gleicher Baustein wie in xnotes).
+// Beobachtet aria-pressed und die Größe, also ohne Aufruf an jeder Stelle, die einen Abschnitt wählt.
+function segThumb(seg){
+  const on=seg.querySelector(':scope>[aria-pressed="true"]');let th=seg.querySelector(":scope>.thumb");
+  if(!on||!on.offsetWidth){if(th)th.style.opacity="0";return}
+  if(!th){th=document.createElement("span");th.className="thumb";th.setAttribute("aria-hidden","true");seg.prepend(th);seg.classList.add("slide")}
+  const jump=th.style.opacity!=="1"; // erstes Zeigen: ohne Bewegung an den Platz
+  if(jump)th.style.transition="none";
+  Object.assign(th.style,{width:on.offsetWidth+"px",height:on.offsetHeight+"px",transform:`translate(${on.offsetLeft}px,${on.offsetTop}px)`,opacity:"1"});
+  if(jump){th.offsetWidth;th.style.transition=""}
+}
+function segThumbs(){
+  const due=new Set();let raf=0;
+  const later=seg=>{due.add(seg);raf||=requestAnimationFrame(()=>{raf=0;due.forEach(segThumb);due.clear()})};
+  const mo=new MutationObserver(ms=>ms.forEach(m=>{const g=m.target.closest?.(".seg");if(g)later(g)}));
+  const ro=window.ResizeObserver&&new ResizeObserver(es=>es.forEach(e=>later(e.target)));
+  for(const seg of document.querySelectorAll(".seg")){mo.observe(seg,{subtree:true,childList:true,attributes:true,attributeFilter:["aria-pressed"]});ro?.observe(seg);later(seg)}
+}
 
 // ---------- Einstellungen (klein, daher localStorage) ----------
 const SK="xb.settings",DK="xb.draft";
@@ -348,10 +375,11 @@ async function regen(){
 // again: Antwort neu erzeugen. Dann bleibt die Frage bei einem Fehler im Chat stehen, statt zurück ins Eingabefeld zu wandern.
 async function run(c,um,again){
   setBusy(true);
-  if(c===cur)render();
+  if(c===cur){render();if(!again)play([...log.querySelectorAll(".msg.u")].at(-1),[{opacity:0,transform:"translateY(12px) scale(.96)"},{opacity:1,transform:"none"}],340)}
   log.insertAdjacentHTML("beforeend",'<div class="msg a" id="live" aria-busy="true"><p class="tool wait">xbubekir denkt nach …</p></div>');
   toBottom();say("xbubekir denkt nach …");
   const live=$("#live"),p=provOf(c),mdl=c.model,n0=c.msgs.indexOf(um)+1;
+  play(live,[{opacity:0},{opacity:1}],260,{delay:140,fill:"backwards"});
   let err=null,back=false;
   await memRecall(c,um);
   try{await seeFor(c,live);await({gemini:askGemini,open:askOpen}[p])(c,um,live)}
@@ -366,6 +394,7 @@ async function run(c,um,again){
   if(c.msgs.length)store(c);else forget(c);
   if(mine&&!c.msgs.length)cur=null; // ein leerer Chat hält kein Gehirn fest, sonst geht die nächste Nachricht ans alte Modell
   setBusy(false);
+  live.removeAttribute("id");live.removeAttribute("aria-busy"); // fertig: render() gleicht die getippte Antwort nur noch an, statt sie neu zu bauen
   if(mine)render();
   if(err&&!err.cancel)showError(err,p,back,again&&c.msgs.includes(um));
   else if(!err)say("Antwort von xbubekir ist da.");
@@ -1192,8 +1221,10 @@ function updBrain(){
   bBrain.innerHTML=`<span class="bt">${esc(t)}</span>${web?`<span class="gl" title="Mit Websuche">${IC.globe}</span>`:""}${IC.chev}`;
   bBrain.setAttribute("aria-label",`Gehirn: ${t}${web?", mit Websuche":""}. Wechseln`);
 }
+let shown=""; // welcher Chat gerade im Verlauf steht: derselbe wird nur angeglichen (morph), ein anderer neu gesetzt
 function render(){
   const ready=!!keyOf(S.provider),has=!!(ready&&cur&&cur.msgs.length),st=log.scrollTop,stick=nearBottom();
+  const was=shown,s0=document.body.classList.contains("start"),y0=dockEl.offsetParent?dockEl.getBoundingClientRect().top:null;shown="";
   document.body.classList.toggle("nokey",!ready);
   document.body.classList.toggle("start",ready&&!has);
   document.body.classList.remove("welcome");
@@ -1236,10 +1267,42 @@ function render(){
     return;
   }
   if(has)hiLine="";
-  log.innerHTML=has?chatHTML(cur):helloHTML();
+  if(has&&was===cur.id)morph(log,chatHTML(cur));else log.innerHTML=has?chatHTML(cur):helloHTML();
+  shown=has?cur.id:"";
   if(!has)log.scrollTop=0;else{log.scrollTop=st;if(stick)toBottom()}
   updSend();updDown();
+  // Startbild ↔ Gespräch: Am PC wandert die Eingabe-Karte zwischen Mitte und unten, statt zu springen (FLIP)
+  if(y0!=null&&s0!==!has&&dockEl.offsetParent){
+    const dy=y0-dockEl.getBoundingClientRect().top;
+    if(Math.abs(dy)>2)play(dockEl,[{transform:`translateY(${dy}px)`},{transform:"none"}],460);
+    if(!has)rise(log.querySelector(".hello"),420,{delay:60,fill:"backwards"});
+  }
 }
+
+// Nur ändern, was sich geändert hat: Statt den ganzen Inhalt bei jedem Bild neu zu setzen (innerHTML), bleiben gleiche Knoten stehen.
+// Beim Tippen ändert sich fast nur der letzte Absatz; fertige Absätze, Tabellen und Codeblöcke werden nicht neu aufgebaut und neu
+// gesetzt. So bleibt das Tippen auch auf schwachen Geräten flüssig, eine Textauswahl und ein aufgeklappter Gedankengang bleiben erhalten,
+// und Warte-Animationen laufen weiter, statt bei jedem Bild neu zu beginnen.
+const tpl=document.createElement("template");
+function sameAttrs(x,y){ // gleiche Attribute; „open“ (aufgeklappt) gehört der Person und zählt nicht
+  let n=0;
+  for(const a of y.attributes){if(a.name==="open")continue;n++;if(x.getAttribute(a.name)!==a.value)return false}
+  for(const a of x.attributes)if(a.name!=="open")n--;
+  return n===0;
+}
+function syncKids(a,b){
+  const A=a.childNodes,B=b.childNodes;let i=0;
+  for(;i<B.length&&i<A.length;i++){
+    const x=A[i],y=B[i];
+    if(x.isEqualNode(y))continue;
+    if(x.nodeType===3&&y.nodeType===3){x.data=y.data;continue}
+    if(x.nodeType===1&&y.nodeType===1&&x.tagName===y.tagName&&sameAttrs(x,y)){syncKids(x,y);continue}
+    break;
+  }
+  while(A.length>i)a.lastChild.remove();
+  while(B.length>i)a.append(B[i]); // B ist eine lebende Liste: append nimmt den Knoten heraus, der nächste rückt nach
+}
+function morph(el,html){tpl.innerHTML=html;syncKids(el,tpl.content);tpl.innerHTML=""}
 
 // Tipp-Effekt: Der Antworttext erscheint Zeichen für Zeichen statt in Brocken, wie das Netz ihn liefert. Mindestens 120 Zeichen/s,
 // bei Rückstand schneller (Rückstand ÷ 0,4 s), damit es nie weit hinterherhinkt. Sprachmodus und „weniger Bewegung“: sofort ganz.
@@ -1264,18 +1327,18 @@ function tick(now){
   raf=0;const el=tw.el;if(!el?.isConnected){typeEnd();return}
   const all=textLen(pending),dt=tw.t?Math.min(100,now-tw.t):16;tw.t=now;
   tw.n=V.live||still.matches?all:Math.min(all,tw.n+dt/1000*Math.max(120,(all-tw.n)*2.5));
-  const stick=nearBottom();el.innerHTML=viewBlocks(upTo(pending,Math.floor(tw.n)),true);if(stick)toBottom();updDown();
+  const stick=nearBottom();morph(el,viewBlocks(upTo(pending,Math.floor(tw.n)),true));if(stick)toBottom();updDown();
   if(tw.n<all)raf=requestAnimationFrame(tick);else typeEnd();
 }
 function typeEnd(){ // Rest sofort zeigen (Stopp, Fehler) und alle Wartenden freigeben
   if(raf){cancelAnimationFrame(raf);raf=0}
-  if(pending&&tw.el?.isConnected&&tw.n<textLen(pending)){tw.n=textLen(pending);tw.el.innerHTML=viewBlocks(pending,true);if(nearBottom())toBottom()}
+  if(pending&&tw.el?.isConnected&&tw.n<textLen(pending)){tw.n=textLen(pending);morph(tw.el,viewBlocks(pending,true));if(nearBottom())toBottom()}
   tw.t=0;const w=tw.wait;tw.wait=[];w.forEach(r=>r());
 }
 const typed=()=>new Promise(r=>{if(raf)tw.wait.push(r);else r()}); // fertig, wenn alles Empfangene getippt ist
 const nearBottom=()=>log.scrollHeight-log.scrollTop-log.clientHeight<90;
 function toBottom(){log.scrollTop=log.scrollHeight}
-function updDown(){bDown.hidden=document.body.classList.contains("start")||nearBottom()}
+function updDown(){bDown.classList.toggle("on",!document.body.classList.contains("start")&&!nearBottom())}
 
 let idle=[]; // warten darauf, dass eine angehaltene Antwort fertig aufgeräumt ist
 function setBusy(b){
@@ -1300,6 +1363,7 @@ async function addPics(files){
   files=[...files].filter(f=>f.type.startsWith("image/"));
   if(!files.length)return;
   if(!canPic()){toast(NOPIC);return}
+  const n0=pics.length;
   for(const f of files){
     if(pics.length>=PIC_MAX){toast(`Höchstens ${PIC_MAX} Bilder pro Nachricht.`);break}
     try{
@@ -1310,13 +1374,14 @@ async function addPics(files){
     }catch{toast("Dieses Bild konnte nicht gelesen werden.")}
   }
   showPics();say(`${pics.length} ${pics.length===1?"Bild":"Bilder"} angehängt.`);
+  [...document.querySelectorAll("#pics .pic")].slice(n0).forEach((el,i)=>play(el,[{opacity:0,transform:"scale(.8)"},{opacity:1,transform:"none"}],320,{delay:i*40,fill:"backwards"}));
 }
 function grow(){ // Feld wächst mit, der Entwurf bleibt gespeichert, falls die App zwischendurch zugeht
   inp.style.height="auto";inp.style.height=Math.min(inp.scrollHeight+2,innerHeight*.4)+"px";updSend();
   try{if(inp.value.trim())localStorage.setItem(DK,inp.value);else localStorage.removeItem(DK)}catch{}
 }
 let toastT=0;
-function toast(t){const el=$("#toast");el.textContent=t;el.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>{el.hidden=true},3200)}
+function toast(t){const el=$("#toast");el.textContent=t;el.hidden=false;el.classList.add("on");clearTimeout(toastT);toastT=setTimeout(()=>el.classList.remove("on"),3200)}
 function say(t){const el=$("#say");el.textContent="";setTimeout(()=>{el.textContent=t},60)} // für Screenreader, das Gespräch selbst wird nicht vorgelesen
 
 // ---------- Chats verwalten ----------
@@ -1387,6 +1452,7 @@ async function openChat(c){
   if(c===cur){shut(dChats);return}
   if(!await settle())return;
   cur=c;shut(dChats);log.scrollTop=0;render();toBottom();updDown();
+  rise(log,280);
   if(desk.matches)inp.focus();
 }
 async function startNew(){if(!await settle())return;cur=null;shut(dChats);render();inp.focus()}
@@ -1420,7 +1486,7 @@ function renderList(){$("#sideList").innerHTML=listHTML($("#qSide").value);$("#c
 function copyMsg(b){ // als Klartext (ohne Markdown-Zeichen) und als formatierter Text, je nachdem, wo eingefügt wird
   const cb=navigator.clipboard;if(!cb)return;
   const txt=plain(copies[b.dataset.copy]||""),html=[...b.closest(".msg").querySelectorAll(":scope>.md")].map(e=>e.innerHTML).join("");
-  const done=()=>{const s=b.querySelector("span");s.textContent="Kopiert";setTimeout(()=>{s.textContent="Kopieren"},1500)},only=()=>cb.writeText(txt).then(done,()=>{});
+  const done=()=>{b.innerHTML=`${IC.ok}<span>Kopiert</span>`;b.classList.add("ok");setTimeout(()=>{b.innerHTML=`${IC.copy}<span>Kopieren</span>`;b.classList.remove("ok")},1600)},only=()=>cb.writeText(txt).then(done,()=>{});
   if(window.ClipboardItem&&cb.write)cb.write([new ClipboardItem({"text/plain":new Blob([txt],{type:"text/plain"}),"text/html":new Blob([html],{type:"text/html"})})]).then(done,only);
   else only();
 }
@@ -1452,6 +1518,8 @@ function brView(eff){ // Unterseite „Aufwand“ oder zurück zur Modellauswahl
   $("#brH").textContent=eff?"Aufwand":"Modellauswahl";
   (eff?$("#brBack"):$("#brEffRow")).focus({preventScroll:true});
   dBrain.scrollTop=0;
+  play(eff?$("#brEffV"):$("#brMain"),[{opacity:0,transform:`translateX(${eff?28:-28}px)`},{opacity:1,transform:"none"}],320);
+  play($("#brH"),[{opacity:0},{opacity:1}],220);
 }
 // Internet ein/aus: gilt für neue Chats und gleich auch für den laufenden DeepSeek-Chat (Werkzeug und Satz im System-Prompt).
 // Gemini-Chats bleiben unberührt: Dort muss alles wie beim Anlegen bleiben (Denk-Signaturen), und eine Websuche gibt es dort nicht.
@@ -1534,7 +1602,7 @@ $("#fSet").addEventListener("submit",async e=>{
     if(!key){S.gkey="";saveS()}
     else if(!await checkKey(key,$("#setMsg"),$("#bSave")))return;
   }
-  dSet.close();
+  shut(dSet);
   if(S.model!==was&&cur?.msgs.length)switchModel(cur,S.model);
   if(busy)updBrain();else render();
 });
@@ -1542,13 +1610,13 @@ $("#sProv").addEventListener("change",fillModels);
 $("#sGMode").addEventListener("change",fillModels);
 $("#sModel").addEventListener("change",costHint);
 $("#sWeb").addEventListener("change",e=>{webWant=e.target.checked});
-$("#bLogout").addEventListener("click",async()=>{if(busy)return;await(await auth()).signOut();session=null;dSet.close();render()});
+$("#bLogout").addEventListener("click",async()=>{if(busy)return;await(await auth()).signOut();session=null;shut(dSet);render()});
 document.querySelectorAll(".eye").forEach(b=>b.addEventListener("click",()=>{const k=$("#"+b.dataset.for),show=k.type==="password";k.type=show?"text":"password";b.textContent=show?"Verbergen":"Zeigen";b.setAttribute("aria-pressed",String(show))}));
 $("#bWipeChats").addEventListener("click",()=>{
   if(busy||!confirm(session?"Wirklich alle Chats löschen, auch auf deinen anderen Geräten?":"Wirklich alle Chats auf diesem Gerät löschen?"))return;
   // mit Konto: auch auf dem Server löschen; ohne Konto nur hier, die Chats vom Server kommen bei der nächsten Anmeldung wieder
   if(session)Y.wipe=Date.now();else Y.pull="";
-  Y.dirty={};saveY();chats=[];cur=null;DB.clear();dSet.close();render();sync();
+  Y.dirty={};saveY();chats=[];cur=null;DB.clear();shut(dSet);render();sync();
 });
 $("#memBox").addEventListener("click",async e=>{
   const b=e.target.closest("button");if(!b||!session)return;
@@ -1564,7 +1632,7 @@ $("#memBox").addEventListener("click",async e=>{
     await memLoad();
   }catch(err){toast("Das hat nicht geklappt: "+(err?.message||err))}
 });
-$("#bWipeKey").addEventListener("click",()=>{if(busy||!confirm("Alle API-Schlüssel von diesem Gerät entfernen?"))return;S.gkey="";saveS();dSet.close();render()});
+$("#bWipeKey").addEventListener("click",()=>{if(busy||!confirm("Alle API-Schlüssel von diesem Gerät entfernen?"))return;S.gkey="";saveS();shut(dSet);render()});
 
 // ---------- Sprachmodus ----------
 // Sprechen statt tippen: Der Browser erkennt die Sprache (Web Speech API), die Frage geht wie getippt durch send() und run() in den
@@ -2145,7 +2213,7 @@ document.addEventListener("visibilitychange",()=>{ // App verlassen: anhalten st
 // ---------- Bedienung ----------
 document.querySelectorAll("[data-close]").forEach(b=>b.addEventListener("click",()=>{const d=b.closest("dialog");if(d===dSet&&!leaveSet())return;shut(d)}));
 for(const d of[dChats,dBrain])d.addEventListener("click",e=>{if(e.target===d)shut(d)}); // Klick neben das Fenster schließt (Einstellungen nicht, sonst geht Getipptes verloren)
-dSet.addEventListener("cancel",e=>{if(!leaveSet())e.preventDefault()});
+dSet.addEventListener("cancel",e=>{e.preventDefault();if(leaveSet())shut(dSet)});
 dChats.addEventListener("close",()=>{if($("#qChats").value){$("#qChats").value="";renderList()}});
 for(const id of["#bSet","#bSet2"])$(id).addEventListener("click",()=>{shut(dChats);openSettings()});
 for(const id of["#bNew","#bNew2","#bNewTop"])$(id).addEventListener("click",startNew);
@@ -2195,7 +2263,7 @@ narrow.addEventListener("change",()=>{if(!narrow.matches&&dChats.open)dChats.clo
 // Die Chat-Schublade (links) und das Gehirn-Blatt (unten) folgen dem Finger und rasten beim Loslassen ein: Entscheidend sind Weg
 // und Tempo, ein schneller kurzer Wisch reicht. Vom linken Rand nach rechts öffnet die Chats, nach links schließt sie, das Blatt
 // zieht man nach unten weg. Auch Schließen per Knopf, Tipp daneben oder Auswahl läuft als Bewegung statt schlagartig.
-const still=matchMedia("(prefers-reduced-motion:reduce)");
+const still=calm;
 const dimCss=document.head.appendChild(document.createElement("style")); // ::backdrop erbt keine Variablen, deshalb eine eigene Regel
 const dim=p=>{dimCss.textContent=p==null?"":`dialog.drag::backdrop{opacity:${p.toFixed(3)}}`};
 const axisOf=d=>d===dChats?"x":"y";
@@ -2213,10 +2281,15 @@ function glide(d,open,v){ // v: Tempo beim Loslassen in px/ms (0 = per Knopf)
   const onEnd=e=>{if(e.target===d&&e.propertyName==="transform")done()};
   d.addEventListener("transitionend",onEnd);setTimeout(done,ms+80);
 }
-function shut(d){ // überall statt d.close() für Schublade und Blatt
-  if(!d.open||d.classList.contains("snap"))return;
-  if(still.matches||!narrow.matches||(d!==dChats&&d!==dBrain)){d.close();return}
-  glide(d,false,0);
+function shut(d){ // überall statt d.close(): Schublade und Blatt gleiten weg, Fenster blenden kurz aus (index.html, dialog.out)
+  if(!d.open||d.classList.contains("snap")||d.classList.contains("out"))return;
+  if(still.matches){d.close();return}
+  if(narrow.matches&&(d===dChats||d===dBrain)){glide(d,false,0);return}
+  d.classList.add("out");
+  let fin=false;
+  const done=()=>{if(fin)return;fin=true;d.removeEventListener("animationend",onEnd);d.classList.remove("out");d.close()};
+  const onEnd=e=>{if(e.target===d)done()};
+  d.addEventListener("animationend",onEnd);setTimeout(done,340);
 }
 for(const d of[dChats,dBrain]){
   d.addEventListener("close",()=>d.classList.remove("dragged")); // beim nächsten Öffnen wieder mit Einblende-Bewegung
@@ -2269,7 +2342,7 @@ function hideSplash(){ // kurz stehen lassen (mindestens 0,6 s ab Start), damit 
   setTimeout(()=>{el.classList.add("out");setTimeout(()=>el.remove(),400)},Math.max(0,600-performance.now()));
 }
 
-setBusy(false);keyHint();
+setBusy(false);keyHint();segThumbs();
 try{const d=localStorage.getItem(DK);if(d)inp.value=d}catch{}
 if(viaKonto(S.provider)||S.gmode==="konto"||recovery||linkErr||location.hash.includes("access_token")){try{session=(await(await auth()).getSession()).data.session}catch{}} // auch Rückkehr aus der Bestätigungs-Mail
 try{chats=(await DB.all()).sort((a,b)=>b.updated-a.updated)}catch{chats=[]}

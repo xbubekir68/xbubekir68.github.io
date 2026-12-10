@@ -296,7 +296,26 @@ Das eine hervorgehobene Objekt: `raise`, Rand `line2`, 20px Rundung, Kartenschat
 Nur beim allerersten Öffnen, vor der Anmeldung. Schlank und mittig wie das Startbild, ohne Seitenleiste und ohne Kästen: Marke `xbu` (72px, am Handy 60px), Überschrift zweistufig statt Verlauf („Eine KI.“ in `ink`, „Viele Gehirne.“ in `mute`, 500, 40px, am Handy 31px in zwei Zeilen), ein Satz in `mute`, darunter die Eingabe-Karte (höchstens 540px, `raise`, Haarlinie, Kartenschatten) als einziges Objekt. In ihr tippen sich Beispielfragen mit `acc2`-Strich, rechts unten die Gehirn-Angabe in `mute` und Senden, das `acc` wird, sobald getippt wird. Darunter eine Zeile in 13px `mute` mit Punkten als Trenner. „Anmelden“ als Hauptknopf (12px Rundung, am Handy volle Breite und 14px, unten), „Mit eigenem Gemini-Schlüssel starten“ als stiller Textknopf in `mute`. Alles steigt beim Öffnen gestaffelt 10px auf (0,7s), bei „weniger Bewegung“ nicht.
 
 ### Motion
-Fenster erscheinen mit 0,18s (`cubic-bezier(.2,.8,.3,1)`, 6px Anhebung), die Schublade gleitet in 0,22s, das Handy-Blatt steigt in 0,24s. Wartezustände pulsieren sanft. Bei `prefers-reduced-motion: reduce` entfallen Pulsieren und Ladeanimation, Fenster-Animationen laufen nur ohne diese Einstellung.
+Ein Bewegungssystem für xbu und xnotes, mit denselben Namen in beiden Apps (`:root` in `index.html` bzw. `xnotes/app.css`):
+
+| Token | Wert | Wofür |
+|---|---|---|
+| `--ease-out` | `cubic-bezier(.22,1,.36,1)` | alles, was kommt oder sich bewegt: schnell los, weich ankommen |
+| `--ease-in` | `cubic-bezier(.4,0,1,1)` | alles, was geht |
+| `--t1` | 0,12s | Rückmeldung: Hover, Druck, Farbe |
+| `--t2` | 0,22s | Ein- und Ausblenden: Fenster, Menüs, Hinweise |
+| `--t3` | 0,34s | Wege über den Schirm: Schubladen, gleitende Markierung |
+
+Regeln:
+- **Nur `transform` und `opacity` animieren.** Nie Breite, Höhe oder Raster, damit nichts das Layout neu rechnet (in xnotes würden sonst die Seiten mitlaufen).
+- **Gehen ist schneller als Kommen.** Fenster erscheinen in `t2` (8px Anhebung, Maßstab ,98) und gehen in 0,16s; der Schleier folgt in 0,18s. Geschlossen wird über eine Klasse `out`, erst danach `close()` (xbu: `shut`, xnotes: `closeDlg`).
+- **Druck antwortet sofort:** Flächenknöpfe werden auf `sel` gesetzt (ohne Übergang), runde und kleine Knöpfe schrumpfen auf ,9 bis ,97.
+- **Auswahl gleitet:** In Segment-Schaltern (und in xnotes der Werkzeugleiste) wandert eine Markierung zur gedrückten Taste (`segThumb`), statt dass die Taste umspringt.
+- **Orte bleiben erhalten:** In xbu gleitet die Eingabekarte zwischen Startbild und Chat an ihren neuen Platz, und die gesendete Frage steigt in den Verlauf. In xnotes wächst das Cover zur Seite und beim Zurückgehen wieder zum Cover (View Transitions; ohne sie ein kurzes Überblenden).
+- **Streamen ohne Flackern:** Antworten werden nicht pro Bild neu gebaut, sondern abgeglichen (`morph`): Nur der Teil, der sich ändert, wird angefasst; aufgeklappte Gedankengänge bleiben offen.
+- **Warten ist ruhig:** Ein Lichtstreif läuft über den Wartetext, statt dass etwas pulsiert.
+- **Hinweise** steigen unten in der Mitte auf und verdecken keinen Inhalt.
+- **Weniger Bewegung:** Bei `prefers-reduced-motion: reduce` springt alles sofort an seinen Platz. Die JS-Helfer (`play`, `rise`) tun dann nichts, Karteikarten blenden über statt sich zu drehen.
 
 ## Do's and Don'ts
 

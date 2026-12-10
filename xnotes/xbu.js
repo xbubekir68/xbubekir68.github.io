@@ -69,7 +69,7 @@ function openXbu(file) {
   $('#xbuMsg').textContent = '';
   $('#xbuMsg').className = 'status-line';
   if (!session) xbuNote('Für xbu brauchst du dein Konto. Folien kann xnotes auch ohne xbu als einfache Seiten übernehmen.');
-  $('#xbuDlg').showModal();
+  openDlg($('#xbuDlg'));
 }
 function xbuNote(t, bad) { const m = $('#xbuMsg'); m.textContent = t; m.className = 'status-line' + (bad ? ' bad' : ''); }
 function setXbuFile(f) {
@@ -103,7 +103,7 @@ async function runXbu() {
     const title = xbuFile ? baseName(xbuFile) : 'Von xbu';
     const res = parseInput(unfence(md), title);
     if (!res || !res.pages.length) throw new Error('xbu hat keine Seiten im richtigen Format geschickt. Versuch es noch einmal.');
-    $('#xbuDlg').close();
+    closeDlg($('#xbuDlg'));
     insertPages(res, xbuTarget === 'new', true);
     $('#xbuText').value = ''; setXbuFile(null);
   } catch (e) {
@@ -116,7 +116,7 @@ async function localSlides() { // Folien ohne xbu: eine Seite je Folie
   try {
     const slides = await XLib.pptxSlides(await xbuFile.arrayBuffer());
     const res = parseInput(XLib.slidesToMd(slides, baseName(xbuFile)), baseName(xbuFile));
-    $('#xbuDlg').close();
+    closeDlg($('#xbuDlg'));
     insertPages(res, xbuTarget === 'new', false);
     setXbuFile(null);
   } catch (e) { xbuNote('Die Folien ließen sich nicht lesen: ' + e.message, true); }
@@ -152,8 +152,9 @@ async function askNotebook(q) {
   const n = nb(), out = $('#askOut'), go = $('#askGo');
   const item = document.createElement('div');
   item.className = 'answer';
-  item.innerHTML = `<p class="q">${esc(q)}</p><p class="a muted">xbu liest dein Notizbuch …</p>`;
+  item.innerHTML = `<p class="q">${esc(q)}</p><p class="a muted wait">xbu liest dein Notizbuch …</p>`;
   out.prepend(item);
+  rise(item, 300);
   go.disabled = true;
   try {
     const ctx = n.pages.map((p, i) => `[S. ${i + 1}]\n` + XLib.pageToMd(p)).join('\n\n---\n\n');
@@ -164,7 +165,8 @@ async function askNotebook(q) {
       .replace(/\[S\.\s*(\d+)\]/g, (m, k) => pages[k - 1] ? `<button class="pref" type="button" data-goto="${esc(pages[k - 1].id)}">S. ${k}</button>` : m);
     $('.a', item).outerHTML = `<div class="a">${html}</div>`;
   } catch (e) {
-    if (e.message) $('.a', item).textContent = e.message; else item.remove();
+    const a = $('.a', item);
+    if (e.message) { a.textContent = e.message; a.classList.remove('wait'); } else item.remove();
   } finally { go.disabled = false; }
 }
 
@@ -174,7 +176,7 @@ $('#xbuBtn2').onclick = () => openXbu();
 $('#improveBtn').onclick = improvePage;
 $('#xbuFile').onchange = e => { setXbuFile(e.target.files[0] || null); e.target.value = ''; };
 $('#xbuClear').onclick = () => setXbuFile(null);
-$('#xbuCancel').onclick = () => $('#xbuDlg').close();
+$('#xbuCancel').onclick = () => closeDlg($('#xbuDlg'));
 $('#xbuLocal').onclick = localSlides;
 $('#xbuForm').onsubmit = e => { e.preventDefault(); runXbu(); };
 $$('[data-target]').forEach(b => b.onclick = () => setXbuTarget(b.dataset.target));
@@ -189,7 +191,10 @@ $('#askForm').onsubmit = e => {
   const q = $('#askIn').value.trim();
   if (!q) return;
   if (!session) { needAccount('Fragen beantwortet xbu über dein Konto. Melde dich an, dann geht es los.'); return; }
-  $('#askIn').value = '';
+  $('#askIn').value = ''; askReady();
   askNotebook(q);
 };
+// Der Senden-Pfeil wird erst kräftig, wenn eine Frage dasteht (wie in xbu)
+const askReady = () => $('#askForm').classList.toggle('ready', !!$('#askIn').value.trim());
+$('#askIn').addEventListener('input', askReady);
 $('#askIn').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('#askForm').requestSubmit(); } });

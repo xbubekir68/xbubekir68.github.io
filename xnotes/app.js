@@ -12,6 +12,62 @@ const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const uid = () => Math.random().toString(36).slice(2, 10);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const clone = o => JSON.parse(JSON.stringify(o));
+
+/* ---------- Bewegung: dieselben Kurven und Dauern wie xbu (siehe xbubekir/DESIGN.md) ----------
+   Nur transform und opacity, damit nichts das Layout neu berechnet. Bei „Bewegung reduzieren“ springt alles sofort an den Platz. */
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+const EASE = 'cubic-bezier(.22,1,.36,1)', EASE_IN = 'cubic-bezier(.4,0,1,1)';
+function play(el, frames, ms, o) { return el && !calm.matches && el.animate ? el.animate(frames, { duration: ms, easing: EASE, ...o }) : null; }
+const rise = (el, ms = 280, o) => play(el, [{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], ms, o);
+
+// Dialoge öffnen wie gewohnt und blenden beim Schließen kurz aus. closeDlg(d, v) setzt v wie close(v) als returnValue.
+function openDlg(d) {
+  $$('dialog.out').forEach(x => { if (x !== d) x._end(); }); // ein anderes, noch ausblendendes Fenster sofort schließen
+  if (d._end) d._end(false); // dieses Fenster blendet gerade aus: bleibt offen
+  if (!d.open) { d.returnValue = ''; d.showModal(); }
+}
+function closeDlg(d, v) {
+  if (!d.open || d._end) return;
+  const shut = () => (v == null ? d.close() : d.close(v));
+  if (calm.matches) { shut(); return; }
+  let timer;
+  const onEnd = e => { if (e.target === d && e.animationName === 'dlg-out') d._end(); };
+  d._end = (close = true) => {
+    clearTimeout(timer); d.removeEventListener('animationend', onEnd);
+    d._end = null; d.classList.remove('out');
+    if (close) shut();
+  };
+  d.addEventListener('animationend', onEnd);
+  timer = setTimeout(() => d._end?.(), 260); // falls kein animationend kommt (etwa im Hintergrund-Tab)
+  d.classList.add('out');
+}
+// Esc schließt jedes Fenster mit derselben Bewegung. Läuft nach den Handlern der anderen Skripte, damit deren preventDefault zählt (etwa xbu beim Gestalten).
+addEventListener('DOMContentLoaded', () => {
+  $$('dialog').forEach(d => d.addEventListener('cancel', e => {
+    if (e.defaultPrevented || !e.cancelable) return;
+    e.preventDefault(); closeDlg(d);
+  }));
+  segThumbs();
+});
+
+/* Gleitende Markierung in Segment-Schaltern und der Werkzeugleiste: ein Element wandert zur gedrückten Taste, statt dass sie umspringt */
+function segThumb(seg) {
+  const on = seg.querySelector(':scope > [aria-pressed="true"]');
+  let th = seg.querySelector(':scope > .thumb');
+  if (!on || !on.offsetWidth) { if (th) th.style.opacity = '0'; return; }
+  if (!th) { th = document.createElement('span'); th.className = 'thumb'; th.setAttribute('aria-hidden', 'true'); seg.prepend(th); seg.classList.add('slide'); }
+  const jump = th.style.opacity !== '1'; // erstes Zeigen: ohne Bewegung an den Platz
+  if (jump) th.style.transition = 'none';
+  Object.assign(th.style, { width: on.offsetWidth + 'px', height: on.offsetHeight + 'px', transform: `translate(${on.offsetLeft}px, ${on.offsetTop}px)`, opacity: '1' });
+  if (jump) { th.offsetWidth; th.style.transition = ''; }
+}
+function segThumbs(root = document) {
+  const due = new Set(); let raf = 0;
+  const later = seg => { due.add(seg); raf ||= requestAnimationFrame(() => { raf = 0; due.forEach(segThumb); due.clear(); }); };
+  const mo = new MutationObserver(ms => ms.forEach(m => { const g = m.target.closest?.('.seg, .tg-tools'); if (g) later(g); }));
+  const ro = window.ResizeObserver && new ResizeObserver(es => es.forEach(e => later(e.target)));
+  for (const seg of $$('.seg, .tg-tools', root)) { mo.observe(seg, { subtree: true, childList: true, attributes: true, attributeFilter: ['aria-pressed'] }); ro?.observe(seg); later(seg); }
+}
 // Ein Speicher je Konto, damit auf einem geteilten Gerät nichts zwischen Konten wandert; ohne Konto der Gast-Speicher (der alte Schlüssel)
 // Supabase-Projekt von xbubekir: gemeinsames Konto, Cloud-Tabelle xnotes, xbu über die Funktion „gemini“
 const SB_REF = 'ydasoikczdjjdtdarrpx', SB_URL = `https://${SB_REF}.supabase.co`, SB_KEY = 'sb_publishable_hsk2OROaXkk_cJAR0sxkhA_2EdjhIiN', SB_FN = SB_URL + '/functions/v1/gemini';
@@ -1058,10 +1114,18 @@ function renderCards() {
   if (!cards.length) { box.innerHTML = '<p class="muted small">Noch keine Merke-Kästen in diesem Notizbuch.</p>'; return; }
   ui.cardIdx = ((ui.cardIdx % cards.length) + cards.length) % cards.length;
   const c = cards[ui.cardIdx];
-  box.innerHTML = `<button class="flashcard ${ui.cardBack ? 'back' : ''}" id="flip" aria-label="Karte umdrehen">
-      ${ui.cardBack ? `<small>${esc(plain(c.b.title))}</small><span>${inline(c.b.text)}</span>` : `<small>${esc(plain(c.p.chapter || 'Frage'))}</small><strong>${esc(plain(c.p.title))}: Was musst du dir merken?</strong>`}
+  // Beide Seiten liegen übereinander; Umdrehen dreht nur die Karte, statt sie neu zu bauen. Vorgelesen wird die sichtbare Seite.
+  box.innerHTML = `<button type="button" class="flashcard${ui.cardBack ? ' back' : ''}" id="flip">
+      <span class="fc-face fc-front" aria-hidden="${ui.cardBack}"><small>${esc(plain(c.p.chapter || 'Frage'))}</small><strong>${esc(plain(c.p.title))}: Was musst du dir merken?</strong></span>
+      <span class="fc-face fc-back" aria-hidden="${!ui.cardBack}"><small>${esc(plain(c.b.title))}</small><span>${inline(c.b.text)}</span></span>
     </button>
-    <div class="card-nav"><button class="chip" data-card="-1" aria-label="Vorherige Karte">←</button><span>${ui.cardIdx + 1} / ${cards.length}</span><button class="chip" data-card="1" aria-label="Nächste Karte">→</button></div>`;
+    <div class="card-nav"><button type="button" class="chip" data-card="-1" aria-label="Vorherige Karte">←</button><span>${ui.cardIdx + 1} / ${cards.length}</span><button type="button" class="chip" data-card="1" aria-label="Nächste Karte">→</button></div>`;
+}
+function flipCard(card) {
+  ui.cardBack = !ui.cardBack;
+  card.classList.toggle('back', ui.cardBack);
+  $('.fc-front', card).setAttribute('aria-hidden', String(ui.cardBack));
+  $('.fc-back', card).setAttribute('aria-hidden', String(!ui.cardBack));
 }
 
 /* ---------- aktuelle Seite ---------- */
@@ -1161,6 +1225,7 @@ function penMenu() {
 const panelDrawer = () => matchMedia('(max-width: 900px)').matches;
 const sideDrawer = () => matchMedia('(max-width: 1180px)').matches;
 function showPanel(m) {
+  const was = ui.panel;
   ui.panel = m || '';
   $$('[data-panel]').forEach(p => { p.hidden = p.dataset.panel !== ui.panel; });
   $$('[data-show-panel]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.showPanel === ui.panel)));
@@ -1171,6 +1236,7 @@ function showPanel(m) {
     $('#scrim').classList.toggle('on', !!ui.panel);
     syncNav();
   }
+  else if (ui.panel && ui.panel !== was) play($(`[data-panel="${ui.panel}"]`), [{ opacity: 0, transform: was ? 'translateY(6px)' : 'translateX(10px)' }, { opacity: 1, transform: 'none' }], 260); // als Spalte: der Bereich blendet ein
   if (ui.panel === 'suchen') setTimeout(() => $('#searchIn').focus({ preventScroll: true }), panelDrawer() ? 230 : 0);
 }
 function togglePanel(m) { showPanel(ui.panel === m ? '' : m); }
@@ -1184,7 +1250,10 @@ function toggleSide() {
     const o = !$('#side').classList.contains('open');
     closeDrawers();
     if (o) { $('#side').classList.add('open'); $('#scrim').classList.add('on'); }
-  } else { ui.side = !ui.side; save(); }
+  } else {
+    ui.side = !ui.side; save();
+    if (ui.side) play($('#side'), [{ opacity: 0, transform: 'translateX(-10px)' }, { opacity: 1, transform: 'none' }], 260);
+  }
   syncNav();
 }
 function closeDrawers() {
@@ -1224,17 +1293,19 @@ function setZoom(z) {
 function setStatus(t) { $('#statusText').textContent = t; $('#libStatusText').textContent = t; }
 let toastTimer;
 // action: { label, run } zeigt einen Knopf im Hinweis, z. B. „Rückgängig“
+// Beim Ausblenden bleibt der Inhalt stehen (auch der Knopf), damit nichts mitten im Ausblenden umspringt.
 function toast(msg, warn, action) {
   const t = $('#toast');
-  t.textContent = msg; t.classList.toggle('warn', !!warn); t.classList.add('on');
+  t.textContent = msg; t.classList.toggle('warn', !!warn);
   t.classList.toggle('act', !!action);
   if (action) {
     const b = document.createElement('button');
     b.type = 'button'; b.textContent = action.label;
-    b.onclick = () => { t.classList.remove('on', 'act'); action.run(); };
+    b.onclick = () => { clearTimeout(toastTimer); t.classList.remove('on'); action.run(); };
     t.append(' ', b);
   }
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('on', 'act'), action ? 6000 : 3200);
+  t.classList.add('on');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('on'), action ? 6000 : 3200);
 }
 function download(name, text) {
   const a = document.createElement('a');
@@ -1248,7 +1319,7 @@ function openPaste() {
   $('#pasteDlg [value="add"]').hidden = fromLib;
   $('#pasteDlg [value="new"]').classList.toggle('primary', fromLib);
   $('#pasteReplace').closest('label').hidden = fromLib;
-  $('#pasteDlg').showModal(); $('#pasteText').focus();
+  openDlg($('#pasteDlg')); $('#pasteText').focus();
 }
 
 document.addEventListener('click', e => {
@@ -1263,8 +1334,12 @@ document.addEventListener('click', e => {
   else if (t.dataset.pen) { ui.pen = t.dataset.pen; syncPenSettings(); save(); }
   else if (t.dataset.size) { ui.size = +t.dataset.size; syncPenSettings(); save(); }
   else if (t.id === 'penType') penMenu();
-  else if (t.dataset.card) { ui.cardIdx += +t.dataset.card; ui.cardBack = false; renderCards(); }
-  else if (t.id === 'flip') { ui.cardBack = !ui.cardBack; renderCards(); }
+  else if (t.dataset.card) {
+    const dir = +t.dataset.card;
+    ui.cardIdx += dir; ui.cardBack = false; renderCards();
+    play($('#flip'), [{ opacity: 0, transform: `translateX(${dir * 16}px)` }, { opacity: 1, transform: 'none' }], 260);
+  }
+  else if (t.id === 'flip') flipCard(t);
 });
 $('#undo').onclick = undo;
 $('#redo').onclick = redo;
@@ -1285,6 +1360,8 @@ $('#copyPrompt').onclick = async () => {
   try { await navigator.clipboard.writeText(CLAUDE_PROMPT); toast('Kopiert. In Claude oder eine andere KI einfügen und dein Skript anhängen.'); }
   catch (e) { $('#pasteText').value = CLAUDE_PROMPT; openPaste(); toast('Kopieren nicht erlaubt: Der Text steht im Feld zum Markieren.', true); }
 };
+// Die Knöpfe im Formular schließen mit derselben Bewegung wie Esc; ihr value landet wie bei method="dialog" in returnValue
+$('#pasteDlg form').addEventListener('submit', e => { e.preventDefault(); closeDlg($('#pasteDlg'), e.submitter?.value ?? ''); });
 $('#pasteDlg').addEventListener('close', () => {
   const v = $('#pasteDlg').returnValue;
   const text = $('#pasteText').value;
