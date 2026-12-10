@@ -38,7 +38,7 @@ Aufgebaut wie bei Goodnotes:
 
 ## Was die App kann
 
-- **Mit xbu gestalten:** PDF, PowerPoint (`.pptx`), Fotos von Mitschriften oder Text hochladen. xbu (Gemini über die Supabase-Funktion `gemini`) macht daraus Lernseiten. Das geht als neues Notizbuch oder angehängt ans aktuelle. Folien lassen sich auch ohne KI übernehmen, eine Seite pro Folie.
+- **Mit xbu gestalten:** PDF, PowerPoint (`.pptx`), Fotos von Mitschriften oder Text hochladen. xbu (Gemini über die Supabase-Funktion `gemini`) macht daraus Lernseiten. Das geht als neues Notizbuch oder angehängt ans aktuelle. Folien lassen sich auch ohne KI übernehmen, eine Seite pro Folie. Ist Gemini 3.8 Flash überlastet oder sein Kontingent aufgebraucht, versucht xbu es kurz darauf noch einmal und antwortet sonst mit Gemini 3.5 Flash-Lite. Das gilt auch für „Seite verbessern“ und „Frag dein Notizbuch“.
 - **Seite verbessern:** xbu gestaltet die aktuelle Seite neu, die Handschrift wandert mit.
 - **Frag dein Notizbuch:** xbu antwortet nur aus deinen Seiten und deinen Textfeldern, mit Links wie „S. 3“ auf die Fundstelle.
 - **Seiten aus Blöcken:** Text, Zwischenüberschrift, Merke-Kasten, Tabelle, Liste, Code und Übung mit Schreiblinien.

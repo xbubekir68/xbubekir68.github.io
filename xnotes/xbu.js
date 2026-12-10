@@ -3,21 +3,42 @@
    Ohne Konto gehen Text, Markdown, JSON und Folien (nur als Text) trotzdem. */
 'use strict';
 
-const XBU_MODEL = 'gemini-3.8-flash';
+// Erst Gemini 3.8 Flash. Ist es überlastet (503) oder sein Kontingent aufgebraucht (429), springt Flash-Lite ein.
+// Beide Modelle lässt die Supabase-Funktion „gemini“ zu.
+const XBU_MODELS = ['gemini-3.8-flash', 'gemini-3.5-flash-lite'];
 const MAX_FILE = 15 * 1024 * 1024; // größere Dateien schafft die Anfrage an den Server nicht zuverlässig
 const LAYOUT = CLAUDE_PROMPT.replace(/\n*Hier ist mein Skript:\s*$/, '') + '\n\nAntworte ausschließlich mit dem Markdown, ohne Einleitung und ohne Codeblock drumherum. Schreib auf Deutsch, außer das Material ist in einer anderen Sprache.';
+// Vorübergehende Fehler von Google. Fehler des eigenen Servers (etwa ein fehlender Schlüssel) gehen nicht weg, wenn man es nochmal versucht.
+const overloaded = r => [429, 500, 502, 503, 504].includes(r.status) && r.j.error?.status !== 'XBUBEKIR_SERVER';
 
-async function xbu(system, parts, temperature = 0.4) {
+async function xbuCall(model, token, body) {
+  const res = await fetch(`${SB_FN}/v1beta/models/${model}:generateContent`, {
+    method: 'POST', headers: { 'content-type': 'application/json', Authorization: 'Bearer ' + token }, body
+  }).catch(() => { throw new Error('Keine Verbindung zu xbu. Bist du online?'); });
+  return { status: res.status, ok: res.ok, j: await res.json().catch(() => ({})) };
+}
+
+// onWait(text) meldet, dass xbu wegen Überlastung wartet oder auf Flash-Lite wechselt
+async function xbu(system, parts, temperature = 0.4, onWait) {
   const token = await accessToken(); // konto.js
   if (!token) { needAccount('xbu läuft über dein Konto. Melde dich an, dann kann xbu für dich gestalten und antworten.'); throw new Error(''); }
-  const res = await fetch(`${SB_FN}/v1beta/models/${XBU_MODEL}:generateContent`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', Authorization: 'Bearer ' + token },
-    body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts }], generationConfig: { temperature } })
-  }).catch(() => { throw new Error('Keine Verbindung zu xbu. Bist du online?'); });
-  const j = await res.json().catch(() => ({}));
-  if (res.status === 403) throw new Error('Dein Konto ist für xbu noch nicht freigeschaltet.');
-  if (!res.ok) throw new Error(j.error?.message || `xbu antwortet gerade nicht (Fehler ${res.status}).`);
+  const body = JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts }], generationConfig: { temperature } });
+  let r;
+  for (let i = 0; i < XBU_MODELS.length; i++) {
+    r = await xbuCall(XBU_MODELS[i], token, body);
+    if (overloaded(r) && r.status !== 429) { // überlastet: kurz warten, ein zweiter Versuch klappt oft schon
+      onWait?.('Gemini ist gerade überlastet. xbu versucht es gleich noch einmal …');
+      await new Promise(ok => setTimeout(ok, 1500 + Math.random() * 1000));
+      r = await xbuCall(XBU_MODELS[i], token, body);
+    }
+    if (!overloaded(r) || i === XBU_MODELS.length - 1) break;
+    onWait?.('Gemini Flash ist gerade überlastet. xbu antwortet mit Flash-Lite …');
+  }
+  const j = r.j;
+  if (r.status === 403) throw new Error('Dein Konto ist für xbu noch nicht freigeschaltet.');
+  if (r.status === 429 && overloaded(r)) throw new Error('Das Gratis-Kontingent von Gemini ist gerade aufgebraucht. Meist reicht eine Minute Pause. Ist das Tageslimit erreicht, geht es morgens um 8 oder 9 Uhr weiter.');
+  if (overloaded(r)) throw new Error('Gemini ist gerade überlastet. Das geht meist schnell vorbei. Versuch es in ein paar Minuten noch einmal.');
+  if (!r.ok) throw new Error(j.error?.message || `xbu antwortet gerade nicht (Fehler ${r.status}).`);
   const c = j.candidates?.[0];
   const text = (c?.content?.parts || []).filter(p => !p.thought).map(p => p.text || '').join('').trim();
   if (!text) throw new Error(c?.finishReason === 'SAFETY' ? 'xbu hat die Antwort zurückgehalten.' : 'xbu hat nichts zurückgegeben. Versuch es noch einmal.');
@@ -78,7 +99,7 @@ async function runXbu() {
   xbuBusy = true; go.disabled = true; go.textContent = 'xbu gestaltet …';
   xbuNote(xbuFile && extOf(xbuFile) === 'pdf' ? 'xbu liest das PDF. Bei langen Skripten dauert das bis zu einer Minute.' : 'xbu gestaltet deine Seiten …');
   try {
-    const md = await xbu(LAYOUT, await xbuParts());
+    const md = await xbu(LAYOUT, await xbuParts(), 0.4, t => xbuNote(t));
     const title = xbuFile ? baseName(xbuFile) : 'Von xbu';
     const res = parseInput(unfence(md), title);
     if (!res || !res.pages.length) throw new Error('xbu hat keine Seiten im richtigen Format geschickt. Versuch es noch einmal.');
@@ -108,7 +129,7 @@ async function improvePage() {
   if (btn.disabled) return;
   btn.disabled = true; $('strong', btn).textContent = 'xbu verbessert die Seite …';
   try {
-    const md = await xbu(LAYOUT + `\n\nAufgabe: Verbessere genau diese eine Seite. Mach sie verständlicher und besser gegliedert, markiere Fachbegriffe, mit mindestens einem Merke-Kasten und einer Übung. Der Inhalt bleibt derselbe, erfinde nichts dazu. Behalte den Seitentitel exakt bei: „## ${p.title || 'Notizen'}“. Gib nur diese eine Seite zurück, ohne #-Kapitelzeile.`, [{ text: XLib.pageToMd({ ...p, texts: [] }) }]);
+    const md = await xbu(LAYOUT + `\n\nAufgabe: Verbessere genau diese eine Seite. Mach sie verständlicher und besser gegliedert, markiere Fachbegriffe, mit mindestens einem Merke-Kasten und einer Übung. Der Inhalt bleibt derselbe, erfinde nichts dazu. Behalte den Seitentitel exakt bei: „## ${p.title || 'Notizen'}“. Gib nur diese eine Seite zurück, ohne #-Kapitelzeile.`, [{ text: XLib.pageToMd({ ...p, texts: [] }) }], 0.4, () => { $('strong', btn).textContent = 'xbu versucht es noch einmal …'; });
     const res = parseInput(unfence(md), p.title || 'Notizen');
     const np = res && res.pages[0];
     if (!np || !np.blocks.length) throw new Error('xbu hat keine brauchbare Seite geschickt. Versuch es noch einmal.');
@@ -137,7 +158,7 @@ async function askNotebook(q) {
   try {
     const ctx = n.pages.map((p, i) => `[S. ${i + 1}]\n` + XLib.pageToMd(p)).join('\n\n---\n\n');
     const a = await xbu('Du bist xbu und hilfst beim Lernen in der App xnotes. Antworte auf Deutsch, kurz und klar, nur aus dem Notizbuch unten. Steht die Antwort dort nicht, sag das ehrlich; einen allgemeinen Hinweis darfst du dann kurz und gekennzeichnet ergänzen. Nenne Fundstellen im Format [S. 3]. Formatierung nur mit **fett**.',
-      [{ text: `Notizbuch „${n.title}“:\n\n${ctx}` }, { text: 'Frage: ' + q }], 0.3);
+      [{ text: `Notizbuch „${n.title}“:\n\n${ctx}` }, { text: 'Frage: ' + q }], 0.3, t => { const a = $('.a', item); if (a) a.textContent = t; });
     const pages = n.pages;
     const html = a.split(/\n{2,}/).map(par => '<p>' + inline(par).replace(/\n/g, '<br>') + '</p>').join('')
       .replace(/\[S\.\s*(\d+)\]/g, (m, k) => pages[k - 1] ? `<button class="pref" type="button" data-goto="${esc(pages[k - 1].id)}">S. ${k}</button>` : m);
