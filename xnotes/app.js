@@ -99,6 +99,7 @@ function load() {
       s.notebooks.forEach(normNotebook);
       s.folders = (Array.isArray(s.folders) ? s.folders : []).map(normFolder);
       Object.assign(ui, s.ui || {});
+      ui.view = 'lib'; // die App startet immer in der Bibliothek, nicht im zuletzt offenen Notizbuch
       ui.pos = ui.pos && typeof ui.pos === 'object' ? ui.pos : {};
       ui.tabs = Array.isArray(ui.tabs) ? ui.tabs.filter(id => typeof id === 'string') : [];
       s.sync = s.sync || { sig: {}, dirty: {}, pull: null };
@@ -1067,6 +1068,7 @@ function renderCards() {
 function setCurrentPage(pid) {
   if (ui.currentPage === pid) return;
   ui.currentPage = pid;
+  if (ui.view === 'nb' && pid && store.current) ui.pos[store.current] = pid; // Leseposition: beim nächsten Öffnen geht es hier weiter
   syncPageControls();
   $$('#toc a').forEach(a => a.setAttribute('aria-current', String(a.dataset.goto === pid)));
 }

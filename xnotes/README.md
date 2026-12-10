@@ -14,7 +14,7 @@ Lern- und Notizen-App, powered by xbu: Aus deinem Material werden gestaltete Ler
 
 ## Bibliothek
 
-Nach dem Öffnen zeigt xnotes alle Notizbücher, aufgebaut wie die Dokumente-Ansicht von Goodnotes. Antippen öffnet ein Notizbuch, das Haus oben links führt zurück. Die App merkt sich, auf welcher Seite du warst.
+Nach dem Öffnen zeigt xnotes alle Notizbücher, aufgebaut wie die Dokumente-Ansicht von Goodnotes. Beim Öffnen der App steht immer die Bibliothek da, auch wenn vorher ein Notizbuch offen war. Antippen öffnet ein Notizbuch, das Haus oben links führt zurück. Die App merkt sich, auf welcher Seite du warst.
 
 ## Kopfzeile im Notizbuch
 
