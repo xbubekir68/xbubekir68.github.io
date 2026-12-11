@@ -315,7 +315,7 @@ r=JSON.parse(run(`JSON.stringify(mergeS({epoch:0,box:{},due:{},aok:""},{epoch:0,
 ok("Merge: übersprungen auf einem Gerät gilt überall",r.aok==="skip",r.aok);
 r=JSON.parse(run(`JSON.stringify(mergeS({epoch:0,box:{},due:{},aok:"done"},{epoch:0,box:{},due:{}}))`));
 ok("Merge: erledigt bleibt erledigt",r.aok==="done",r.aok);
-ok("Zurücksetzen löscht auch den Abschnitt, den neuen Lernpfad und die Einstufung",/S\.aok="";S\.kp=\{d:\{\}\};S\.wt=null;S\.sent=\{\}/.test(fileSrc));
+ok("Zurücksetzen löscht auch den Abschnitt, den neuen Lernpfad und die Einstufung",/S\.aok="";S\.kp=\{d:\{\}\};S\.wt=null;S\.kist=\{\};S\.pst=\{\};S\.sent=\{\}/.test(fileSrc));
 // Satzrunde aus dem Pfad
 run(`S.box={};S.due={};S.sent={};S.aok="skip";LES.forEach(l=>l.w.forEach(id=>{S.box[id]=1;S.due[id]=Date.now()+864e5}));startSatz(1)`);
 ok("Satzrunde aus dem Pfad: zuerst Sätze dieser Einheit",run(`Z.u===1&&Z.back==="path"&&Z.items.length===6&&Z.items.every(it=>it.s.st===1)`),run(`JSON.stringify(Z.items.map(it=>it.s.st))`));
@@ -426,6 +426,8 @@ r=JSON.parse(run(`JSON.stringify(mergeS({epoch:0,box:{},due:{},kp:{d:{"s1-1":2}}
 ok("Merge: abgeschlossene Lektionen von beiden Geräten",r.kp.d["s1-1"]===2&&r.kp.d["s1-2"]===1,r.kp);
 r=JSON.parse(run(`JSON.stringify(mergeS({epoch:0,box:{},due:{}},{epoch:0,box:{},due:{}}))`));
 ok("Merge: alter Stand ohne Lernpfad-Daten geht",JSON.stringify(r.kp)==='{"d":{}}',r.kp);
+r=JSON.parse(run(`JSON.stringify(mergeS({epoch:0,box:{},due:{},kist:{s1:1}},{epoch:0,box:{},due:{},kist:{s2:1},pst:{"s1-3":1}}))`));
+ok("Merge: geöffnete Schatzkisten und gespielte Spielplätze gelten auf allen Geräten (keine zweiten +20 XP)",r.kist.s1===1&&r.kist.s2===1&&r.pst["s1-3"]===1,r);
 ok("Lernpfad-Wahl bleibt auf dem Gerät",run(`LOCALKEYS.includes("np")`));
 // neuer Lernpfad als Standard
 ok("Standard: frischer Stand startet im neuen Lernpfad",run(`migrate({}).np===true`));
@@ -650,7 +652,9 @@ ok("S5–S7: Aufgaben und Antworten nutzen nur schon eingeführte Zeichen, minde
 ok("S5–S7: Wörter stammen aus der eigenen Lektion",z5.every(x=>x.ownW),z5.filter(x=>!x.ownW).map(x=>x.id));
 ok("S5–S7: lesen, Lücke, bauen; Hören und Nachsprechen nur mit sicherer Stimme",z5.every(x=>x.kinds.includes("wortlesen")&&x.kinds.includes("bau")&&x.lu>=2&&x.kinds.includes("worthoeren")===x.h&&x.sp===(x.h?1:0)));
 ok("S5–S7: Zeichen im Wort: Wörter und Umschrift zuordnen; die Lücke trifft meist das neue Zeichen",z5.filter(x=>["s5-4","s5-5","s6-1","s6-3","s6-4","s7-1","s7-5"].includes(x.id)).every(x=>x.pw&&x.pn===5)
-  &&z5.filter(x=>!["s6-2","s7-2","s7-3","s7-4","s5-4","s6-4"].includes(x.id)).every(x=>x.zg>=1),z5.map(x=>x.id+":"+x.pn+"/"+x.zg)); // kleines Alif, ى und Hamza-Sitze sind nie die Lücke: لَا und لَى klingen gleich
+  &&[...new Set(z5.map(x=>x.id))].filter(id=>!["s6-2","s7-2","s7-3","s7-4","s5-4","s6-4"].includes(id)).every(id=>z5.some(x=>x.id===id&&x.zg>=1)),z5.map(x=>x.id+":"+x.pn+"/"+x.zg)); // kleines Alif, ى und Hamza-Sitze sind nie die Lücke: لَا und لَى klingen gleich
+// „meist“: die Wörter mit dem neuen Zeichen gehen zuerst an die Leseaufgaben, die Lücke bekommt sie nur bevorzugt. Darum zählt pro Lektion
+// mindestens eine Treffer-Lücke in einer der beiden Fassungen (mit und ohne Stimme); verlangt man sie in jeder, schlägt der Test zufällig fehl (etwa jeder 20. Lauf).
 // Darstellung
 run(s4done+`;${["s5","s6"].map(e=>`KL.filter(l=>l.e==="${e}").forEach(l=>S.kp.d[l.id]=1)`).join(";")};startK(KL.find(l=>l.id==="s7-1"))`);
 let h5=kShow(`{t:"neuz",z:"o",wo:{w:"قَلْبٌ",de:"ein Herz",lat:"qalbun"}}`);
@@ -832,6 +836,8 @@ run(`localStorage.setItem(SK()+":fortsetzen","{kaputt")`);
 ok("Fortsetzen: kaputter Speicher stört nicht",run(`kSnapGet()===null&&(startK(KL[1]),K.n===0)`));
 run(`startK(KL[1]);runK(4);go("path");resetAll()`);
 ok("Zurücksetzen löscht auch angefangene Lektionen",run(`kSnapGet()===null&&localStorage.getItem(SK()+":fortsetzen")===null`));
+run(`S.kist={s1:1};S.pst={"s1-3":1};resetAll()`);
+ok("Zurücksetzen schließt Schatzkisten und Spielplätze wieder (die +20 XP gibt es dann erneut)",run(`!Object.keys(S.kist).length&&!Object.keys(S.pst).length`));
 run(`settings()`);
 ok("Einstellungen: Export auch für Gäste, Zurücksetzen öffnet erst einen Dialog",/Meine Daten exportieren/.test(run(`app.innerHTML`))&&run(`U`)==="gast");
 
@@ -1070,7 +1076,7 @@ run(`U="zg28";loadS();S.ob={z:"lesen",d:today()};ui.fl=null;games()`);let g28=ru
 ok("Satz-Zug: gesperrt bis S3, mit Grund",lockOf(g28,"Satz-Zug").includes("Nach Etappe S3 · Kurze Vokale"));
 run(`view="games";startZug()`);ok("… lässt sich nicht an der Sperre vorbei starten",run(`view`)==="games");
 run(`for(const l of KL.filter(l=>["s1","s2","s3"].includes(l.e)))S.kp.d[l.id]=1;games()`);
-ok("… nach S3 offen, Kachel in „Wörter und Sätze“",/<p class="gh">Wörter und Sätze<\/p><div class="gtg">.*<button class="gtl" data-go="zug"><span class="gi"><svg/s.test(run(`app.innerHTML`)));
+ok("… nach S3 offen, Kachel in „Wörter und Sätze“",/<p class="gh">Wörter und Sätze<\/p><div class="gtg">.*<button class="gtl" data-go="zug">(?:<span class="gtd">Tagesspiel<\/span>)?<span class="gi"><svg/s.test(run(`app.innerHTML`)));
 run(`globalThis.s28=SENT.find(x=>x.t.length===2&&x.ids.every(i=>SFREE.has(i)||BY[i]));for(const i of s28.ids)if(!SFREE.has(i))S.box[i]=0`);
 ok("… Auswahl: fünf verschiedene Sätze, freie zuerst, sonst längere",run(`(()=>{const P=zgPick();return P.length===5&&new Set(P).size===5&&P.includes(s28)&&P.filter(x=>!sentOpen(x)).every(x=>x.t.length>=2)})()`));
 run(`S.box={};startZug()`);
@@ -1094,7 +1100,7 @@ run(`U="sq29";loadS();S.ob={z:"lesen",d:today()};ui.fl=null;games()`);let g29=ru
 ok("Im Suq: gesperrt bis S3, mit Grund",lockOf(g29,"Im Suq").includes("Nach Etappe S3 · Kurze Vokale"));
 run(`view="games";startSuq()`);ok("… lässt sich nicht an der Sperre vorbei starten",run(`view`)==="games");
 run(`for(const l of KL.filter(l=>["s1","s2","s3"].includes(l.e)))S.kp.d[l.id]=1;games()`);
-ok("… nach S3 offen, Kachel in „Wörter und Sätze“",/<button class="gtl" data-go="suq"><span class="gi"><svg/.test(run(`app.innerHTML`)));
+ok("… nach S3 offen, Kachel in „Wörter und Sätze“",/<button class="gtl" data-go="suq">(?:<span class="gtd">Tagesspiel<\/span>)?<span class="gi"><svg/.test(run(`app.innerHTML`)));
 ok("… neun Waren aus der Wortliste, jede mit Zeichnung ohne feste Farben",run(`SQI.length===9&&SQI.every(i=>BY[i]&&/^<svg viewBox="[\\d ]+" aria-hidden="true">/.test(SQV[i])&&!/#[0-9a-f]{3,6}|fill="|stroke="/i.test(SQV[i]))`)&&run(`!!BY.shukran`));
 run(`startSuq()`);
 ok("… Einkauf: drei Waren auf dem Zettel, sechs am Stand, alle drei liegen dort",run(`SQ.want.length===3&&SQ.stall.length===6&&new Set(SQ.stall).size===6&&SQ.want.every(i=>SQ.stall.includes(i))`));
@@ -1294,7 +1300,7 @@ run(`U="fk37";loadS();S.ob={z:"lesen",d:today()};ui.fl=null;games()`);let g37=ru
 ok("Funkenflug: gesperrt bis S1, mit Grund",lockOf(g37,"Funkenflug").includes("Nach Etappe S1 · Die Buchstaben"));
 run(`view="games";startFunken()`);ok("… lässt sich nicht an der Sperre vorbei starten",run(`view`)==="games");
 run(`for(const l of KL.filter(l=>l.e==="s1"))S.kp.d[l.id]=1;games()`);g37=run(`app.innerHTML`);
-ok("… nach S1 offen, Kachel bei den Buchstaben",/<p class="gh">Buchstaben<\/p><div class="gtg">.*<button class="gtl" data-go="funken"><span class="gi"><svg.*<p class="gh">Wörter und Sätze/s.test(g37));
+ok("… nach S1 offen, Kachel bei den Buchstaben",/<p class="gh">Buchstaben<\/p><div class="gtg">.*<button class="gtl" data-go="funken">(?:<span class="gtd">Tagesspiel<\/span>)?<span class="gi"><svg.*<p class="gh">Wörter und Sätze/s.test(g37));
 run(`startFunken()`);let f37=run(`app.innerHTML`);
 ok("… Startseite: Regeln, die vier Formen von Bāʾ, 60 Sekunden",run(`view`)==="funken"&&/Los geht's · 60 Sekunden/.test(f37)&&(f37.match(/<p class="ar fkx" lang="ar">(.*?)<\/p>/)||[,""])[1].split("<span>").length===5&&/Ein falscher Schnitt kostet 3 Sekunden/.test(f37));
 ok("… Formen: verbindende Buchstaben vier, nicht verbindende zwei",run(`fkForms(ALBY.ba).join()`)==="i,b,m,e"&&run(`["alif","dal","dhal","ra","zay","waw"].every(i=>fkForms(ALBY[i]).join()==="i,e")`));
@@ -1328,7 +1334,7 @@ run(`U="rk38";loadS();S.ob={z:"lesen",d:today()};ui.fl=null;games()`);let g38=ru
 ok("Wort-Rakete: gesperrt bis S5, mit Grund",lockOf(g38,"Wort-Rakete").includes("Nach Etappe S5 · Lange Vokale"));
 run(`view="games";startRakete()`);ok("… lässt sich nicht an der Sperre vorbei starten",run(`view`)==="games");
 run(`for(const l of KL.filter(l=>["s1","s2","s3","s4","s5"].includes(l.e)))S.kp.d[l.id]=1;games()`);
-ok("… nach S5 offen, Kachel bei „Wörter und Sätze“",/<p class="gh">Wörter und Sätze<\/p>.*<button class="gtl" data-go="rakete"><span class="gi"><svg/s.test(run(`app.innerHTML`)));
+ok("… nach S5 offen, Kachel bei „Wörter und Sätze“",/<p class="gh">Wörter und Sätze<\/p>.*<button class="gtl" data-go="rakete">(?:<span class="gtd">Tagesspiel<\/span>)?<span class="gi"><svg/s.test(run(`app.innerHTML`)));
 run(`startRakete()`);let r38=run(`app.innerHTML`);
 ok("… Startseite: dunkle Karte mit Rakete, Regeln, 60 Sekunden",run(`view`)==="rakete"&&/<div class="rkin">.*<svg class="rks"/s.test(r38)&&/Los geht's · 60 Sekunden/.test(r38)&&/Falsche Wörter kommen gleich wieder/.test(r38));
 run(`rkGo()`);r38=run(`app.innerHTML`);
@@ -1520,6 +1526,16 @@ run(`U="gast";loadS()`);
   ss.mfr_oa=JSON.stringify({m:"link",g:false});ctx.SESS={user:{id:"p1",email:"p@x.de",app_metadata:{providers:["email"]}}};loc.hash="#error=invalid_request&error_code=identity_already_exists&error_description=x";
   await run(`boot()`);
   ok("Verknüpfen abgelehnt: bleibt angemeldet, Hinweis als Meldung",run(`UID==="p1"`)&&/anderen Mufradaat-Konto/.test(run(`TOASTED`)),run(`TOASTED`));
+  // Gast registriert sich per E-Mail, der Bestätigungslink öffnet einen neuen Tab: Gast-Fortschritt landet trotzdem im Konto
+  loc.hash="";el.value="gast1234@x.de";run(`U=null;UID=null;wasGuest=true;sb={auth:{getSession:async()=>({data:{session:SESS}}),signUp:async()=>({data:{session:null},error:null})}}`);
+  await run(`submit(true)`);
+  ok("E-Mail-Registrierung als Gast: Merkzettel für den Bestätigungslink",+store.mfr_wg>Date.now()-6e4,store.mfr_wg);
+  store["mfr:gast"]=JSON.stringify({xp:55});delete store["mfr:e1"];ctx.SESS={user:{id:"e1",email:"gast1234@x.de",app_metadata:{providers:["email"]}}};run(`wasGuest=false`);
+  await run(`boot()`);
+  ok("… neuer Tab nach dem Link: Gast-Fortschritt übernommen, Merkzettel verbraucht",run(`UID==="e1"`)&&JSON.parse(store["mfr:e1"]||"{}").xp===55&&store.mfr_wg===undefined,store["mfr:e1"]);
+  store.mfr_wg=String(Date.now()-8*864e5);delete store["mfr:e2"];ctx.SESS={user:{id:"e2",email:"e2@x.de",app_metadata:{providers:["email"]}}};run(`wasGuest=false`);
+  await run(`boot()`);
+  ok("… ein alter Merkzettel (über 7 Tage) zählt nicht",JSON.parse(store["mfr:e2"]||"{}").xp!==55&&store.mfr_wg===undefined,store["mfr:e2"]);
   loc.hash="";Object.assign(ctx,{sessionStorage:{getItem(){return null},setItem(){}}});run(`sb=null;U="gast";UID=null;loadS()`);
 }
 

@@ -3981,6 +3981,7 @@ function mergeS(a,b){ // pro Wort der bessere Stand, Favoriten vereinigen, pro T
   r.xp=Math.max(a.xp||0,b.xp||0);r.xpDays=mx(a.xpDays,b.xpDays);r.st=mx(a.st,b.st);r.days=mx(a.days,b.days);r.alpha=mx(a.alpha,b.alpha);r.sent=mx(a.sent,b.sent);r.aok=a.aok||b.aok||""; // Buchstaben-Abschnitt: erledigt oder übersprungen gilt überall
   r.badges=[...new Set([...(a.badges||[]),...(b.badges||[])])];
   r.kp={d:mx((a.kp||{}).d,(b.kp||{}).d)};r.ob=a.ob||b.ob; // neuer Lernpfad: abgeschlossen bleibt abgeschlossen
+  r.kist=mx(a.kist,b.kist);r.pst=mx(a.pst,b.pst); // Schatzkiste geöffnet, Spielplatz gespielt: gilt auf allen Geräten (sonst gäbe es die +20 XP auf jedem Gerät neu)
   const al=a.last||"",bl=b.last||"";if(bl>al||(bl===al&&(b.streak||0)>(a.streak||0))){r.streak=b.streak||0;r.last=bl}
   const as=a.seenDay||"",bs=b.seenDay||"";if(bs>as){r.seenDay=bs;r.seen=b.seen||[]}else if(bs===as)r.seen=[...new Set([...(a.seen||[]),...(b.seen||[])])];
   if(!hasHist(a)&&b.np!==undefined)r.np=b.np; // neues Gerät ohne eigenen Stand: Lernpfad vom Konto übernehmen
@@ -4018,7 +4019,7 @@ addEventListener("online",()=>{if(UID)sync()});
 document.addEventListener("click",e=>{if(e.target.closest("#hx")){hintOff=true;if(view==="home")home()}});
 
 // Zurücksetzen: Dialog mit allem, was verloren geht. „Abbrechen“ hat den Fokus, Esc und die Zurück-Geste brechen ab, vorher exportieren geht direkt.
-function resetAll(){S.seen=[];S.seenDay="";S.xp=0;S.xpDays={};S.badges=[];S.st={perfect:0,rounds:0,goals:0,pairs:0,blitz:0,mix:0,sent:0};S.alpha={};S.aok="";S.kp={d:{}};S.wt=null;S.sent={};S.days={};S.fav=[];S.box={};S.due={};S.ef={};S.streak=0;S.last="";S.epoch=Date.now();kSnapDel();save()}
+function resetAll(){S.seen=[];S.seenDay="";S.xp=0;S.xpDays={};S.badges=[];S.st={perfect:0,rounds:0,goals:0,pairs:0,blitz:0,mix:0,sent:0};S.alpha={};S.aok="";S.kp={d:{}};S.wt=null;S.kist={};S.pst={};S.sent={};S.days={};S.fav=[];S.box={};S.due={};S.ef={};S.streak=0;S.last="";S.epoch=Date.now();kSnapDel();save()}
 function resetAsk(del){ // del: Konto löschen statt nur den Fortschritt (gleicher Schutz: Liste, Export, Fokus auf „Abbrechen“)
   const lost=[[S.xp||0,"XP"],[streak(),"Tag Serie","Tage Serie"],[badgeN(),"Abzeichen"],[alphaSure(),"sicherer Buchstabe","sichere Buchstaben"],[KL.length?KL.filter(l=>kDone(l.id)).length:Object.keys(kp().d).length,"geschaffte Lektion","geschaffte Lektionen"],[knownN(),"gelerntes Wort","gelernte Wörter"],[(S.fav||[]).length,"Favorit","Favoriten"]].filter(([n])=>n>0); // nur, was es wirklich gibt
   const d=document.createElement("dialog");d.className="dlg";d.setAttribute("aria-labelledby","dlgh");d.setAttribute("aria-describedby","dlgt");
@@ -4153,7 +4154,8 @@ async function submit(reg){
   try{
     const r=reg?await sb.auth.signUp({email:em,password:pw,options:{emailRedirectTo:location.origin+location.pathname}}):await sb.auth.signInWithPassword({email:em,password:pw});
     if(r.error){btn.disabled=false;err(msgErr(r.error));if(/not confirmed/i.test(r.error.message||''))offerResend(em,er);return}
-    if(!r.data.session){btn.disabled=false;er.style.color='var(--g)';er.textContent='Fast geschafft! Wir haben dir eine E-Mail geschickt. Bestätige sie und melde dich danach an.';offerResend(em,er);return}
+    if(!r.data.session){if(reg&&wasGuest)try{localStorage.setItem('mfr_wg',String(Date.now()))}catch(x){} // Bestätigungslink öffnet oft einen neuen Tab: Gast-Fortschritt dort übernehmen (boot)
+      btn.disabled=false;er.style.color='var(--g)';er.textContent='Fast geschafft! Wir haben dir eine E-Mail geschickt. Bestätige sie und melde dich danach an.';offerResend(em,er);return}
     await enter(r.data.session.user);
   }catch(e){btn.disabled=false;err('Verbindung fehlgeschlagen. Bitte versuche es noch einmal.')}
 }
@@ -4162,7 +4164,7 @@ async function enter(user){
   try{const n='mfr:'+UID,has=k=>localStorage.getItem(k);
     if(!has(n)){const old=has('mfr:'+U.toLowerCase())||(wasGuest&&has('mfr:gast')); // alten lokalen Fortschritt übernehmen
       if(old)localStorage.setItem(n,old)}}catch(e){}
-  wasGuest=false;loadS();view='home';render();sync();
+  wasGuest=false;try{localStorage.removeItem('mfr_wg')}catch(e){}loadS();view='home';render();sync();
 }
 async function logout(){
   wasGuest=U==='gast';kiReset();
@@ -4181,7 +4183,8 @@ async function boot(){
   let g=null,oa={};try{g=localStorage.getItem('mfr_ses')||sessionStorage.getItem('mfr_ses');oa=JSON.parse(sessionStorage.getItem('mfr_oa'))||{};sessionStorage.removeItem('mfr_oa')}catch(e){}
   const q=new URLSearchParams(location.search.slice(1)+'&'+location.hash.slice(1)),oe=oa.m&&q.get('error'),om=oe?oaMsg(oe,q.get('error_code'),oa.m):'';
   if(oe)history.replaceState(history.state,'',location.pathname); // Fehlerangaben nicht in der Adresse stehen lassen
-  wasGuest=wasGuest||!!oa.g; // Gast vor der Weiterleitung: Fortschritt ins Konto übernehmen
+  let wg=0;try{wg=+localStorage.getItem('mfr_wg')||0}catch(e){}
+  wasGuest=wasGuest||!!oa.g||Date.now()-wg<7*864e5; // Gast vor der Weiterleitung oder vor dem Bestätigungslink (höchstens 7 Tage her): Fortschritt ins Konto übernehmen
   if(sb){try{const{data}=await sb.auth.getSession();if(recovering)return;
     if(data.session){await enter(data.session.user);if(om)toast(om);else if(oa.m==='link')toast('Google ist jetzt mit deinem Konto verknüpft.');return}}catch(e){}}
   if(g==='gast'){U='gast';UID=null;loadS();render();return}
@@ -4193,7 +4196,7 @@ loadSb().then(()=>{initSb();gCheck();return boot()}).finally(()=>Splash.hide());
 // Neue Version: meldet ein frischer Service Worker eine andere Version als die geladene Seite, bieten wir das Neuladen an (nie automatisch mitten in einer Runde)
 // Kein Zoomen per Pinch oder Doppeltipp (iOS ignoriert user-scalable=no teilweise)
 ['gesturestart','gesturechange','gestureend'].forEach(t=>document.addEventListener(t,e=>e.preventDefault()));
-const APPV="mfr-v67"; // muss mit V in sw.js übereinstimmen (prüft tools/test-learning.mjs)
+const APPV="mfr-v68"; // muss mit V in sw.js übereinstimmen (prüft tools/test-learning.mjs)
 function updBanner(){if($("#upd"))return;const d=document.createElement("div");d.id="upd";d.setAttribute("role","status");d.innerHTML='<span>Neue Version bereit</span><button class="btn" id="updb">Aktualisieren</button>';document.body.appendChild(d);$("#updb").onclick=()=>location.reload()}
 if('serviceWorker' in navigator&&window.isSecureContext)addEventListener('load',()=>{try{navigator.serviceWorker.addEventListener('message',e=>{if(e.data&&e.data.v&&e.data.v!==APPV)updBanner()});navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>{r.update();document.addEventListener('visibilitychange',()=>{if(!document.hidden)r.update()})}).catch(()=>{})}catch(e){}});
 </script>
