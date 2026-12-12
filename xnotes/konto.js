@@ -174,7 +174,12 @@ function openAccount() {
   }
   openDlg($('#acctDlg'));
 }
-$('#status').onclick = openAccount;
+$('#status').onclick = openAccount; // im Notizbuch bleibt es ein Fenster, damit man das Notizbuch nicht verlässt
+function acctDo(a) { // Abmelden, Startseite, Anmelden oder Konto erstellen: gleich auf der Konto-Seite und im Fenster
+  if (a === 'out') signOut();
+  else if (a === 'start') showStart();
+  else openAuth(a);
+}
 $('#acctDlg').addEventListener('click', async e => {
   const b = e.target.closest('[data-acct]');
   if (e.target === $('#acctDlg')) { closeDlg($('#acctDlg')); return; } // Klick neben das Fenster
@@ -182,9 +187,40 @@ $('#acctDlg').addEventListener('click', async e => {
   const a = b.dataset.acct;
   if (a === 'close') closeDlg($('#acctDlg'));
   else if (a === 'sync') { b.disabled = true; await sync(); openAccount(); }
-  else if (a === 'out') { closeDlg($('#acctDlg')); signOut(); }
-  else if (a === 'start') { closeDlg($('#acctDlg')); showStart(); }
-  else { closeDlg($('#acctDlg')); openAuth(a); }
+  else { closeDlg($('#acctDlg')); acctDo(a); }
+});
+
+/* ---------- Konto als eigener Bereich der Bibliothek, wie Dokumente, Favoriten und Papierkorb ---------- */
+const PERSON = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 19.5c1.2-3.3 3.8-5 7-5s5.8 1.7 7 5"/></svg>';
+function renderAcctPage() {
+  const el = $('#libAcctPage'), f = el.contains(document.activeElement) ? document.activeElement.dataset.acct : ''; // Fokus bleibt beim Neuzeichnen
+  if (session) {
+    const left = Object.keys(store.sync.dirty).length, mail = session.user.email || '';
+    el.innerHTML = `<div class="acct-card acct-who"><span class="acct-av" aria-hidden="true">${esc((mail[0] || '?').toUpperCase())}</span>
+        <div><b>${esc(mail)}</b><p class="muted small">Angemeldet</p></div></div>
+      <h2 class="acct-h">Abgleich</h2>
+      <div class="acct-card"><p class="sync-line"><span class="dot ${dotClass()}"></span><span>${esc(syncDetail(left))}</span></p>
+        <button class="chip" type="button" data-acct="sync"${syncState === 'busy' ? ' disabled' : ''}>Jetzt abgleichen</button></div>
+      <h2 class="acct-h">xbu</h2>
+      <div class="acct-card"><p class="muted small">xnotes und xbu teilen sich ein Konto. Bist du hier angemeldet, bist du es in xbu auch.</p>
+        <a class="chip" href="../xbubekir/">xbu öffnen</a></div>
+      <div class="acct-card acct-out"><button class="chip danger" type="button" data-acct="out">Abmelden</button>
+        <p class="muted small">Abmelden gilt auf diesem Gerät für xnotes und xbu.</p></div>`;
+  } else {
+    el.innerHTML = `<div class="acct-card acct-who"><span class="acct-av off">${PERSON}</span>
+        <div><b>Gastmodus</b><p class="muted small">Deine Notizbücher liegen nur auf diesem Gerät.</p></div></div>
+      <div class="acct-card"><p class="muted small">Mit einem Konto sind sie auf allen Geräten da, und xbu kann für dich gestalten und antworten. Beim Anmelden kommen sie mit ins Konto.</p>
+        <div class="row-btns"><button class="chip primary" type="button" data-acct="up">Konto erstellen</button><button class="chip" type="button" data-acct="in">Anmelden</button></div></div>
+      <div class="acct-card acct-out"><button class="chip" type="button" data-acct="start">Zur Startseite</button></div>`;
+  }
+  if (f) $(`[data-acct="${f}"]`, el)?.focus();
+}
+$('#libAcctPage').addEventListener('click', async e => {
+  const b = e.target.closest('[data-acct]');
+  if (!b) return;
+  const a = b.dataset.acct;
+  if (a === 'sync') { b.disabled = true; await sync(); if (lib.view === 'acct') renderAcctPage(); }
+  else acctDo(a);
 });
 async function signOut() {
   await sync(); // offene Änderungen noch hochladen
@@ -220,6 +256,7 @@ function setSync(state) {
   syncState = state;
   $('#dot').className = $('#libDot').className = 'dot ' + dotClass();
   setStatus(syncLabel());
+  if (lib.view === 'acct' && libOpen() && !lib.q.trim()) renderAcctPage(); // Konto-Seite zeigt den Abgleich live
 }
 function onSaved() { // nach jedem Speichern: kurz warten, dann hochladen
   if (!session || !Object.keys(store.sync.dirty).length) return;

@@ -637,6 +637,28 @@ body.t-laser .page { cursor: pointer; }
 .lib-empty .row-btns { justify-content: center; gap: 8px; }
 .lib-empty .chip { padding: 10px 16px; font-size: 14px; }
 
+/* Konto: eigener Bereich der Bibliothek wie Dokumente, Favoriten und Papierkorb */
+.acct-page { max-width: 560px; padding-top: 26px; }
+.acct-card { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding: 16px 18px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+.acct-card + .acct-card { margin-top: 12px; }
+.acct-card p { margin: 0; line-height: 1.5; }
+.acct-card .row-btns { gap: 8px; margin: 0; }
+.acct-card .chip { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; padding: 0 16px; border-radius: 11px; font-size: 14px; }
+.acct-card .chip:not(.primary) { background: none; border-color: var(--line-strong); }
+.acct-card .chip:not(.primary):hover:not(:disabled) { background: var(--hov); }
+.acct-card .sync-line { margin: 0; align-items: flex-start; line-height: 1.45; }
+.acct-card .sync-line .dot { margin-top: 6px; }
+.acct-h { margin: 26px 0 8px 4px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.acct-who { flex-direction: row; align-items: center; gap: 14px; }
+.acct-who > div { min-width: 0; }
+.acct-who b { display: block; font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
+.acct-av { display: grid; place-items: center; width: 44px; height: 44px; flex: none; border-radius: 50%; background: var(--acc-soft); color: var(--acc2); font-size: 18px; font-weight: 600; }
+.acct-av.off { background: var(--raise); color: var(--soft); }
+.acct-av svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.acct-out { margin-top: 26px; }
+.acct-card + .acct-out { margin-top: 26px; }
+.lib-acct[aria-current="page"] { background: var(--acc-soft); border-color: rgba(167,139,250,.35); }
+
 .lib-selbar { position: fixed; z-index: 5; left: calc(250px + (100% - 250px) / 2); bottom: calc(18px + env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; align-items: center; gap: 12px; max-width: calc(100vw - 24px); padding: 7px 7px 7px 16px; background: rgba(41,40,46,.97); border: 1px solid var(--line-strong); border-radius: 16px; box-shadow: 0 10px 30px rgba(0,0,0,.35); }
 #libSelCount { font-size: 13px; color: var(--soft); white-space: nowrap; }
 .lib-selbtns { display: flex; gap: 6px; }

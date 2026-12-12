@@ -98,6 +98,10 @@ function renderLib() {
     title = 'Favoriten';
     items = [...store.folders.filter(f => f.fav), ...store.notebooks.filter(n => n.fav && !n.trashed)];
     empty = '<p><b>Noch keine Favoriten.</b> Tipp auf den Namen eines Notizbuchs oder Ordners und wähle „Zu Favoriten“.</p>';
+  } else if (lib.view === 'acct') { // Konto: eigener Bereich wie die anderen, statt eines Fensters
+    title = 'Konto';
+    items = [];
+    empty = '';
   } else if (lib.view === 'trash') {
     title = 'Papierkorb';
     items = trashed;
@@ -119,12 +123,17 @@ function renderLib() {
   $('#libNew').hidden = !!q || lib.view !== 'docs';
   $('#libEmptyTrash').hidden = !!q || lib.view !== 'trash' || !trashed.length;
   $('#libSortText').textContent = ui.sort === 'name' ? 'Name' : 'Datum';
-  $('#libSelect').hidden = !items.length && !lib.select;
+  const acct = !q && lib.view === 'acct';
+  $('#libSort').hidden = acct;
+  $('#libSelect').hidden = acct || !items.length && !lib.select;
   $('#libSelect').setAttribute('aria-pressed', String(lib.select));
   $('#libGrid').innerHTML = items.map(itemHTML).join('');
   $('#libGrid').classList.toggle('selecting', lib.select);
   $('#libEmpty').innerHTML = empty;
-  $('#libEmpty').hidden = !!items.length;
+  $('#libEmpty').hidden = !!items.length || acct;
+  $('#libGrid').hidden = acct;
+  $('#libAcctPage').hidden = !acct;
+  if (acct) renderAcctPage(); else $('#libAcctPage').innerHTML = '';
   renderSelBar();
 }
 
@@ -736,7 +745,7 @@ $('#lib').addEventListener('click', e => {
   }
   else if (d.menu) itemMenu(d.menu, t);
   else if (d.crumb != null) goFolder(d.crumb);
-  else if (d.libview) { lib.view = d.libview; lib.folder = ''; endSelect(false); clearSearch(false); renderLib(); $('#libMain').scrollTop = 0; rise($('#libGrid'), 260); }
+  else if (d.libview) { lib.view = d.libview; lib.folder = ''; endSelect(false); clearSearch(false); renderLib(); $('#libMain').scrollTop = 0; rise(lib.view === 'acct' ? $('#libAcctPage') : $('#libGrid'), 260); }
   else if (d.do === 'newNb') newNotebook();
   else if (d.do === 'newFd') newFolder();
   else if (d.do === 'xbu') openXbu();
@@ -809,6 +818,5 @@ $('#libEmptyTrash').onclick = () => {
 };
 $('#libXbu').onclick = () => openXbu();
 $('#libFile').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) importFile(f); };
-[$('#libAcct'), $('#libAcctTab'), $('#libSettings')].forEach(b => { b.onclick = () => openAccount(); });
 $('#homeBtn').onclick = goHome;
 $('#sideHome').onclick = goHome;
