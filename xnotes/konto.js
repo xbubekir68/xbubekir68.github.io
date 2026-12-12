@@ -156,71 +156,75 @@ $('#authForgot').onclick = forgot;
 $('#authSwitch').onclick = () => openAuth(authMode === 'up' ? 'in' : 'up');
 $('#authClose').onclick = () => closeDlg($('#authDlg'));
 
-/* ---------- Konto-Fenster ---------- */
+/* ---------- Konto: Einstellungsseite der Bibliothek, wie Dokumente, Favoriten und Papierkorb ----------
+   Gruppierte Zeilen wie in den Einstellungen am iPhone. Auch aus dem Notizbuch (Punkt oben rechts, Mehr-Menü) geht es hierher. */
 function openAccount() {
-  const body = $('#acctBody');
-  if (session) {
-    const left = Object.keys(store.sync.dirty).length;
-    body.innerHTML = `<h2 id="acctTitle">Dein Konto</h2>
-      <p class="muted small">Angemeldet als <b>${esc(session.user.email)}</b>. Mit diesem Konto bist du auch in xbu angemeldet.</p>
-      <p class="sync-line"><span class="dot ${dotClass()}"></span>${esc(syncDetail(left))}</p>
-      <div class="dlg-btns left"><button class="chip" type="button" data-acct="sync">Jetzt abgleichen</button><a class="chip" href="../xbubekir/">xbu öffnen</a></div>
-      <div class="dlg-btns"><button class="chip" type="button" data-acct="out">Abmelden</button><button class="chip primary" type="button" data-acct="close">Fertig</button></div>
-      <p class="muted small">Abmelden gilt auf diesem Gerät für xnotes und xbu.</p>`;
-  } else {
-    body.innerHTML = `<h2 id="acctTitle">Gastmodus</h2>
-      <p class="muted small">Deine Notizbücher liegen nur auf diesem Gerät. Mit einem Konto sind sie auf allen Geräten da, und xbu kann für dich gestalten und antworten. Beim Anmelden kommen sie mit ins Konto.</p>
-      <div class="dlg-btns"><button class="chip" type="button" data-acct="start">Startseite</button><button class="chip" type="button" data-acct="up">Konto erstellen</button><button class="chip primary" type="button" data-acct="in">Anmelden</button></div>`;
-  }
-  openDlg($('#acctDlg'));
+  if (libOpen()) { showAcct(); return; }
+  lib.next = 'acct'; // showLibrary öffnet dann diesen Bereich statt des Ordners
+  goHome();
 }
-$('#status').onclick = openAccount; // im Notizbuch bleibt es ein Fenster, damit man das Notizbuch nicht verlässt
-function acctDo(a) { // Abmelden, Startseite, Anmelden oder Konto erstellen: gleich auf der Konto-Seite und im Fenster
-  if (a === 'out') signOut();
-  else if (a === 'start') showStart();
-  else openAuth(a);
+function showAcct() {
+  lib.view = 'acct'; lib.folder = ''; endSelect(false); clearSearch(false);
+  renderLib(); $('#libMain').scrollTop = 0; rise($('#libAcctPage'), 260);
 }
-$('#acctDlg').addEventListener('click', async e => {
-  const b = e.target.closest('[data-acct]');
-  if (e.target === $('#acctDlg')) { closeDlg($('#acctDlg')); return; } // Klick neben das Fenster
-  if (!b) return;
-  const a = b.dataset.acct;
-  if (a === 'close') closeDlg($('#acctDlg'));
-  else if (a === 'sync') { b.disabled = true; await sync(); openAccount(); }
-  else { closeDlg($('#acctDlg')); acctDo(a); }
-});
-
-/* ---------- Konto als eigener Bereich der Bibliothek, wie Dokumente, Favoriten und Papierkorb ---------- */
+$('#status').onclick = openAccount;
 const PERSON = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 19.5c1.2-3.3 3.8-5 7-5s5.8 1.7 7 5"/></svg>';
+const GO = '<svg class="go" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 7l5 5-5 5"/></svg>';
+const setGroup = (h, rows, foot) => `<section class="set-g">${h ? `<h2 class="set-h">${h}</h2>` : ''}<div class="set-list">${rows.join('')}</div>${foot ? `<p class="set-foot">${foot}</p>` : ''}</section>`;
+const setBtn = (act, label, cls = '', extra = '') => `<button type="button" class="set-row ${cls}" data-acct="${act}"${extra}><span class="set-t">${label}</span>${cls.includes('danger') || cls.includes('acc') ? '' : GO}</button>`;
+const setSwitch = (pref, label, sub) => `<label class="set-row"><span class="set-t">${label}<small>${sub}</small></span><input type="checkbox" class="set-sw" role="switch" data-pref="${pref}"${ui[pref] ? ' checked' : ''}></label>`;
 function renderAcctPage() {
-  const el = $('#libAcctPage'), f = el.contains(document.activeElement) ? document.activeElement.dataset.acct : ''; // Fokus bleibt beim Neuzeichnen
+  const el = $('#libAcctPage'), a = document.activeElement, f = el.contains(a) ? a.dataset.acct || a.dataset.pref || a.dataset.sort : ''; // Fokus bleibt beim Neuzeichnen
+  const prefs = [
+    setGroup('Schreiben', [
+      setSwitch('penOnly', 'Nur Apple Pencil zeichnet', 'Finger scrollen und blättern'),
+      setSwitch('shapes', 'Formen erkennen', 'Stift am Ende des Strichs kurz halten')
+    ], 'Gilt auf diesem Gerät.'),
+    setGroup('Bibliothek', [
+      `<div class="set-row"><span class="set-t">Sortieren nach</span><span class="set-seg" role="group" aria-label="Sortieren nach">${[['date', 'Datum'], ['name', 'Name']].map(([k, t]) => `<button type="button" data-sort="${k}" aria-pressed="${(ui.sort === 'name') === (k === 'name')}">${t}</button>`).join('')}</span></div>`
+    ])
+  ];
   if (session) {
     const left = Object.keys(store.sync.dirty).length, mail = session.user.email || '';
-    el.innerHTML = `<div class="acct-card acct-who"><span class="acct-av" aria-hidden="true">${esc((mail[0] || '?').toUpperCase())}</span>
-        <div><b>${esc(mail)}</b><p class="muted small">Angemeldet</p></div></div>
-      <h2 class="acct-h">Abgleich</h2>
-      <div class="acct-card"><p class="sync-line"><span class="dot ${dotClass()}"></span><span>${esc(syncDetail(left))}</span></p>
-        <button class="chip" type="button" data-acct="sync"${syncState === 'busy' ? ' disabled' : ''}>Jetzt abgleichen</button></div>
-      <h2 class="acct-h">xbu</h2>
-      <div class="acct-card"><p class="muted small">xnotes und xbu teilen sich ein Konto. Bist du hier angemeldet, bist du es in xbu auch.</p>
-        <a class="chip" href="../xbubekir/">xbu öffnen</a></div>
-      <div class="acct-card acct-out"><button class="chip danger" type="button" data-acct="out">Abmelden</button>
-        <p class="muted small">Abmelden gilt auf diesem Gerät für xnotes und xbu.</p></div>`;
+    el.innerHTML = `<div class="set-who"><span class="set-av" aria-hidden="true">${esc((mail[0] || '?').toUpperCase())}</span><div><b>${esc(mail)}</b><span>Ein Konto für xnotes und xbu</span></div></div>`
+      + setGroup('Konto', [
+        `<div class="set-row"><span class="set-t">E-Mail-Adresse</span><span class="set-v">${esc(mail)}</span></div>`,
+        setBtn('pw', 'Passwort ändern'),
+        `<a class="set-row" href="../xbubekir/"><span class="set-t">xbu öffnen</span>${GO}</a>`
+      ])
+      + setGroup('Abgleich', [
+        `<div class="set-row"><span class="set-t">Status</span><span class="set-v"><span class="dot ${dotClass()}"></span>${esc(syncLabel())}</span></div>`,
+        setBtn('sync', 'Jetzt abgleichen', 'acc', syncState === 'busy' ? ' disabled' : '')
+      ], esc(syncDetail(left)))
+      + prefs.join('')
+      + setGroup('', [setBtn('out', 'Abmelden', 'danger')], 'Abmelden gilt auf diesem Gerät für xnotes und xbu.');
   } else {
-    el.innerHTML = `<div class="acct-card acct-who"><span class="acct-av off">${PERSON}</span>
-        <div><b>Gastmodus</b><p class="muted small">Deine Notizbücher liegen nur auf diesem Gerät.</p></div></div>
-      <div class="acct-card"><p class="muted small">Mit einem Konto sind sie auf allen Geräten da, und xbu kann für dich gestalten und antworten. Beim Anmelden kommen sie mit ins Konto.</p>
-        <div class="row-btns"><button class="chip primary" type="button" data-acct="up">Konto erstellen</button><button class="chip" type="button" data-acct="in">Anmelden</button></div></div>
-      <div class="acct-card acct-out"><button class="chip" type="button" data-acct="start">Zur Startseite</button></div>`;
+    el.innerHTML = `<div class="set-who"><span class="set-av off">${PERSON}</span><div><b>Gastmodus</b><span>Deine Notizbücher liegen nur auf diesem Gerät.</span></div></div>`
+      + setGroup('Konto', [setBtn('up', 'Konto erstellen', 'acc'), setBtn('in', 'Anmelden')],
+        'Mit einem Konto sind deine Notizbücher auf allen Geräten da, und xbu kann für dich gestalten und antworten. Beim Anmelden kommen sie mit ins Konto.')
+      + prefs.join('')
+      + setGroup('', [setBtn('start', 'Zur Startseite')]);
   }
-  if (f) $(`[data-acct="${f}"]`, el)?.focus();
+  if (f) $(`[data-acct="${f}"],[data-pref="${f}"],[data-sort="${f}"]`, el)?.focus();
 }
 $('#libAcctPage').addEventListener('click', async e => {
+  const s = e.target.closest('[data-sort]');
+  if (s) { ui.sort = s.dataset.sort; saveUI(); renderAcctPage(); return; }
   const b = e.target.closest('[data-acct]');
   if (!b) return;
   const a = b.dataset.acct;
   if (a === 'sync') { b.disabled = true; await sync(); if (lib.view === 'acct') renderAcctPage(); }
-  else acctDo(a);
+  else if (a === 'pw') openAuth('newpw');
+  else if (a === 'out') signOut();
+  else if (a === 'start') showStart();
+  else openAuth(a);
+});
+$('#libAcctPage').addEventListener('change', e => { // Schalter: gleich wie im Stift-Menü des Notizbuchs
+  const k = e.target.dataset.pref;
+  if (!k) return;
+  ui[k] = e.target.checked;
+  if (k === 'penOnly') applyTouchMode();
+  syncPenSettings(); saveUI();
 });
 async function signOut() {
   await sync(); // offene Änderungen noch hochladen

@@ -4,7 +4,7 @@
    Ordner gehen als Zeilen „fd:<id>“ in die Cloud (konto.js), die Felder am Notizbuch stehen in seiner Zeile „nb:<id>“. */
 'use strict';
 
-const lib = { view: 'docs', folder: '', select: false, picked: new Set(), q: '' };
+const lib = { view: 'docs', folder: '', select: false, picked: new Set(), q: '', next: '' }; // next: Bereich, den showLibrary öffnet (Konto aus dem Notizbuch)
 const libOpen = () => !$('#lib').hidden;
 const folderById = id => id ? store.folders.find(f => f.id === id) || null : null;
 const nbById = id => store.notebooks.find(n => n.id === id) || null;
@@ -205,6 +205,7 @@ function showLibrary() {
     lib.view = 'docs'; lib.folder = nbFolder(n); lib.q = '';
     $('#libSearch').value = ''; $('#libSearchBox').hidden = true; $('#libSearchBtn').setAttribute('aria-expanded', 'false');
   }
+  if (lib.next) { lib.view = lib.next; lib.next = ''; } // z. B. Konto aus dem Notizbuch heraus
   ui.view = 'lib';
   applyView();
   saveUI();

@@ -1494,7 +1494,7 @@ function moreMenu() {
     { label: 'Markdown einfügen …', run: openPaste },
     { label: 'Handschrift dieser Seite löschen', run: () => $('#clearInk').click() },
     { sep: true },
-    { label: 'Konto und Abgleich', run: () => openAccount() },
+    { label: 'Konto und Einstellungen', run: () => openAccount() },
     { label: 'Seite löschen', danger: true, run: () => $('#delPage').click() }
   ], null, 'more');
 }
