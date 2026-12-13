@@ -11,7 +11,7 @@
   <meta name="apple-mobile-web-app-title" content="xnotes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Crect x='3' y='3' width='22' height='22' rx='6' fill='%237c3aed'/%3E%3Cpath d='M9 9l10 10M19 9L9 19' stroke='%23fff' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="./app.css?v=14">
+  <link rel="stylesheet" href="./app.css?v=15">
   <link rel="modulepreload" href="../xbubekir/vendor/temml.js"><!-- Formeln: lädt gleich mit, damit sie schnell erscheinen -->
 </head>
 <body class="t-pen">
@@ -385,6 +385,26 @@
     </form>
   </dialog>
 
+  <dialog id="delDlg" aria-labelledby="delTitle" aria-describedby="delText">
+    <form class="dlg" id="delForm">
+      <h2 id="delTitle">Konto löschen?</h2>
+      <p id="delText">Dein Konto für xnotes und xbu wird endgültig gelöscht, auf allen Geräten. Das lässt sich nicht rückgängig machen. Weg sind dann:</p>
+      <ul class="del-list">
+        <li>alle Notizbücher und Ordner, auch im Papierkorb</li>
+        <li>alle Chats in xbu</li>
+        <li>was xbu sich über dich gemerkt hat</li>
+        <li>die Freischaltung für xbu (ein neues Konto muss wieder freigeschaltet werden)</li>
+      </ul>
+      <p class="muted small">Auf diesem Gerät löscht xnotes auch die Daten und Einstellungen von xbu. Ein Notizbuch, das du behalten willst, exportierst du vorher über sein Menü.</p>
+      <label class="field">Gib zum Bestätigen „löschen“ ein<input id="delIn" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="done" placeholder="löschen"></label>
+      <p class="status-line bad" id="delErr" role="alert" hidden></p>
+      <div class="dlg-btns">
+        <button type="button" class="chip" id="delCancel" autofocus>Abbrechen</button>
+        <button type="submit" class="chip del" id="delGo" disabled>Endgültig löschen</button>
+      </div>
+    </form>
+  </dialog>
+
   <div class="menu" id="menu" role="menu" tabindex="-1" hidden></div>
 
   <div class="toast" id="toast" aria-live="polite"></div>
@@ -394,6 +414,6 @@
   <script src="./app.js?v=13"></script>
   <script src="./library.js?v=8"></script>
   <script src="./xbu.js?v=9"></script>
-  <script src="./konto.js?v=11"></script>
+  <script src="./konto.js?v=12"></script>
 </body>
 </html>

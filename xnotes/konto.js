@@ -197,7 +197,8 @@ function renderAcctPage() {
         setBtn('sync', 'Jetzt abgleichen', 'acc', syncState === 'busy' ? ' disabled' : '')
       ], esc(syncDetail(left)))
       + prefs.join('')
-      + setGroup('', [setBtn('out', 'Abmelden', 'danger')], 'Abmelden gilt auf diesem Gerät für xnotes und xbu.');
+      + setGroup('', [setBtn('out', 'Abmelden', 'danger')], 'Abmelden gilt auf diesem Gerät für xnotes und xbu.')
+      + setGroup('', [setBtn('del', 'Konto löschen', 'danger')], 'Löscht dein Konto mit allen Notizbüchern, Chats und dem Gedächtnis von xbu, auf allen Geräten.');
   } else {
     el.innerHTML = `<div class="set-who"><span class="set-av off">${PERSON}</span><div><b>Gastmodus</b><span>Deine Notizbücher liegen nur auf diesem Gerät.</span></div></div>`
       + setGroup('Konto', [setBtn('up', 'Konto erstellen', 'acc'), setBtn('in', 'Anmelden')],
@@ -216,6 +217,7 @@ $('#libAcctPage').addEventListener('click', async e => {
   if (a === 'sync') { b.disabled = true; await sync(); if (lib.view === 'acct') renderAcctPage(); }
   else if (a === 'pw') openAuth('newpw');
   else if (a === 'out') signOut();
+  else if (a === 'del') openDelete();
   else if (a === 'start') showStart();
   else openAuth(a);
 });
@@ -238,6 +240,66 @@ async function signOut() {
   setSync('guest');
   showStart();
   toast('Abgemeldet.');
+}
+
+/* Konto löschen: public.delete_my_account() auf dem Server (server/konto-loeschen.sql) löscht das Konto und alles, was daran hängt.
+   Danach räumt die App dieses Gerät auf: Speicher des Kontos in xnotes und alles von xbu (Chats, Entwurf, Einstellungen). */
+let leaving = false; // während des Löschens nichts mehr hochladen
+const DEL_WORD = 'löschen';
+const delOk = () => $('#delIn').value.normalize('NFC').trim().toLowerCase() === DEL_WORD;
+function openDelete() {
+  if (!session) return;
+  $('#delIn').value = ''; $('#delErr').hidden = true; $('#delErr').textContent = '';
+  $('#delGo').disabled = true; $('#delGo').textContent = 'Endgültig löschen'; $('#delGo').removeAttribute('aria-busy');
+  $('#delCancel').disabled = false; $('#delIn').disabled = false;
+  openDlg($('#delDlg'));
+}
+$('#delIn').addEventListener('input', () => { $('#delGo').disabled = !delOk(); });
+$('#delCancel').onclick = () => closeDlg($('#delDlg'));
+$('#delDlg').addEventListener('cancel', e => { if (leaving) e.preventDefault(); }); // Esc nicht mitten im Löschen
+$('#delForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  if (!delOk() || leaving) return;
+  const go = $('#delGo'), err = $('#delErr');
+  err.hidden = true;
+  go.disabled = $('#delCancel').disabled = $('#delIn').disabled = true;
+  go.setAttribute('aria-busy', 'true'); go.textContent = 'Wird gelöscht …';
+  try {
+    await deleteAccount();
+    closeDlg($('#delDlg'));
+    toast('Dein Konto und alle Daten sind gelöscht.');
+  } catch (x) {
+    console.warn('xnotes: Konto löschen', x);
+    err.textContent = (x.message || 'Das Löschen hat nicht geklappt.') + ' Dein Konto ist noch da.';
+    err.hidden = false;
+    go.removeAttribute('aria-busy'); go.textContent = 'Endgültig löschen';
+    go.disabled = $('#delCancel').disabled = $('#delIn').disabled = false;
+    $('#delIn').focus();
+    onSaved(); // Abgleich lief während des Versuchs nicht, jetzt nachholen
+  }
+});
+async function deleteAccount() {
+  if (!navigator.onLine) throw new Error('Keine Verbindung. Konto löschen geht nur online.');
+  leaving = true;
+  try {
+    clearTimeout(syncTimer);
+    if (syncing) await syncing.catch(() => {}); // laufenden Abgleich zu Ende kommen lassen
+    await auth();
+    const old = session.user.id;
+    const { error } = await sb.rpc('delete_my_account');
+    if (error) throw new Error(/fetch|network/i.test(error.message || '') ? 'Keine Verbindung zum Server.' : 'Der Server hat das Löschen abgelehnt (' + (error.message || error.code || 'Fehler') + ').');
+    // Ab hier gibt es das Konto nicht mehr: dieses Gerät aufräumen. Ein Fehler dabei darf nicht nach „Konto ist noch da“ aussehen.
+    const tidy = f => { try { f(); } catch (x) { console.warn('xnotes: Aufräumen nach dem Löschen', x); } };
+    tidy(() => localStorage.removeItem(GUEST_FLAG));
+    tidy(() => switchStore(null));
+    tidy(() => dropStore(keyFor(old)));
+    tidy(() => ['xb.settings', 'xb.draft', 'xb.sync', 'xb.welcome'].forEach(k => localStorage.removeItem(k)));
+    tidy(() => indexedDB.deleteDatabase('xbubekir')); // Chats von xbu; ist xbu gerade offen, löscht der Browser, sobald es zu ist
+    await (await auth()).signOut({ scope: 'local' }).catch(() => {});
+    session = null;
+    setSync('guest');
+    showStart();
+  } finally { leaving = false; }
 }
 
 /* ---------- Abgleich mit der Cloud (Tabelle xnotes, eine Zeile je Notizbuch und je Seite) ---------- */
@@ -268,7 +330,7 @@ function onSaved() { // nach jedem Speichern: kurz warten, dann hochladen
   syncTimer = setTimeout(sync, 1500);
 }
 function sync() {
-  if (!session) return Promise.resolve();
+  if (!session || leaving) return Promise.resolve();
   if (syncing) { syncAgain = true; return syncing; }
   if (!navigator.onLine) { setSync('offline'); return Promise.resolve(); }
   setSync('busy');

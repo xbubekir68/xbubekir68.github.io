@@ -789,6 +789,13 @@ label.set-row { cursor: pointer; }
 /* Dialoge: Name und Farbe, Verschieben */
 #nameDlg { width: min(430px, 94vw); }
 #moveDlg { width: min(440px, 94vw); }
+/* Konto löschen: roter Knopf, erst aktiv, wenn „löschen“ eingetippt ist */
+#delDlg { width: min(460px, 94vw); }
+.del-list { margin: 0 0 10px; padding-left: 20px; display: grid; gap: 4px; }
+.dlg-btns .chip.del { background: #b42318; border-color: #b42318; color: #fff; font-weight: 600; }
+.dlg-btns .chip.del:hover:not(:disabled) { background: #c8321f; border-color: #c8321f; }
+.dlg-btns .chip.del:disabled { opacity: .4; cursor: default; }
+.dlg-btns .chip.del[aria-busy="true"] { opacity: .75; cursor: progress; }
 .name-prev { display: grid; place-items: center; height: 180px; margin: 6px 0 12px; border-radius: 12px; background: var(--desk); }
 .field-label { margin: 8px 0 8px !important; font-size: 13px; color: var(--muted); }
 .covers { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 16px; }
