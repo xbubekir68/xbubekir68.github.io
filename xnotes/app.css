@@ -119,6 +119,38 @@ code { font-family: var(--mono); font-size: .92em; background: var(--desk); padd
 .src-text h3 { margin: 14px 0 4px; font-size: 15px; font-weight: 600; }
 .src-text p { margin: 0 0 10px; }
 .src-text > :first-child { margin-top: 0; }
+
+/* Mindmap auf der Seite: Thema links, Äste in der Mitte, Unterpunkte rechts, verbunden mit Linien. In em, damit sie mit der Seite skaliert. */
+.mm { --k: 1; --gap: .45em; --wire: 1.5px solid var(--rule2); display: flex; align-items: center; justify-content: center; margin-top: 1.4em; font-size: calc(.92em * var(--k)); line-height: 1.25; }
+.mm-node { flex: none; padding: .32em .7em; border: 1px solid color-mix(in srgb, var(--c, var(--acc)) 40%, var(--paper)); border-radius: .55em; background: var(--paper); overflow-wrap: anywhere; }
+.mm-root { max-width: 10em; padding: .7em .9em; border: 0; background: var(--acc); color: #fff; font-weight: 600; text-align: center; }
+.mm-b { max-width: 13em; background: color-mix(in srgb, var(--c) 16%, var(--paper)); font-weight: 600; }
+.mm-l { max-width: 22em; font-size: .92em; }
+.mm-kids { position: relative; display: flex; flex-direction: column; justify-content: center; gap: var(--gap); padding-left: 1.1em; }
+.mm-kids::before { content: ''; position: absolute; left: 0; top: 50%; width: 1.1em; border-top: var(--wire); }
+.mm-br { position: relative; display: flex; align-items: center; padding-left: 1.1em; }
+.mm-br::before { content: ''; position: absolute; left: 0; top: 50%; width: 1.1em; border-top: var(--wire); }
+.mm-br::after { content: ''; position: absolute; left: 0; top: calc(var(--gap) / -2); bottom: calc(var(--gap) / -2); border-left: var(--wire); }
+.mm-br:first-child::after { top: 50%; }
+.mm-br:last-child::after { bottom: 50%; }
+.mm-br:only-child::after { display: none; }
+
+/* Quiz */
+.quiz-opts { display: flex; flex-direction: column; gap: 8px; margin: 10px 0 12px; }
+.quiz-opt { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface); color: var(--ink); font-size: 15px; line-height: 1.4; text-align: left; cursor: pointer; transition: background-color var(--t1), border-color var(--t1); }
+.quiz-opt:hover:not(:disabled) { background: var(--hov); }
+.quiz-opt:disabled { cursor: default; }
+.quiz-opt.right { border-color: var(--ok); background: color-mix(in srgb, var(--ok) 16%, var(--surface)); }
+.quiz-opt.wrong { border-color: #e5484d; background: color-mix(in srgb, #e5484d 14%, var(--surface)); }
+.quiz-opt.right::after, .quiz-opt.wrong::after { margin-left: auto; font-weight: 700; }
+.quiz-opt.right::after { content: '✓'; color: var(--ok); }
+.quiz-opt.wrong::after { content: '✗'; color: #e5484d; }
+.quiz-why { margin: 0 0 12px; padding: 12px 14px; border-radius: 12px; background: var(--raise2); font-size: 14px; line-height: 1.5; }
+.quiz-why:empty { display: none; }
+.quiz-sum { margin: 0 0 2px; color: var(--soft); font-size: 14.5px; }
+.quiz-miss { display: flex; flex-direction: column; gap: 3px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; font-size: 14px; line-height: 1.45; }
+.quiz-miss span { color: var(--ok); }
+.quiz-miss small { color: var(--soft); font-size: 13px; }
 .src-text .src-pg { margin: 16px 0 6px; font-size: 11.5px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
 .file { position: relative; overflow: hidden; }
 .file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
