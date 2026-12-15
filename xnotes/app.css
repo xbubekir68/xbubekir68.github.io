@@ -604,11 +604,6 @@ body.t-laser .page { cursor: pointer; }
 .lib-nav em { margin-left: auto; font-style: normal; font-size: 12px; font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums; }
 .lib-nav button.drop-on { box-shadow: inset 0 0 0 2px var(--acc2); }
 .only-tab { display: none !important; }
-.lib-xbu { display: flex; flex-direction: column; gap: 3px; margin-top: 16px; padding: 13px 14px; border: 1px solid rgba(167,139,250,.35); border-radius: 12px; background: var(--acc-soft); text-align: left; }
-.lib-xbu:hover { border-color: rgba(167,139,250,.6); }
-.lib-xbu .pby { font-size: 12px; }
-.lib-xbu strong { font-size: 15px; font-weight: 600; }
-.lib-xbu > span:last-child { font-size: 13px; line-height: 1.4; color: var(--soft); }
 .lib-side-foot { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; margin-top: auto; padding: 18px 4px 0; }
 .lib-acct { display: flex; align-items: center; gap: 8px; max-width: 100%; padding: 7px 12px; border: 1px solid var(--line); border-radius: 999px; background: none; font-size: 13px; white-space: nowrap; }
 .lib-acct:hover { background: var(--hov); }
@@ -884,7 +879,7 @@ label.set-row { cursor: pointer; }
 @media (max-width: 760px) {
   .lib { grid-template-columns: minmax(0, 1fr); }
   .lib-side { position: fixed; z-index: 4; left: 0; right: 0; bottom: 0; flex-direction: row; padding: 4px 6px calc(4px + env(safe-area-inset-bottom)); background: rgba(23,22,26,.97); border-right: 0; border-top: 1px solid var(--line); overflow: visible; }
-  .lib-side > .lib-brand, .lib-xbu, .lib-side-foot { display: none; }
+  .lib-side > .lib-brand, .lib-side-foot { display: none; }
   .lib-nav { flex: 1; flex-direction: row; justify-content: space-around; padding: 0; border: 0; }
   .lib-nav button { flex: 1; flex-direction: column; gap: 3px; padding: 6px 2px; font-size: 11px; font-weight: 500; text-align: center; }
   .lib-nav button:hover { background: none; }

@@ -834,7 +834,6 @@ $('#libEmptyTrash').onclick = () => {
   const list = store.notebooks.filter(n => n.trashed);
   if (list.length && confirm(`Alle ${list.length} ${list.length === 1 ? 'Notizbuch' : 'Notizbücher'} im Papierkorb endgültig löschen? Das gilt auf allen Geräten und lässt sich nicht rückgängig machen.`)) deleteForever(list, true);
 };
-$('#libXbu').onclick = () => openXbu();
 $('#libFile').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) importFile(f); };
 $('#homeBtn').onclick = goHome;
 $('#sideHome').onclick = goHome;
