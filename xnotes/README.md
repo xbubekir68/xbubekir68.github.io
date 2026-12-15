@@ -90,7 +90,7 @@ Aufgebaut wie bei Goodnotes:
 | `konto.js` | Anmeldung, Startseite, Cloud-Sync. Startet die App. |
 | `sample.js` | Beispiel-Notizbuch |
 | `brand/wortmarke.webp` | Logo im Stil von xbu: das x aus `xbubekir/brand/xbu-x.webp`, „notes“ in Arial kursiv |
-| `icons/` | App-Icon: violettes Notizbuch mit dem x der xbu-Marke auf dem Etikett, Hintergrund wie das xbu-Icon. Quelle ist `icon.svg`; daraus die PNGs (180 fürs iPhone, 192/512 für Android, `maskable-512` mit Rand für runde Masken, `favicon-64`) |
+| `icons/` | App-Icon: Schriftzug „xnotes“ (x violett leuchtend wie bei xbu) mit umgeknickter Seitenecke oben rechts. Die Ecke ist so groß, dass sie ganz in der iPhone-Rundung liegt. Vorlage ist `icon-1024.png`; daraus 180 fürs iPhone, 192/512 für Android, `maskable-512` ohne Ecke für runde Masken, `favicon-64` nur mit dem x |
 | `manifest.webmanifest` | Name, Farben und Icons zum Installieren auf dem Home-Bildschirm |
 | `server/xnotes.sql` | Tabelle und Rechte in Supabase |
 
