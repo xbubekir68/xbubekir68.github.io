@@ -142,11 +142,15 @@
       else if (b.type === 'table') out.push([b.head, b.head.map(() => '---'), ...b.rows].map(r => '| ' + r.join(' | ') + ' |').join('\n'));
       else if (b.type === 'code') out.push('```\n' + b.text + '\n```');
       else if (b.type === 'exercise') out.push(`Übung (${b.lines}): ${b.text}`);
+      else if (b.type === 'mindmap') out.push(treeMd(b.tree));
       else out.push(b.text);
     }
     for (const t of p.texts || []) out.push(`(Eigene Notiz: ${t.text})`);
     return out.join('\n\n');
   }
+
+  // Mindmap { t, c: [...] } als eingerückte Liste, für xbu und als Text für ältere App-Versionen
+  const treeMd = (t, d = 0) => ['  '.repeat(d) + '- ' + t.t, ...(t.c || []).map(c => treeMd(c, d + 1))].join('\n');
 
   function hash(s) { // FNV-1a, reicht zum Erkennen geänderter Seiten
     let h = 0x811c9dc5;
@@ -154,7 +158,7 @@
     return (h >>> 0).toString(36) + s.length.toString(36);
   }
 
-  const api = { recognize, inPoly, unzip, pptxSlides, slidesToMd, pageToMd, hash, box, rdp };
+  const api = { recognize, inPoly, unzip, pptxSlides, slidesToMd, pageToMd, treeMd, hash, box, rdp };
   root.XLib = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
