@@ -18,11 +18,11 @@ async function xbuCall(model, token, body) {
   return { status: res.status, ok: res.ok, j: await res.json().catch(() => ({})) };
 }
 
-// onWait(text) meldet, dass xbu wegen Überlastung wartet oder auf Flash-Lite wechselt
-async function xbu(system, parts, temperature = 0.4, onWait) {
+// onWait(text) meldet, dass xbu wegen Überlastung wartet oder auf Flash-Lite wechselt; json: Antwort als JSON
+async function xbu(system, parts, temperature = 0.4, onWait, json) {
   const token = await accessToken(); // konto.js
   if (!token) { needAccount('xbu läuft über dein Konto. Melde dich an, dann kann xbu für dich gestalten und antworten.'); throw new Error(''); }
-  const body = JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts }], generationConfig: { temperature } });
+  const body = JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts }], generationConfig: { temperature, ...(json && { responseMimeType: 'application/json' }) } });
   let r;
   for (let i = 0; i < XBU_MODELS.length; i++) {
     r = await xbuCall(XBU_MODELS[i], token, body);
@@ -44,7 +44,27 @@ async function xbu(system, parts, temperature = 0.4, onWait) {
   if (!text) throw new Error(c?.finishReason === 'SAFETY' ? 'xbu hat die Antwort zurückgehalten.' : 'xbu hat nichts zurückgegeben. Versuch es noch einmal.');
   return text;
 }
-const unfence = s => s.replace(/^\s*```(?:markdown|md)?\s*\n/i, '').replace(/\n```\s*$/, '').trim();
+const unfence = s => s.replace(/^\s*```(?:markdown|md|json)?\s*\n/i, '').replace(/\n```\s*$/, '').trim();
+async function xbuJSON(system, parts, onWait) {
+  const a = await xbu(system, parts, 0.4, onWait, true);
+  try { return JSON.parse(unfence(a)); } catch (e) { throw new Error('xbu hat keine lesbare Antwort geschickt. Versuch es noch einmal.'); }
+}
+// Seiten mit [S. n] und Quellen mit [Qn]: daraus antwortet, fragt und zeichnet xbu
+function nbParts(n) {
+  const ctx = n.pages.map((p, i) => `[S. ${i + 1}]\n` + XLib.pageToMd(p)).join('\n\n---\n\n');
+  const sctx = n.sources.map((s, i) => `[Q${i + 1}] „${s.title}“\n\n${s.text}`).join('\n\n---\n\n');
+  return [{ text: `Notizbuch „${n.title}“:\n\n${ctx}` }, ...(sctx ? [{ text: 'Quellen:\n\n' + sctx }] : [])];
+}
+const hasContent = n => n.sources.length > 0 || n.pages.some(p => p.blocks.length || p.texts.length);
+// Knopf zeigt, was xbu gerade tut, und ist so lange gesperrt; Fehler erscheinen als Hinweis
+async function busyBtn(btn, label, run) {
+  if (btn.disabled) return;
+  const s = $('strong', btn), old = s.textContent;
+  btn.disabled = true; s.textContent = label;
+  try { await run(t => { s.textContent = t; }); }
+  catch (e) { if (e.message) toast(e.message, true); }
+  finally { btn.disabled = false; s.textContent = old; }
+}
 const b64 = f => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = () => no(r.error); r.readAsDataURL(f); });
 const extOf = f => ((f.name.match(/\.([^.]+)$/) || [])[1] || '').toLowerCase();
 const baseName = f => f.name.replace(/\.[^.]+$/, '');
@@ -252,10 +272,8 @@ async function askNotebook(q) {
   go.disabled = true;
   try {
     const pages = n.pages, srcs = n.sources;
-    const ctx = pages.map((p, i) => `[S. ${i + 1}]\n` + XLib.pageToMd(p)).join('\n\n---\n\n');
-    const sctx = srcs.map((s, i) => `[Q${i + 1}] „${s.title}“\n\n${s.text}`).join('\n\n---\n\n');
     const a = await xbu('Du bist xbu und hilfst beim Lernen in der App xnotes. Antworte auf Deutsch, kurz und klar, nur aus dem Notizbuch und seinen Quellen unten. Steht die Antwort dort nicht, sag das ehrlich; einen allgemeinen Hinweis darfst du dann kurz und gekennzeichnet ergänzen. Nenne Fundstellen im Format [S. 3] für Seiten und [Q1] für Quellen. Formatierung nur mit **fett**. Formeln schreibst du in LaTeX, im Satz zwischen $…$, abgesetzt zwischen $$…$$, dann erscheinen sie als echte Formeln.',
-      [{ text: `Notizbuch „${n.title}“:\n\n${ctx}` }, ...(sctx ? [{ text: 'Quellen:\n\n' + sctx }] : []), { text: 'Frage: ' + q }], 0.3, t => { const a = $('.a', item); if (a) a.textContent = t; });
+      [...nbParts(n), { text: 'Frage: ' + q }], 0.3, t => { const a = $('.a', item); if (a) a.textContent = t; });
     const html = refLinks(a.split(/\n{2,}/).map(par => '<p>' + inline(par).replace(/\n/g, '<br>') + '</p>').join(''), pages, srcs);
     $('.a', item).outerHTML = `<div class="a">${html}</div>`;
   } catch (e) {
@@ -264,7 +282,83 @@ async function askNotebook(q) {
   } finally { go.disabled = false; }
 }
 
+/* ---------- Mindmap und Quiz, wie das Studio in Gemini Notebook ---------- */
+const MM_PROMPT = 'Du bist xbu in der Lern-App xnotes. Erstelle aus dem Notizbuch und seinen Quellen eine Mindmap als JSON: {"t":"Hauptthema","c":[{"t":"Ast","c":[{"t":"Unterpunkt"}]}]}. Höchstens 6 Äste mit je höchstens 5 Unterpunkten, keine tieferen Ebenen. Beschriftungen kurz (1 bis 5 Wörter), Fachbegriffe aus dem Material, nichts erfinden. Sprache wie das Material.';
+// Die Mindmap wird eine Seite im Querformat hinter der aktuellen: gespeichert, abgeglichen und zum Draufschreiben
+async function makeMindmap() {
+  const n = nb();
+  if (!hasContent(n)) { toast('Füge erst Seiten oder Quellen hinzu, dann baut xbu daraus eine Mindmap.'); return; }
+  await busyBtn($('#mmBtn'), 'xbu baut die Mindmap …', async wait => {
+    const tree = normTree(await xbuJSON(MM_PROMPT, nbParts(n), wait));
+    if (!tree.c) throw new Error('xbu hat keine brauchbare Mindmap geschickt. Versuch es noch einmal.');
+    const p = normPage({ chapter: 'Mindmap', title: tree.t, landscape: true, blocks: [{ type: 'mindmap', tree }] });
+    const i = n.pages.findIndex(x => x.id === ui.currentPage);
+    n.pages.splice(i < 0 ? n.pages.length : i + 1, 0, p);
+    save(p);
+    if (nb() === n) { renderBook(); requestAnimationFrame(() => scrollToPage(p.id)); }
+    toast('Die Mindmap ist jetzt eine Seite. Du kannst direkt darauf schreiben.');
+  });
+}
+
+const QUIZ_PROMPT = 'Du bist xbu in der Lern-App xnotes. Erstelle aus dem Notizbuch und seinen Quellen ein Quiz mit 10 Fragen als JSON: {"fragen":[{"frage":"…","antworten":["…","…","…","…"],"richtig":0,"warum":"…"}]}. Je vier Antworten, genau eine richtig (richtig ist ihr Index), die falschen plausibel. Unter „warum“ erklärst du in ein bis zwei Sätzen, warum die richtige Antwort stimmt, mit Fundstelle im Format [S. 3] oder [Q1]. Frag nach Verständnis, nicht nur nach Auswendiggelerntem. Nichts erfinden, Sprache wie das Material, Formeln in LaTeX zwischen $…$.';
+const shuffled = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+// Nur vollständige Fragen; die Antworten werden gemischt, weil Gemini die richtige gern nach vorne stellt
+function normQuiz(j) {
+  return (Array.isArray(j?.fragen) ? j.fragen : []).map(f => {
+    const opts = Array.isArray(f?.antworten) ? f.antworten.map(x => String(x ?? '').trim()) : [], k = Number(f?.richtig);
+    if (!String(f?.frage ?? '').trim() || opts.length < 2 || opts.some(x => !x) || !Number.isInteger(k) || k < 0 || k >= opts.length) return null;
+    const order = shuffled(opts.map((_, i) => i));
+    return { q: String(f.frage), opts: order.map(i => opts[i]), right: order.indexOf(k), why: String(f.warum ?? '') };
+  }).filter(Boolean);
+}
+let quiz = null; // { items, i, score, answered, missed, pages, srcs }
+async function makeQuiz() {
+  const n = nb();
+  if (!hasContent(n)) { toast('Füge erst Seiten oder Quellen hinzu, dann stellt dir xbu Fragen dazu.'); return; }
+  await busyBtn($('#quizBtn'), 'xbu stellt Fragen zusammen …', async wait => {
+    const items = normQuiz(await xbuJSON(QUIZ_PROMPT, nbParts(n), wait));
+    if (!items.length) throw new Error('xbu hat kein brauchbares Quiz geschickt. Versuch es noch einmal.');
+    quiz = { items, i: 0, score: 0, answered: false, missed: [], pages: n.pages, srcs: n.sources };
+    showQuiz();
+    openDlg($('#quizDlg'));
+  });
+}
+function showQuiz() {
+  const z = quiz, done = z.i >= z.items.length, it = z.items[z.i], refs = s => refLinks(inline(s), z.pages, z.srcs);
+  $('#quizStep').textContent = done ? 'Auswertung' : `Frage ${z.i + 1} von ${z.items.length}`;
+  $('#quizQ').innerHTML = done ? `${z.score} von ${z.items.length} richtig` : inline(it.q);
+  const verdict = z.score === z.items.length ? 'Alles richtig. Stark!'
+    : z.score >= z.items.length * 0.7 ? 'Gut. Hier noch einmal, was daneben ging:' : 'Lies die Stellen zu diesen Fragen noch einmal und versuch es dann erneut:';
+  $('#quizOpts').innerHTML = done
+    ? `<p class="quiz-sum">${verdict}</p>` + z.missed.map(m => `<div class="quiz-miss"><b>${inline(m.q)}</b><span>Richtig: ${inline(m.opts[m.right])}</span>${m.why ? `<small>${refs(m.why)}</small>` : ''}</div>`).join('')
+    : it.opts.map((o, k) => `<button type="button" class="quiz-opt" data-opt="${k}">${inline(o)}</button>`).join('');
+  $('#quizWhy').innerHTML = '';
+  $('#quizNext').textContent = done ? 'Neues Quiz' : z.i === z.items.length - 1 ? 'Auswertung' : 'Weiter';
+  $('#quizNext').disabled = !done;
+  $('#quizClose').textContent = done ? 'Schließen' : 'Beenden';
+}
+function answerQuiz(k) {
+  const z = quiz, it = z.items[z.i];
+  if (z.answered) return;
+  z.answered = true;
+  if (k === it.right) z.score++; else z.missed.push(it);
+  $$('#quizOpts .quiz-opt').forEach((b, j) => { b.disabled = true; b.classList.toggle('right', j === it.right); b.classList.toggle('wrong', j === k && k !== it.right); });
+  $('#quizWhy').innerHTML = `<b>${k === it.right ? 'Richtig.' : 'Leider falsch.'}</b> ` + refLinks(inline(it.why), z.pages, z.srcs);
+  $('#quizNext').disabled = false;
+  $('#quizNext').focus();
+}
+
 /* ---------- Bedienung ---------- */
+$('#mmBtn').onclick = makeMindmap;
+$('#quizBtn').onclick = makeQuiz;
+$('#quizOpts').onclick = e => { const b = e.target.closest('[data-opt]'); if (b) answerQuiz(+b.dataset.opt); };
+$('#quizClose').onclick = () => closeDlg($('#quizDlg'));
+$('#quizNext').onclick = () => {
+  if (quiz.i >= quiz.items.length) { closeDlg($('#quizDlg')); makeQuiz(); return; }
+  quiz.i++; quiz.answered = false; showQuiz();
+  $('#quizOpts button, #quizNext:not(:disabled)')?.focus(); // „Weiter“ ist jetzt gesperrt: Fokus auf die erste Antwort
+  rise($('#quizQ'), 220);
+};
 $('#xbuBtn').onclick = () => openXbu();
 $('#xbuBtn2').onclick = () => openXbu();
 $('#improveBtn').onclick = improvePage;

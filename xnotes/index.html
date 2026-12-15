@@ -13,7 +13,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/favicon-64.png" type="image/png">
   <link rel="apple-touch-icon" href="icons/icon-180.png">
-  <link rel="stylesheet" href="./app.css?v=16">
+  <link rel="stylesheet" href="./app.css?v=17">
   <link rel="modulepreload" href="../xbubekir/vendor/temml.js"><!-- Formeln: lädt gleich mit, damit sie schnell erscheinen -->
 </head>
 <body class="t-pen">
@@ -200,6 +200,9 @@
         </form>
         <p class="muted small">xbu antwortet aus deinen Seiten und Quellen und zeigt, wo es steht.</p>
         <div id="askOut" class="answers"></div>
+        <h2>Lernen mit xbu</h2>
+        <button class="card-btn" id="mmBtn" type="button"><strong>Mindmap</strong><span>Überblick über Seiten und Quellen, als neue Seite zum Draufschreiben</span></button>
+        <button class="card-btn" id="quizBtn" type="button"><strong>Quiz</strong><span>10 Fragen mit Erklärung und Fundstelle</span></button>
         <h2>Karteikarten</h2>
         <p class="muted small">Aus den Merke-Kästen dieses Notizbuchs. Antippen dreht die Karte.</p>
         <div id="cards"></div>
@@ -316,6 +319,19 @@
     </div>
   </dialog>
 
+  <dialog id="quizDlg" aria-labelledby="quizQ" aria-describedby="quizStep">
+    <div class="dlg">
+      <p class="muted small" id="quizStep"></p>
+      <h2 id="quizQ"></h2>
+      <div class="quiz-opts" id="quizOpts"></div>
+      <p class="quiz-why" id="quizWhy" aria-live="polite"></p>
+      <div class="dlg-btns">
+        <button type="button" class="chip" id="quizClose">Beenden</button>
+        <button type="button" class="chip primary" id="quizNext" disabled>Weiter</button>
+      </div>
+    </div>
+  </dialog>
+
   <dialog id="authDlg" aria-labelledby="authTitle">
     <form class="dlg auth" id="authForm" novalidate>
       <h2 id="authTitle">Anmelden</h2>
@@ -426,10 +442,10 @@
   <div class="toast" id="toast" aria-live="polite"></div>
 
   <script src="./sample.js?v=5"></script>
-  <script src="./lib.js?v=5"></script>
-  <script src="./app.js?v=14"></script>
+  <script src="./lib.js?v=6"></script>
+  <script src="./app.js?v=15"></script>
   <script src="./library.js?v=8"></script>
-  <script src="./xbu.js?v=10"></script>
+  <script src="./xbu.js?v=11"></script>
   <script src="./konto.js?v=13"></script>
 </body>
 </html>

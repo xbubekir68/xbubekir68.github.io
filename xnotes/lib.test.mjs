@@ -54,5 +54,9 @@ assert.match(L.slidesToMd(slides, 'Vorlesung'), /^# Vorlesung\n\n## Start\n\n\n\
 const md = L.pageToMd({ title: 'T', blocks: [{ type: 'callout', title: 'Merke', text: 'x' }, { type: 'exercise', text: 'Rechne', lines: 5 }, { type: 'table', head: ['a', 'b'], rows: [['1', '2']] }] });
 assert.equal(md, '## T\n\n> **Merke:** x\n\nÜbung (5): Rechne\n\n| a | b |\n| --- | --- |\n| 1 | 2 |');
 
+// Mindmap als eingerückte Liste
+assert.equal(L.pageToMd({ title: 'M', blocks: [{ type: 'mindmap', tree: { t: 'Codes', c: [{ t: 'Huffman', c: [{ t: 'verlustfrei' }] }, { t: 'RLE' }] } }] }),
+  '## M\n\n- Codes\n  - Huffman\n    - verlustfrei\n  - RLE');
+
 assert.notEqual(L.hash('abc'), L.hash('abd'));
 console.log('lib.js: alle Prüfungen bestanden');

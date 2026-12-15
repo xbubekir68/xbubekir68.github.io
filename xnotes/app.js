@@ -79,13 +79,14 @@ function peekUser() { // Anmeldung von xbu/xnotes (gleiche Adresse, gleicher Spe
 let KEY = keyFor(peekUser());
 const COLORS = ['#1F1D24', '#1F4FBF', '#C62828', '#7c3aed', '#2E7D4F'];
 const MARKERS = ['#FFD640', '#7FE0A0', '#FF9EC4', '#8EC9FF', '#FFB36B'];
-const BLOCK_TYPES = ['text', 'heading', 'callout', 'list', 'table', 'code', 'exercise'];
+const BLOCK_TYPES = ['text', 'heading', 'callout', 'list', 'table', 'code', 'exercise', 'mindmap'];
 const SAMPLE_ID = 'nb-informatik';
 // Farben für Cover und Ordner in der Bibliothek
 const COVERS = [['#8b5cf6', 'Violett'], ['#b4a0e5', 'Lavendel'], ['#3b82f6', 'Blau'], ['#14b8a6', 'Türkis'], ['#2fc27a', 'Grün'], ['#f59e0b', 'Orange'], ['#ef4444', 'Rot'], ['#ec4899', 'Pink'], ['#4b4a52', 'Graphit']];
 const NONE = { id: '', title: '', pages: [], sources: [], folder: '' }; // kein Notizbuch offen
 const COVER_STYLES = [['etikett', 'Etikett'], ['einfach', 'Einfach'], ['band', 'Gummiband'], ['leinen', 'Leinen']];
 const SOURCE_KINDS = { pdf: 'PDF', folien: 'Folien', bild: 'Foto', text: 'Text' };
+const MM_COLORS = [0, 2, 3, 4, 5, 7].map(i => COVERS[i][0]); // Äste der Mindmap: Violett, Blau, Türkis, Grün, Orange, Pink
 // Papier wie in Goodnotes: Vorlage, Farbe und Ausrichtung je Seite. Das Notizbuch merkt sich in tpl, womit neue Seiten anfangen.
 const PAPERS = [
   ['leer', 'Leer', 'Herkömmlich'], ['punkte', 'Gepunktet', 'Herkömmlich'], ['liniert-schmal', 'Liniert schmal', 'Herkömmlich'],
@@ -346,12 +347,23 @@ function normBlock(b) {
   const o = { id: String(b.id || uid()), type };
   if (type === 'list') { o.items = (b.items || []).map(String); o.ordered = !!b.ordered; }
   else if (type === 'table') { o.head = (b.head || []).map(String); o.rows = (b.rows || []).map(r => (r || []).map(String)); }
+  else if (type === 'mindmap') {
+    o.tree = normTree(b.tree);
+    o.text = XLib.treeMd(o.tree); // ältere App-Versionen kennen keine Mindmap: sie behalten sie so wenigstens als Text
+  }
   else {
     o.text = String(b.text ?? '');
     if (type === 'heading') o.level = b.level === 2 ? 2 : 3;
     if (type === 'callout') o.title = String(b.title || 'Merke');
     if (type === 'exercise') o.lines = Math.max(1, Math.min(12, +b.lines || 3));
   }
+  return o;
+}
+// Mindmap: Thema, darunter Äste mit Unterpunkten. Mehr Ebenen passen nicht lesbar auf eine Seite.
+function normTree(t, d = 0) {
+  const o = { t: String(t?.t ?? '').trim().slice(0, 60) || 'Thema' };
+  const kids = d < 2 && Array.isArray(t?.c) ? t.c.filter(c => String(c?.t ?? '').trim()).slice(0, d ? 5 : 6).map(c => normTree(c, d + 1)) : [];
+  if (kids.length) o.c = kids;
   return o;
 }
 // Leere Seiten sind nur Papier, ohne Überschrift wie in Goodnotes
@@ -403,6 +415,13 @@ function blockHTML(b) {
     case 'table': return `<table ${a.replace('%', 'tbl')}>${b.head.length ? `<thead><tr>${b.head.map(c => `<th>${inline(c)}</th>`).join('')}</tr></thead>` : ''}<tbody>${b.rows.map(r => `<tr>${r.map(c => `<td>${inline(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
     case 'code': return `<pre ${a.replace('%', 'code')}>${esc(b.text)}</pre>`;
     case 'exercise': return `<div ${a.replace('%', 'ex')}><p class="ex-q"><b>Übung</b> ${inline(b.text)}</p><div class="ex-lines" style="--n:${b.lines}"></div></div>`;
+    case 'mindmap': { // jeder Ast in einer eigenen Farbe; viele Unterpunkte machen die Schrift kleiner (--k), damit alles auf die Seite passt
+      const node = (t, cls, c) => `<div class="mm-node ${cls}"${c ? ` style="--c:${c}"` : ''}>${inline(t.t)}</div>`;
+      const kids = (list, f) => list ? `<div class="mm-kids">${list.map(f).join('')}</div>` : '';
+      const br = (t, i) => { const c = MM_COLORS[i % MM_COLORS.length]; return `<div class="mm-br">${node(t, 'mm-b', c)}${kids(t.c, x => `<div class="mm-br">${node(x, 'mm-l', c)}</div>`)}</div>`; };
+      const leaves = (b.tree.c || []).reduce((s, x) => s + Math.max(1, (x.c || []).length), 0);
+      return `<div ${a.replace('%', 'mm')} style="--k:${Math.min(1, 16 / Math.max(1, leaves)).toFixed(2)}">${node(b.tree, 'mm-root')}${kids(b.tree.c, br)}</div>`;
+    }
     default: return `<p ${a.replace('%', 'txt')}>${inline(b.text)}</p>`;
   }
 }
@@ -1066,6 +1085,7 @@ function blockText(b) {
   if (b.type === 'list') return b.items.join(' ');
   if (b.type === 'table') return [b.head, ...b.rows].flat().join(' ');
   if (b.type === 'callout') return b.title + ' ' + b.text;
+  if (b.type === 'mindmap') return b.text.replace(/^\s*- /gm, ''); // die Beschriftungen, eine je Zeile
   return b.text || '';
 }
 const plain = s => String(s).replace(/[`*=]/g, '').replace(/\s+/g, ' ').trim();
