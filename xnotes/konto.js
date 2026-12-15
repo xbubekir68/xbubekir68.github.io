@@ -234,7 +234,7 @@ async function signOut() {
   if (left && !confirm(`${left} Änderungen sind noch nicht in der Cloud (keine Verbindung?). Trotzdem abmelden? Sie bleiben auf diesem Gerät und kommen beim nächsten Anmelden hoch.`)) return;
   localStorage.removeItem(GUEST_FLAG);
   switchStore(null);
-  if (!left) dropStore(keyFor(old)); // liegt in der Cloud, auf dem Gerät soll nichts vom Konto bleiben
+  if (!left) { dropStore(keyFor(old)); indexedDB.deleteDatabase('xnotes-audio'); } // liegt in der Cloud, auf dem Gerät soll nichts vom Konto bleiben (auch kein Ton)
   await (await auth()).signOut({ scope: 'local' }).catch(() => {});
   session = null;
   setSync('guest');
@@ -295,6 +295,7 @@ async function deleteAccount() {
     tidy(() => dropStore(keyFor(old)));
     tidy(() => ['xb.settings', 'xb.draft', 'xb.sync', 'xb.welcome'].forEach(k => localStorage.removeItem(k)));
     tidy(() => indexedDB.deleteDatabase('xbubekir')); // Chats von xbu; ist xbu gerade offen, löscht der Browser, sobald es zu ist
+    tidy(() => indexedDB.deleteDatabase('xnotes-audio')); // Audio-Zusammenfassungen
     await (await auth()).signOut({ scope: 'local' }).catch(() => {});
     session = null;
     setSync('guest');

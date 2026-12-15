@@ -18,28 +18,33 @@ async function xbuCall(model, token, body) {
   return { status: res.status, ok: res.ok, j: await res.json().catch(() => ({})) };
 }
 
-// onWait(text) meldet, dass xbu wegen Überlastung wartet oder auf Flash-Lite wechselt; json: Antwort als JSON
-async function xbu(system, parts, temperature = 0.4, onWait, json) {
+// Anfrage an Gemini mit Wiederholung bei Überlastung, dann das nächste Modell der Liste. Gibt die erste Antwort (candidate) zurück.
+// onWait(text) meldet, dass xbu wartet oder auf Flash-Lite wechselt. Fehler tragen den HTTP-Status (status).
+async function xbuRaw(models, body, onWait) {
   const token = await accessToken(); // konto.js
   if (!token) { needAccount('xbu läuft über dein Konto. Melde dich an, dann kann xbu für dich gestalten und antworten.'); throw new Error(''); }
-  const body = JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts }], generationConfig: { temperature, ...(json && { responseMimeType: 'application/json' }) } });
   let r;
-  for (let i = 0; i < XBU_MODELS.length; i++) {
-    r = await xbuCall(XBU_MODELS[i], token, body);
+  for (let i = 0; i < models.length; i++) {
+    r = await xbuCall(models[i], token, body);
     if (overloaded(r) && r.status !== 429) { // überlastet: kurz warten, ein zweiter Versuch klappt oft schon
       onWait?.('Gemini ist gerade überlastet. xbu versucht es gleich noch einmal …');
       await new Promise(ok => setTimeout(ok, 1500 + Math.random() * 1000));
-      r = await xbuCall(XBU_MODELS[i], token, body);
+      r = await xbuCall(models[i], token, body);
     }
-    if (!overloaded(r) || i === XBU_MODELS.length - 1) break;
+    if (!overloaded(r) || i === models.length - 1) break;
     onWait?.('Gemini Flash ist gerade überlastet. xbu antwortet mit Flash-Lite …');
   }
   const j = r.j;
   if (r.status === 403) throw new Error('Dein Konto ist für xbu noch nicht freigeschaltet.');
   if (r.status === 429 && overloaded(r)) throw new Error('Das Gratis-Kontingent von Gemini ist gerade aufgebraucht. Meist reicht eine Minute Pause. Ist das Tageslimit erreicht, geht es morgens um 8 oder 9 Uhr weiter.');
   if (overloaded(r)) throw new Error('Gemini ist gerade überlastet. Das geht meist schnell vorbei. Versuch es in ein paar Minuten noch einmal.');
-  if (!r.ok) throw new Error(j.error?.message || `xbu antwortet gerade nicht (Fehler ${r.status}).`);
-  const c = j.candidates?.[0];
+  if (!r.ok) throw Object.assign(new Error(j.error?.message || `xbu antwortet gerade nicht (Fehler ${r.status}).`), { status: r.status });
+  return j.candidates?.[0];
+}
+// json: Antwort als JSON
+async function xbu(system, parts, temperature = 0.4, onWait, json) {
+  const body = JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts }], generationConfig: { temperature, ...(json && { responseMimeType: 'application/json' }) } });
+  const c = await xbuRaw(XBU_MODELS, body, onWait);
   const text = (c?.content?.parts || []).filter(p => !p.thought).map(p => p.text || '').join('').trim();
   if (!text) throw new Error(c?.finishReason === 'SAFETY' ? 'xbu hat die Antwort zurückgehalten.' : 'xbu hat nichts zurückgegeben. Versuch es noch einmal.');
   return text;
@@ -348,7 +353,86 @@ function answerQuiz(k) {
   $('#quizNext').focus();
 }
 
+/* ---------- Audio-Zusammenfassung: zwei Stimmen sprechen über das Notizbuch ---------- */
+// Erst schreibt xbu das Gespräch, dann spricht das Sprachmodell es in einem Rutsch ein (bis etwa 10 Minuten Ton).
+// shortcut: der Ton bleibt nur auf diesem Gerät (IndexedDB), für localStorage und den Abgleich ist er zu groß; Speicher in Supabase, wenn er überall da sein soll
+const TTS_MODEL = 'gemini-3.8-flash-lite-tts', VOICES = { Mia: 'Kore', Ben: 'Puck' }, TTS_MAX = 7000; // Zeichen: das Modell nimmt 8192 Token
+const AUDIO_PROMPT = 'Du bist xbu in der Lern-App xnotes. Schreib aus dem Notizbuch und seinen Quellen ein lockeres Gespräch zum Anhören, wie ein Lern-Podcast, etwa 4 Minuten lang (550 bis 650 Wörter). Zwei Stimmen: Mia erklärt, Ben fragt nach, bringt Beispiele und fasst zusammen. Sie begrüßen kurz, gehen die wichtigsten Punkte in sinnvoller Reihenfolge durch, nennen die Fachbegriffe und enden mit den drei wichtigsten Merksätzen. Nichts erfinden. Kurze Sätze, gesprochene Sprache. Formeln und Zeichen sprichst du in Worten aus, ohne $, Sternchen oder Listen. Sprache wie das Material. Antworte als JSON: {"titel":"…","dialog":[{"s":"Mia","t":"…","stil":"neugierig"}]}. „stil“ ist ein kurzer Hinweis, wie der Satz klingt.';
+// Nur Mia und Ben (sonst abwechselnd), ohne Markdown-Zeichen, die das Modell mitsprechen würde, und nicht mehr Text, als es nimmt
+function normDialog(j) {
+  let left = TTS_MAX;
+  return (Array.isArray(j?.dialog) ? j.dialog : []).map((d, i) => ({ s: d?.s in VOICES ? d.s : i % 2 ? 'Ben' : 'Mia', t: String(d?.t ?? '').replace(/[$*_#`=]/g, '').replace(/\s+/g, ' ').trim(), style: String(d?.stil ?? '').trim().slice(0, 40) }))
+    .filter(d => d.t && (left -= d.t.length) >= 0);
+}
+function wavOf(pcm, rate) { // 16-Bit-PCM mono als WAV-Datei, wie in xbu
+  const h = new DataView(new ArrayBuffer(44)), s = (o, t) => [...t].forEach((c, i) => h.setUint8(o + i, c.charCodeAt(0)));
+  s(0, 'RIFF'); h.setUint32(4, 36 + pcm.length, true); s(8, 'WAVEfmt '); h.setUint32(16, 16, true); h.setUint16(20, 1, true); h.setUint16(22, 1, true);
+  h.setUint32(24, rate, true); h.setUint32(28, rate * 2, true); h.setUint16(32, 2, true); h.setUint16(34, 16, true); s(36, 'data'); h.setUint32(40, pcm.length, true);
+  return new Blob([h, pcm], { type: 'audio/wav' });
+}
+async function speak(turns, onWait) {
+  const voice = v => ({ prebuiltVoiceConfig: { voiceName: v } });
+  const body = multi => JSON.stringify({
+    contents: [{ role: 'user', parts: turns.map(d => ({ text: d.t, ...(multi && { speechMetadata: { speaker: d.s, ...(d.style && { style: d.style }) } }) })) }],
+    generationConfig: { responseModalities: ['AUDIO'], speechConfig: multi ? { multiSpeakerVoiceConfig: { speakerVoiceConfigs: Object.entries(VOICES).map(([speaker, v]) => ({ speaker, voiceConfig: voice(v) })) } } : { voiceConfig: voice(VOICES.Mia) } }
+  });
+  let c;
+  try { c = await xbuRaw([TTS_MODEL], body(true), onWait); }
+  catch (e) { if (e.status !== 400) throw e; c = await xbuRaw([TTS_MODEL], body(false), onWait); } // kann das Modell keine zwei Stimmen, liest eine alles
+  const d = c?.content?.parts?.find(p => p.inlineData)?.inlineData;
+  if (!d?.data) throw new Error('Die Stimmen haben keinen Ton geschickt. Versuch es noch einmal.');
+  const bin = atob(d.data), raw = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) raw[i] = bin.charCodeAt(i);
+  return /wav/i.test(d.mimeType) ? new Blob([raw], { type: 'audio/wav' }) : wavOf(raw, +(/rate=(\d+)/.exec(d.mimeType)?.[1]) || 24000); // 3.8 schickt WAV, ältere Modelle rohes PCM
+}
+// Speicher je Konto und Notizbuch; klappt IndexedDB nicht (privates Fenster), bleibt der Ton bis zum Neuladen im Speicher
+const audioKey = id => KEY + ':' + id, audioMem = {};
+function audioStore(mode, f) {
+  return new Promise((ok, no) => {
+    const o = indexedDB.open('xnotes-audio', 1);
+    o.onupgradeneeded = () => o.result.createObjectStore('audio');
+    o.onerror = () => no(o.error);
+    o.onsuccess = () => {
+      try { const t = o.result.transaction('audio', mode), q = f(t.objectStore('audio')); t.oncomplete = () => { o.result.close(); ok(q.result); }; t.onerror = () => no(t.error); }
+      catch (e) { o.result.close(); no(e); } // etwa DataCloneError: sonst bliebe das Versprechen für immer offen
+    };
+  });
+}
+async function makeAudio() {
+  const n = nb();
+  if (!hasContent(n)) { toast('Füge erst Seiten oder Quellen hinzu, dann sprechen zwei Stimmen darüber.'); return; }
+  await busyBtn($('#audioBtn'), 'xbu schreibt das Gespräch …', async wait => {
+    const j = await xbuJSON(AUDIO_PROMPT, nbParts(n), wait), turns = normDialog(j);
+    if (turns.length < 2) throw new Error('xbu hat kein brauchbares Gespräch geschickt. Versuch es noch einmal.');
+    wait('Zwei Stimmen sprechen es ein, das dauert bis zu zwei Minuten …');
+    // als ArrayBuffer: WebKit legt Blobs nicht überall in IndexedDB ab
+    const rec = { wav: await (await speak(turns, wait)).arrayBuffer(), title: String(j.titel || n.title).slice(0, 80), turns, created: Date.now() }, key = audioKey(n.id);
+    audioMem[key] = rec;
+    await audioStore('readwrite', s => s.put(rec, key)).then(() => delete audioMem[key], e => console.warn('xnotes: Audio nicht gespeichert', e));
+    if (nb() === n) renderAudio(true);
+    toast('Die Audio-Zusammenfassung ist fertig.', false, nb() === n ? { label: 'Abspielen', run: () => $('#audioEl').play() } : null);
+  });
+}
+// Player unter dem Knopf, für das offene Notizbuch. Lädt nur neu, wenn ein anderes Notizbuch offen ist oder es neuen Ton gibt.
+let audioShown = null;
+async function renderAudio(force) {
+  const id = nb().id, key = audioKey(id), el = $('#audioEl');
+  if (!force && audioShown === key) return;
+  audioShown = key;
+  const rec = audioMem[key] || (id ? await audioStore('readonly', s => s.get(key)).catch(() => null) : null);
+  if (audioShown !== key) return; // inzwischen ein anderes Notizbuch
+  if (el.src) { el.pause(); URL.revokeObjectURL(el.src); el.removeAttribute('src'); el.load(); }
+  $('#audioBox').hidden = !rec;
+  if (!rec) return;
+  el.src = URL.createObjectURL(new Blob([rec.wav], { type: 'audio/wav' }));
+  $('#audioDl').href = el.src;
+  $('#audioDl').download = rec.title + '.wav';
+  $('#audioMeta').textContent = `${rec.title} · erstellt am ${new Date(rec.created).toLocaleDateString('de-DE')}`;
+  $('#audioText').innerHTML = rec.turns.map(d => `<p><b>${esc(d.s)}</b> ${esc(d.t)}</p>`).join('');
+}
+
 /* ---------- Bedienung ---------- */
+$('#audioBtn').onclick = makeAudio;
 $('#mmBtn').onclick = makeMindmap;
 $('#quizBtn').onclick = makeQuiz;
 $('#quizOpts').onclick = e => { const b = e.target.closest('[data-opt]'); if (b) answerQuiz(+b.dataset.opt); };

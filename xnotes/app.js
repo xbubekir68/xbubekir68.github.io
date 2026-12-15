@@ -1313,7 +1313,7 @@ function renderSide() {
     html += `<a href="#page-${esc(p.id)}" data-goto="${esc(p.id)}" aria-current="${p.id === ui.currentPage}"><span>${esc(pageName(p, i))}</span><span>${i + 1}</span></a>`;
   });
   $('#toc').innerHTML = html;
-  if (typeof renderSources === 'function') renderSources(); // xbu.js
+  if (typeof renderSources === 'function') { renderSources(); renderAudio(); } // xbu.js
   renderCards();
 }
 function updateCrumb() { if (typeof renderTabs === 'function') renderTabs(); } // Titel und Farbe stehen im Tab (library.js)
