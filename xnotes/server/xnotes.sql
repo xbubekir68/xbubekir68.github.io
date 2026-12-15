@@ -2,7 +2,8 @@
 -- Aufbau wie public.chats: Die App schreibt und liest direkt (supabase-js), RLS lässt jedes Konto nur an seine eigenen Zeilen,
 -- und nur Konten aus allowed_users (private.xb_allowed, siehe xbubekir/server/chats.sql).
 -- Zeilen: id „nb:<Notizbuch>“ = Titel, Seitenreihenfolge und Platz in der Bibliothek (Ordner, Farbe, Umschlag, Papier für neue Seiten, Favorit, Papierkorb, Änderungsdatum),
--- id „pg:<Notizbuch>:<Seite>“ = eine Seite mit Papier, Blöcken, Handschrift, Klebeband, Text, id „fd:<Ordner>“ = ein Ordner der Bibliothek.
+-- id „pg:<Notizbuch>:<Seite>“ = eine Seite mit Papier, Blöcken, Handschrift, Klebeband, Text, id „sq:<Notizbuch>:<Quelle>“ = eine Quelle
+-- (Material als Text, wie in Gemini Notebook), id „fd:<Ordner>“ = ein Ordner der Bibliothek.
 -- Seitenweise, damit ein Strich nicht das ganze Notizbuch neu hochlädt.
 -- updated: Änderungszeit auf dem Gerät (ms), die neuere gewinnt. synced_at: Serverzeit, ab der ein Gerät neu abholt.
 -- Gelöschtes bleibt als Zeile ohne Inhalt (deleted = true), damit die anderen Geräte davon erfahren.

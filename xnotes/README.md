@@ -9,7 +9,7 @@ Lern- und Notizen-App, powered by xbu: Aus deinem Material werden gestaltete Ler
 - **Ein Konto für xbu und xnotes.** Beide nutzen dasselbe Supabase-Projekt und laufen unter derselben Adresse. Wer in xbu angemeldet ist, ist es auch in xnotes, und umgekehrt. Abmelden gilt auf diesem Gerät für beide Apps.
 - **Startseite** für alle, die nicht angemeldet sind. Dort kann man sich anmelden, ein Konto erstellen, ein neues Passwort anfordern oder **ohne Konto ausprobieren**. Im Gastmodus bleibt alles im Browser.
 - **Freischaltung:** Wie bei xbu sind Cloud und KI nur für Konten in `allowed_users` freigeschaltet. Andere Konten sehen „Noch nicht freigeschaltet“.
-- **Cloud-Sync:** Jedes Notizbuch und jede Seite ist eine Zeile in `public.xnotes` (siehe `server/xnotes.sql`). Bei Konflikten gewinnt die neueste Änderung. Abgeglichen wird kurz nach jeder Änderung, alle 60 Sekunden, beim Zurückkehren in den Tab und wenn das Netz wieder da ist. Offline wird lokal weitergearbeitet. Der Punkt oben rechts zeigt den Stand.
+- **Cloud-Sync:** Jedes Notizbuch, jede Seite und jede Quelle ist eine Zeile in `public.xnotes` (siehe `server/xnotes.sql`). Bei Konflikten gewinnt die neueste Änderung. Abgeglichen wird kurz nach jeder Änderung, alle 60 Sekunden, beim Zurückkehren in den Tab und wenn das Netz wieder da ist. Offline wird lokal weitergearbeitet. Der Punkt oben rechts zeigt den Stand.
 - Gast-Notizbücher werden beim ersten Anmelden ins Konto übernommen.
 
 ## Bibliothek
@@ -40,9 +40,10 @@ Aufgebaut wie bei Goodnotes:
 
 ## Was die App kann
 
+- **Quellen** wie in Gemini Notebook: In der Seitenleiste unter „Quellen“ fügst du PDF, Folien (`.pptx`), Fotos oder Text (`.txt`) hinzu. Das Material bleibt als Text im Notizbuch. PDFs und Fotos liest xbu einmal ab, mit Seitenmarken, Formeln und kurzen Beschreibungen der Abbildungen. Folien und Text gehen ohne KI und ohne Konto. Antippen öffnet die Quelle zum Lesen, dort lassen sich daraus Lernseiten gestalten oder sie wieder entfernen (mit Rückgängig). Pro Quelle bleiben höchstens 400 000 Zeichen. `.md` und `.json` werden wie bisher direkt zu Seiten.
 - **Mit xbu gestalten:** PDF, PowerPoint (`.pptx`), Fotos von Mitschriften oder Text hochladen. xbu (Gemini über die Supabase-Funktion `gemini`) macht daraus Lernseiten. Das geht als neues Notizbuch oder angehängt ans aktuelle. Folien lassen sich auch ohne KI übernehmen, eine Seite pro Folie. Ist Gemini 3.8 Flash überlastet oder sein Kontingent aufgebraucht, versucht xbu es kurz darauf noch einmal und antwortet sonst mit Gemini 3.5 Flash-Lite. Das gilt auch für „Seite verbessern“ und „Frag dein Notizbuch“.
 - **Seite verbessern:** xbu gestaltet die aktuelle Seite neu, die Handschrift wandert mit.
-- **Frag dein Notizbuch:** xbu antwortet nur aus deinen Seiten und deinen Textfeldern, mit Links wie „S. 3“ auf die Fundstelle.
+- **Frag dein Notizbuch:** xbu antwortet nur aus deinen Seiten, Textfeldern und Quellen. Fundstellen sind Links: „S. 3“ springt auf die Seite, der Name einer Quelle öffnet sie.
 - **Seiten aus Blöcken:** Text, Zwischenüberschrift, Merke-Kasten, Tabelle, Liste, Code und Übung mit Schreiblinien.
 - **Handschrift hängt am Inhalt:** Jeder Strich und jedes Textfeld ist an einem Block verankert, in Blockbreiten gemessen. Bei „Lernzettel“, neuen Kästen oder ersetzten Seiten wandert alles mit.
 - **Werkzeuge:**
@@ -82,7 +83,8 @@ Aufgebaut wie bei Goodnotes:
 | `app.js` | Seiten, Zeichnen, Werkzeuge, Speichern. Oben die gemeinsamen Bausteine: `play`/`rise` (Bewegung), `openDlg`/`closeDlg` (Fenster mit Ausblenden; immer diese statt `showModal`/`close` nehmen), `segThumb` (gleitende Markierung) |
 | `library.js` | Bibliothek: Ordner, Notizbücher, Favoriten, Papierkorb, Wechsel ins Notizbuch |
 | `lib.js` | Reine Helfer: Formerkennung, Lasso, `.pptx` lesen, Seite als Markdown. Test: `node xnotes/lib.test.mjs` |
-| `xbu.js` | KI: gestalten, verbessern, fragen |
+| `xbu.js` | KI: Quellen, gestalten, verbessern, fragen |
+| `tests/quellen.browser.mjs` | Browser-Test (WebKit) für Quellen und Frag xbu, Gemini nachgestellt. Aufruf steht oben in der Datei |
 | `konto.js` | Anmeldung, Startseite, Cloud-Sync. Startet die App. |
 | `sample.js` | Beispiel-Notizbuch |
 | `brand/wortmarke.webp` | Logo im Stil von xbu: das x aus `xbubekir/brand/xbu-x.webp`, „notes“ in Arial kursiv |
@@ -104,7 +106,9 @@ Absatz mit ==Fachbegriff==, **fett** und `Code`
 ## Datenformat
 
 ```js
-{ id, title, color, folder, fav, trashed, changed, cover, tpl: { paper, tint, landscape }, pages: [{
+{ id, title, color, folder, fav, trashed, changed, cover, tpl: { paper, tint, landscape },
+  sources: [{ id, title, kind: 'pdf' | 'folien' | 'bild' | 'text', text, added }],
+  pages: [{
   id, chapter, title, layout: 'buch' | 'zettel', blank, paper, tint, landscape,
   blocks: [{ id, type: 'text' | 'heading' | 'callout' | 'list' | 'table' | 'code' | 'exercise', ... }],
   ink:   [{ id, b: blockId, tool: 'pen' | 'marker', color, w, pts: [[x, y, druck], ...] }],

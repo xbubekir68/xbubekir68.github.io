@@ -83,8 +83,9 @@ const BLOCK_TYPES = ['text', 'heading', 'callout', 'list', 'table', 'code', 'exe
 const SAMPLE_ID = 'nb-informatik';
 // Farben für Cover und Ordner in der Bibliothek
 const COVERS = [['#8b5cf6', 'Violett'], ['#b4a0e5', 'Lavendel'], ['#3b82f6', 'Blau'], ['#14b8a6', 'Türkis'], ['#2fc27a', 'Grün'], ['#f59e0b', 'Orange'], ['#ef4444', 'Rot'], ['#ec4899', 'Pink'], ['#4b4a52', 'Graphit']];
-const NONE = { id: '', title: '', pages: [], folder: '' }; // kein Notizbuch offen
+const NONE = { id: '', title: '', pages: [], sources: [], folder: '' }; // kein Notizbuch offen
 const COVER_STYLES = [['etikett', 'Etikett'], ['einfach', 'Einfach'], ['band', 'Gummiband'], ['leinen', 'Leinen']];
+const SOURCE_KINDS = { pdf: 'PDF', folien: 'Folien', bild: 'Foto', text: 'Text' };
 // Papier wie in Goodnotes: Vorlage, Farbe und Ausrichtung je Seite. Das Notizbuch merkt sich in tpl, womit neue Seiten anfangen.
 const PAPERS = [
   ['leer', 'Leer', 'Herkömmlich'], ['punkte', 'Gepunktet', 'Herkömmlich'], ['liniert-schmal', 'Liniert schmal', 'Herkömmlich'],
@@ -192,6 +193,7 @@ function rowsOf(s) {
   for (const n of s.notebooks) {
     out['nb:' + n.id] = nbRow(n);
     for (const p of n.pages) out['pg:' + n.id + ':' + p.id] = pageJSON(p);
+    for (const q of n.sources) out['sq:' + n.id + ':' + q.id] = pageJSON(q); // Quellen einzeln: ihr Text ist groß und ändert sich nie
   }
   for (const f of s.folders || []) out['fd:' + f.id] = JSON.stringify(f);
   return out;
@@ -201,6 +203,7 @@ function sigs(s) { // wie XLib.hash über rowsOf, die Prüfsummen der Seiten abe
   for (const n of s.notebooks) {
     o['nb:' + n.id] = XLib.hash(nbRow(n));
     for (const p of n.pages) o['pg:' + n.id + ':' + p.id] = pageHash(p);
+    for (const q of n.sources) o['sq:' + n.id + ':' + q.id] = pageHash(q);
   }
   for (const f of s.folders || []) o['fd:' + f.id] = XLib.hash(JSON.stringify(f));
   return o;
@@ -208,9 +211,10 @@ function sigs(s) { // wie XLib.hash über rowsOf, die Prüfsummen der Seiten abe
 // Geänderte und gelöschte Zeilen merken; konto.js lädt sie hoch
 function markDirty() {
   const S = store.sync, now = Date.now(), cur = sigs(store), touched = new Set();
-  // Eine geänderte, neue oder gelöschte Seite zählt als Änderung des Notizbuchs (Datum in der Bibliothek)
-  for (const k in cur) if (k.startsWith('pg:') && S.sig[k] !== cur[k]) touched.add(k.split(':')[1]);
-  for (const k in S.sig) if (k.startsWith('pg:') && !(k in cur)) touched.add(k.split(':')[1]);
+  // Eine geänderte, neue oder gelöschte Seite oder Quelle zählt als Änderung des Notizbuchs (Datum in der Bibliothek)
+  const inNb = k => k.startsWith('pg:') || k.startsWith('sq:');
+  for (const k in cur) if (inNb(k) && S.sig[k] !== cur[k]) touched.add(k.split(':')[1]);
+  for (const k in S.sig) if (inNb(k) && !(k in cur)) touched.add(k.split(':')[1]);
   for (const id of touched) { // nur bekannte Notizbücher; neue (angelegt, importiert, aus dem Gastmodus) haben ihr Datum schon
     const n = store.notebooks.find(x => x.id === id);
     if (n && ('nb:' + id) in S.sig && n.changed < now) { n.changed = now; cur['nb:' + id] = XLib.hash(nbRow(n)); }
@@ -284,6 +288,7 @@ function normNotebook(n) {
   n.tpl = normTpl(n.tpl); // Papier für neue Seiten
   n.pages = (Array.isArray(n.pages) ? n.pages : []).map(normPage);
   if (!n.pages.length) n.pages.push(blankPage('', n.tpl));
+  n.sources = (Array.isArray(n.sources) ? n.sources : []).map(normSource);
   n.color = coverColor(n.color, n.id);
   n.cover = COVER_STYLES.some(x => x[0] === n.cover) ? n.cover : 'etikett';
   n.folder = n.folder ? cleanId(n.folder) : ''; // Ordner in der Bibliothek, '' = oberste Ebene
@@ -302,6 +307,11 @@ function applyMeta(n, d) {
   n.cover = COVER_STYLES.some(x => x[0] === d.cover) ? d.cover : 'etikett'; // fehlt in der Zeile = Standard
   n.tpl = normTpl(d.tpl);
   return n;
+}
+// Quelle wie in Gemini Notebook: das Material als Text, aus dem xbu antwortet und gestaltet
+function normSource(q) {
+  q = q || {};
+  return { id: cleanId(q.id), title: String(q.title || 'Quelle'), kind: q.kind in SOURCE_KINDS ? q.kind : 'text', text: String(q.text || ''), added: +q.added || Date.now() };
 }
 function normFolder(f) {
   f = f || {};
@@ -1283,6 +1293,7 @@ function renderSide() {
     html += `<a href="#page-${esc(p.id)}" data-goto="${esc(p.id)}" aria-current="${p.id === ui.currentPage}"><span>${esc(pageName(p, i))}</span><span>${i + 1}</span></a>`;
   });
   $('#toc').innerHTML = html;
+  if (typeof renderSources === 'function') renderSources(); // xbu.js
   renderCards();
 }
 function updateCrumb() { if (typeof renderTabs === 'function') renderTabs(); } // Titel und Farbe stehen im Tab (library.js)
@@ -1543,6 +1554,7 @@ document.addEventListener('click', e => {
   else if (t.dataset.color) { if (ui.tool === 'marker') ui.marker = t.dataset.color; else { ui.color = t.dataset.color; if (!['pen', 'text', 'lasso'].includes(ui.tool)) setTool('pen'); } renderSwatches(); }
   else if (t.dataset.showPanel) togglePanel(t.dataset.showPanel); // nicht data-open: das nutzen die Notizbücher in der Bibliothek
   else if (t.dataset.goto) { e.preventDefault(); scrollToPage(t.dataset.goto, t.dataset.block || null); }
+  else if (t.dataset.src) openSource(t.dataset.src); // xbu.js
   else if (t.dataset.layout) setLayout(t.dataset.layout);
   else if (t.dataset.pen) { ui.pen = t.dataset.pen; syncPenSettings(); saveUI(); }
   else if (t.dataset.size) { ui.size = +t.dataset.size; syncPenSettings(); saveUI(); }
@@ -1587,7 +1599,9 @@ $('#pasteDlg').addEventListener('close', () => {
 });
 $('#fileIn').onchange = e => {
   const f = e.target.files[0]; e.target.value = '';
-  if (f) importFile(f); // xbu.js: Text direkt, PDF, Folien und Fotos über xbu
+  if (!f) return;
+  if (/\.(md|markdown|json)$/i.test(f.name)) importFile(f); // Formate von xnotes: werden direkt zu Seiten
+  else addSource(f); // xbu.js: PDF, Folien, Fotos und Text werden Quellen
 };
 $('#importIn').onchange = async e => {
   const f = e.target.files[0]; e.target.value = '';

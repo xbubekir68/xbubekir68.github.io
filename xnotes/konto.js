@@ -402,12 +402,19 @@ function applyRows(rows) {
       applied.add(r.id); touchedFd = true;
       continue;
     }
-    const isNb = r.id.startsWith('nb:'), isPg = r.id.startsWith('pg:');
-    if (!isNb && !isPg) continue;
+    const isNb = r.id.startsWith('nb:'), isPg = r.id.startsWith('pg:'), isSq = r.id.startsWith('sq:');
+    if (!isNb && !isPg && !isSq) continue;
     const rest = r.id.slice(3), k = rest.indexOf(':');
     const nbId = isNb ? rest : rest.slice(0, k), pgId = isPg ? rest.slice(k + 1) : null;
     let n = store.notebooks.find(x => x.id === nbId);
-    if (isNb && r.deleted) {
+    if (isSq) { // Quelle: ersetzen oder entfernen, in der Reihenfolge des Hinzufügens
+      const qid = rest.slice(k + 1);
+      if (!n && r.deleted) { delete S.dirty[r.id]; applied.add(r.id); continue; }
+      if (!n) { n = emptyNb(nbId, 'Notizbuch'); store.notebooks.push(n); }
+      n.sources = n.sources.filter(q => q.id !== qid);
+      if (!r.deleted && r.data) n.sources.push(normSource({ ...r.data, id: qid }));
+      n.sources.sort((a, b) => a.added - b.added);
+    } else if (isNb && r.deleted) {
       if (n) { store.notebooks = store.notebooks.filter(x => x !== n); gone.add(nbId); }
     } else if (isNb && r.data) {
       if (!n) { n = emptyNb(nbId, ''); store.notebooks.push(n); }
@@ -455,7 +462,7 @@ function applyRows(rows) {
   else { renderSide(); updateCrumb(); if (libOpen()) renderLib(); }
 }
 // Notizbuch, von dem erst Seiten oder nur die Kopfzeile aus der Cloud da sind
-function emptyNb(id, title) { return { id, title, pages: [], color: coverColor('', id), folder: '', fav: false, trashed: 0, changed: Date.now(), cover: 'etikett', tpl: normTpl() }; }
+function emptyNb(id, title) { return { id, title, pages: [], sources: [], color: coverColor('', id), folder: '', fav: false, trashed: 0, changed: Date.now(), cover: 'etikett', tpl: normTpl() }; }
 addEventListener('online', () => sync());
 addEventListener('offline', () => { if (session) setSync('offline'); });
 // Beim Verlassen: Offenes sofort speichern, sonst nur die Ansicht (Leseposition), bevor das Handy die App beendet
