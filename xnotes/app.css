@@ -147,6 +147,17 @@ code { font-family: var(--mono); font-size: .92em; background: var(--desk); padd
 .quiz-opt.wrong::after { content: '✗'; color: #e5484d; }
 .quiz-why { margin: 0 0 12px; padding: 12px 14px; border-radius: 12px; background: var(--raise2); font-size: 14px; line-height: 1.5; }
 .quiz-why:empty { display: none; }
+/* Audio-Zusammenfassung */
+.audio-box { display: flex; flex-direction: column; gap: 6px; margin: -2px 0 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; }
+.audio-box p { margin: 0; }
+.audio-box audio { width: 100%; height: 40px; color-scheme: dark; }
+.audio-box .row-btns { margin: 0; }
+.audio-box a.chip { color: var(--ink); text-decoration: none; }
+.audio-text summary { padding: 4px 0; color: var(--soft); font-size: 13px; cursor: pointer; }
+.audio-text div { max-height: 260px; overflow: auto; font-size: 13.5px; line-height: 1.5; }
+.audio-text p { margin: 0 0 8px; }
+.audio-text b { margin-right: 4px; color: var(--acc2); font-weight: 600; }
+
 .quiz-sum { margin: 0 0 2px; color: var(--soft); font-size: 14.5px; }
 .quiz-miss { display: flex; flex-direction: column; gap: 3px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; font-size: 14px; line-height: 1.45; }
 .quiz-miss span { color: var(--ok); }

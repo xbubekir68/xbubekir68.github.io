@@ -13,7 +13,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/favicon-64.png" type="image/png">
   <link rel="apple-touch-icon" href="icons/icon-180.png">
-  <link rel="stylesheet" href="./app.css?v=17">
+  <link rel="stylesheet" href="./app.css?v=18">
   <link rel="modulepreload" href="../xbubekir/vendor/temml.js"><!-- Formeln: lädt gleich mit, damit sie schnell erscheinen -->
 </head>
 <body class="t-pen">
@@ -203,6 +203,13 @@
         <h2>Lernen mit xbu</h2>
         <button class="card-btn" id="mmBtn" type="button"><strong>Mindmap</strong><span>Überblick über Seiten und Quellen, als neue Seite zum Draufschreiben</span></button>
         <button class="card-btn" id="quizBtn" type="button"><strong>Quiz</strong><span>10 Fragen mit Erklärung und Fundstelle</span></button>
+        <button class="card-btn" id="audioBtn" type="button"><strong>Audio-Zusammenfassung</strong><span>Zwei Stimmen sprechen über deine Seiten und Quellen, etwa 4 Minuten</span></button>
+        <div class="audio-box" id="audioBox" hidden>
+          <p class="muted small" id="audioMeta"></p>
+          <audio id="audioEl" controls preload="metadata"></audio>
+          <div class="row-btns"><a class="chip" id="audioDl" download>Herunterladen</a></div>
+          <details class="audio-text"><summary>Gesprächstext</summary><div id="audioText"></div></details>
+        </div>
         <h2>Karteikarten</h2>
         <p class="muted small">Aus den Merke-Kästen dieses Notizbuchs. Antippen dreht die Karte.</p>
         <div id="cards"></div>
@@ -443,9 +450,9 @@
 
   <script src="./sample.js?v=5"></script>
   <script src="./lib.js?v=6"></script>
-  <script src="./app.js?v=15"></script>
+  <script src="./app.js?v=16"></script>
   <script src="./library.js?v=8"></script>
-  <script src="./xbu.js?v=11"></script>
-  <script src="./konto.js?v=13"></script>
+  <script src="./xbu.js?v=12"></script>
+  <script src="./konto.js?v=14"></script>
 </body>
 </html>
