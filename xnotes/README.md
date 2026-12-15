@@ -22,7 +22,7 @@ Aufgebaut wie bei Goodnotes:
 
 - **Tab-Leiste:** Haus (zur Bibliothek), die offenen Notizbücher als Tabs und **+** (Notizbuch öffnen, neues Notizbuch, Mit xbu gestalten, Datei importieren). Ein Tab wechselt das Notizbuch, das × schließt ihn (auch mittlere Maustaste). Der Pfeil am aktiven Tab öffnet sein Menü: Umbenennen, Farbe, Favoriten, Verschieben, Duplizieren, Exportieren, Papierkorb. Die Tabs bleiben nach dem Neuladen, aber nur auf diesem Gerät. Rechts zeigt der Punkt den Abgleich.
 - **Werkzeugzeile:** links Seitenleiste ein/aus, Suchen, Frag xbu und Gestalten (öffnen und schließen die rechte Leiste), in der Mitte Lasso, Stift, Textmarker, Radierer, Textfeld, Klebeband und Laserpointer, rechts Seite hinzufügen, Exportieren und Mehr.
-- **Schwebende Leisten über der Seite:** Rückgängig/Wiederholen links, in der Mitte die Optionen des Werkzeugs (Stifttyp mit Menü, drei Stärken, Farben), unten rechts Seite und Zoom.
+- **Schwebende Leisten über der Seite:** Rückgängig/Wiederholen links, in der Mitte die Optionen des Werkzeugs (Einstellungen, drei Stärken, fünf Farben), unten rechts Seite und Zoom. Wie bei Goodnotes: die gewählte Stärke noch einmal antippen öffnet einen Regler, die gewählte Farbe noch einmal antippen eine Palette mit eigener Farbe. Stärken und Farben merkt sich jedes Werkzeug.
 - Am Handy wandern Suchen, Gestalten, Seite hinzufügen und Exportieren ins Mehr-Menü.
 
 - **Dokumente:** Ordner und Notizbücher als Raster mit Cover, Name und Datum der letzten Änderung. Ordner lassen sich ineinander schachteln, der Pfad steht über dem Titel.
@@ -50,8 +50,9 @@ Aufgebaut wie bei Goodnotes:
 - **Seiten aus Blöcken:** Text, Zwischenüberschrift, Merke-Kasten, Tabelle, Liste, Code und Übung mit Schreiblinien.
 - **Handschrift hängt am Inhalt:** Jeder Strich und jedes Textfeld ist an einem Block verankert, in Blockbreiten gemessen. Bei „Lernzettel“, neuen Kästen oder ersetzten Seiten wandert alles mit.
 - **Werkzeuge:**
-  - Füller, Kugelschreiber, Textmarker
-  - Radierer (ganze Striche und Textfelder)
+  - **Stift wie bei Goodnotes:** Füller (Breite folgt dem Druck des Apple Pencil, Regler für Druckempfindlichkeit und Spitze), Kugelschreiber (gleich breit), Pinselstift (stark druckempfindlich, spitz zulaufend). Mit Finger oder Maus kommt der Druck aus dem Tempo. Die Einstellungen zeigen einen Probestrich.
+  - Textmarker, auf Wunsch mit geraden Linien
+  - Radierer in drei Größen: ganze Striche oder nur die Teile unter dem Radierer, auf Wunsch nur Textmarker und danach zurück zum Werkzeug davor
   - Klebeband: ziehen deckt ab, antippen deckt auf
   - **Lasso:** auswählen, verschieben, umfärben, kopieren, löschen
   - **Textfeld**
@@ -87,7 +88,7 @@ Aufgebaut wie bei Goodnotes:
 | `library.js` | Bibliothek: Ordner, Notizbücher, Favoriten, Papierkorb, Wechsel ins Notizbuch |
 | `lib.js` | Reine Helfer: Formerkennung, Lasso, `.pptx` lesen, Seite als Markdown. Test: `node xnotes/lib.test.mjs` |
 | `xbu.js` | KI: Quellen, gestalten, verbessern, fragen, Mindmap, Quiz, Audio-Zusammenfassung |
-| `tests/*.browser.mjs` | Browser-Tests (WebKit) mit nachgestelltem Gemini: `quellen` (Quellen, Frag xbu), `studio` (Mindmap, Quiz), `audio` (Audio-Zusammenfassung). Aufruf steht oben in den Dateien |
+| `tests/*.browser.mjs` | Browser-Tests (WebKit) mit nachgestelltem Gemini: `quellen` (Quellen, Frag xbu), `studio` (Mindmap, Quiz), `audio` (Audio-Zusammenfassung), `stift` (Stifte, Stärken, Farben, Radierer). Aufruf steht oben in den Dateien |
 | `konto.js` | Anmeldung, Startseite, Cloud-Sync. Startet die App. |
 | `sample.js` | Beispiel-Notizbuch |
 | `brand/wortmarke.webp` | Logo im Stil von xbu: das x aus `xbubekir/brand/xbu-x.webp`, „notes“ in Arial kursiv |
@@ -116,7 +117,7 @@ Absatz mit ==Fachbegriff==, **fett** und `Code`
   pages: [{
   id, chapter, title, layout: 'buch' | 'zettel', blank, paper, tint, landscape,
   blocks: [{ id, type: 'text' | 'heading' | 'callout' | 'list' | 'table' | 'code' | 'exercise' | 'mindmap', ... }],
-  ink:   [{ id, b: blockId, tool: 'pen' | 'marker', color, w, pts: [[x, y, druck], ...] }],
+  ink:   [{ id, b: blockId, tool: 'pen' | 'marker', color, w, pts: [[x, y, druck], ...], pen?: 'fueller' | 'pinsel', sens?, tip? }], // mit pen: Umriss mit Druckbreite
   tapes: [{ id, b: blockId, x, y, w, h, open, auto }],
   texts: [{ id, b: blockId, x, y, fs, color, text }]
 }]}

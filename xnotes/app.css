@@ -735,12 +735,26 @@ label.set-row { cursor: pointer; }
 .menu [role^="menuitem"]:not([data-cover]) { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 12px; border: 0; border-radius: 9px; background: none; font-size: 14.5px; text-align: left; }
 .menu [role^="menuitem"]:not([data-cover]):hover, .menu [role^="menuitem"]:not([data-cover]):focus-visible { background: rgba(255,255,255,.08); outline: 0; }
 .menu .danger { color: #f2a091; }
-.menu [role="menuitemcheckbox"][aria-checked="true"]::after { content: ''; width: 16px; height: 16px; margin-left: auto; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5' fill='none' stroke='%23a78bfa' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat; }
+.menu [role="menuitemcheckbox"][aria-checked="true"]::after, .menu [role="menuitemradio"][aria-checked="true"]:not([data-cover])::after { content: ''; width: 16px; height: 16px; margin-left: auto; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5' fill='none' stroke='%23a78bfa' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat; }
 .m-head { padding: 7px 12px 5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 500; color: var(--muted); }
 .m-sep { height: 1px; margin: 5px 6px; background: var(--line-strong); }
 .m-colors { display: flex; flex-wrap: wrap; gap: 6px; padding: 7px 12px 9px; }
 .m-colors button, .covers button { width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%; background: var(--c); box-shadow: inset 0 0 0 1px rgba(255,255,255,.2); flex: none; }
 .m-colors button[aria-checked="true"] { box-shadow: 0 0 0 2px var(--raise2), 0 0 0 4px var(--ink); }
+/* Einstellungen der Werkzeuge: Probestrich, Regler, eigene Farbe */
+.m-palette { display: grid; grid-template-columns: repeat(8, 22px); justify-content: space-between; row-gap: 10px; }
+.pen-prev { margin: 2px 8px 6px; padding: 2px 10px; background: #fff; border-radius: 10px; } /* auf Papier wie bei Goodnotes, sonst verschwinden dunkle Farben */
+.pen-prev svg { display: block; width: 100%; height: 44px; }
+.m-range { display: flex; flex-direction: column; gap: 4px; padding: 6px 12px 8px; font-size: 14px; }
+.m-range span { display: flex; justify-content: space-between; gap: 12px; }
+.m-range output, .m-custom output { color: var(--muted); font-variant-numeric: tabular-nums; }
+.m-range input { width: 100%; margin: 0; accent-color: var(--acc); }
+.m-custom { display: flex; align-items: center; gap: 10px; padding: 6px 12px 8px; font-size: 14px; cursor: pointer; }
+.m-custom output { margin-left: auto; }
+.m-custom input { width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; flex: none; }
+.m-custom input::-webkit-color-swatch-wrapper { padding: 0; }
+.m-custom input::-webkit-color-swatch { border: 0; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(255,255,255,.25); }
+.ink .eraser-ring { fill: rgba(127,127,127,.12); stroke: #8a8794; stroke-width: 1; }
 
 /* Umschlagstile */
 .cov-einfach .cov-label { top: auto; bottom: calc(20px * var(--s, 1)); padding: 0 0 calc(6px * var(--s, 1)); border-radius: 0; background: none; box-shadow: none; border-bottom: calc(1.5px * var(--s, 1)) solid rgba(255,255,255,.75); color: #fff; font-size: calc(11.5px * var(--s, 1)); text-shadow: 0 1px 2px rgba(0,0,0,.25); }

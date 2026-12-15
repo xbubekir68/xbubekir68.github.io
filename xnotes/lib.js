@@ -1,5 +1,5 @@
 /* xnotes – reine Hilfsfunktionen ohne Seite (DOM), damit sie sich mit Node prüfen lassen: node xnotes/lib.test.mjs
-   Formerkennung, Punkt im Lasso, ZIP lesen (Folien), Folien als Text, Seite als Markdown, Prüfsumme. */
+   Formerkennung, Stiftbreite und Radierer, Punkt im Lasso, ZIP lesen (Folien), Folien als Text, Seite als Markdown, Prüfsumme. */
 (function (root) {
   'use strict';
   const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
@@ -33,6 +33,70 @@
     const L = corners[corners.length - 1];
     out.push([L[0], L[1], pr]);
     return out;
+  }
+
+  /* ---------- Stifte wie bei Goodnotes: Füller und Pinselstift werden mit dem Druck breiter ---------- */
+  const unit = (v, d) => v != null && Number.isFinite(+v) ? Math.min(1, Math.max(0, +v)) : d;
+  // Breite je Punkt. w: Breite bei mittlerem Druck (0,5). o.pen 'pinsel' reagiert stark auf Druck, 'fueller' so stark wie
+  // o.sens (0 bis 1); o.tip (0 bis 1) spitzt Anfang und Ende zu.
+  function penWidths(P, w, o = {}) {
+    const n = P.length, sens = unit(o.sens, .5), tip = unit(o.tip, .5);
+    const raw = P.map(q => { const p = unit(q[2], .5); return w * (o.pen === 'pinsel' ? .15 + 1.9 * p : 1 + sens * (1.6 * p - .8)); });
+    const W = raw.map((_, i) => { // über fünf Punkte gemittelt, sonst zittert der Rand
+      let s = 0, k = 0;
+      for (let j = Math.max(0, i - 2); j <= Math.min(n - 1, i + 2); j++) { s += raw[j]; k++; }
+      return s / k;
+    });
+    const len = [0];
+    for (let i = 1; i < n; i++) len.push(len[i - 1] + dist(P[i - 1], P[i]));
+    const total = len[n - 1], T = Math.min(w * (o.pen === 'pinsel' ? 8 : 4), total / 3), min = 1 - .85 * tip;
+    if (T > 0) for (let i = 0; i < n; i++) {
+      const x = Math.min(len[i], total - len[i]) / T;
+      if (x < 1) W[i] *= min + (1 - min) * x * (2 - x);
+    }
+    return W;
+  }
+  // Umriss des Strichs als SVG-Pfad zum Füllen: links hin, runde Spitze, rechts zurück. Geglättet wie die übrigen Striche.
+  function strokeOutline(P, w, o) {
+    const f = v => Math.round(v * 10) / 10, n = P.length, W = penWidths(P, w, o);
+    if (n === 1 || pathLen(P) < .5) {
+      const r = f(Math.max(W[0], w * .3) / 2), [x, y] = P[0];
+      return `M${f(x - r)} ${f(y)}a${r} ${r} 0 1 0 ${f(2 * r)} 0a${r} ${r} 0 1 0 ${f(-2 * r)} 0Z`;
+    }
+    const L = [], R = [];
+    let tx = 1, ty = 0;
+    for (let i = 0; i < n; i++) {
+      const a = P[Math.max(0, i - 1)], b = P[Math.min(n - 1, i + 1)], l = dist(a, b), h = W[i] / 2;
+      if (l > 1e-6) { tx = (b[0] - a[0]) / l; ty = (b[1] - a[1]) / l; }
+      L.push([P[i][0] - ty * h, P[i][1] + tx * h]);
+      R.push([P[i][0] + ty * h, P[i][1] - tx * h]);
+    }
+    R.reverse();
+    const side = S => {
+      let d = '';
+      for (let i = 1; i < S.length - 1; i++) d += `Q${f(S[i][0])} ${f(S[i][1])} ${f((S[i][0] + S[i + 1][0]) / 2)} ${f((S[i][1] + S[i + 1][1]) / 2)}`;
+      const e = S[S.length - 1];
+      return d + `L${f(e[0])} ${f(e[1])}`;
+    };
+    const cap = (h, to) => `A${f(h)} ${f(h)} 0 0 0 ${f(to[0])} ${f(to[1])}`;
+    return `M${f(L[0][0])} ${f(L[0][1])}` + side(L) + cap(W[n - 1] / 2, R[0]) + side(R) + cap(W[0] / 2, L[0]) + 'Z';
+  }
+  // Radierer, der nur Teile wegnimmt: Was im Kreis (Mitte c, Radius r) liegt, fällt weg. Gibt die übrigen Stücke zurück
+  // ([] = alles weg) oder null, wenn der Kreis den Strich nicht trifft.
+  function eraseSplit(P, c, r) {
+    if (!P.some((p, i) => (i ? segDist(c, P[i - 1], p) : dist(c, p)) < r)) return null;
+    const D = [P[0]]; // nahe am Kreis Zwischenpunkte, damit er auch zwischen weit auseinanderliegenden Punkten schneidet
+    for (let i = 1; i < P.length; i++) {
+      const a = P[i - 1], b = P[i], k = segDist(c, a, b) < r * 2 ? Math.ceil(dist(a, b) / (r / 3)) : 1;
+      for (let j = 1; j < k; j++) D.push([a[0] + (b[0] - a[0]) * j / k, a[1] + (b[1] - a[1]) * j / k, unit(a[2], .5) + (unit(b[2], .5) - unit(a[2], .5)) * j / k]);
+      D.push(b);
+    }
+    const out = [];
+    let cur = [];
+    for (const p of D) { if (dist(c, p) < r) { if (cur.length) out.push(cur); cur = []; } else cur.push(p); }
+    if (cur.length) out.push(cur);
+    if (out.length === 1 && out[0].length === D.length) return null; // nur gestreift, nichts weggefallen
+    return out.filter(s => s.length > 1);
   }
 
   /* Erkennt Linie, Dreieck, Rechteck/Viereck und Ellipse in einem Handstrich [[x, y, druck], …].
@@ -158,7 +222,7 @@
     return (h >>> 0).toString(36) + s.length.toString(36);
   }
 
-  const api = { recognize, inPoly, unzip, pptxSlides, slidesToMd, pageToMd, treeMd, hash, box, rdp };
+  const api = { recognize, inPoly, unzip, pptxSlides, slidesToMd, pageToMd, treeMd, hash, box, rdp, penWidths, strokeOutline, eraseSplit };
   root.XLib = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
