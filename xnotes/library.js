@@ -373,15 +373,23 @@ function deleteForever(list, asked) {
 
 /* ---------- Menüs ---------- */
 let menuFor = null, menuOut = null;
-// items: { label, run, danger, check } · { sep: true } · { head } · { colors, current, run }
+// items: { label, run, danger, check, radio, keep } · { sep: true } · { head } · { colors, list, current, run } · { html }
+//        · { label, range: [min, max, step], value, fmt, run(v) } · { label, custom: '#rrggbb', run(farbe) }
+// keep: das Menü bleibt offen, run() gibt den neuen Haken zurück. Mit Reglern oder Farbwähler ist es ein kleiner Dialog.
 function openMenu(anchor, items, at, id) {
+  const again = id && menuFor?.id === id; // dasselbe Menü neu aufgebaut: ohne Einblenden
   closeMenu(true);
   const m = $('#menu');
   m.innerHTML = items.map((it, i) => it.sep ? '<div class="m-sep" role="separator"></div>'
     : it.head ? `<div class="m-head">${esc(it.head)}</div>`
-      : it.colors ? `<div class="m-colors" role="group" aria-label="Farbe">${COVERS.map(([c, name]) => `<button type="button" role="menuitemradio" aria-checked="${c === it.current}" aria-label="${name}" style="--c:${c}" data-mi="${i}" data-cover="${c}"></button>`).join('')}</div>`
-        : `<button type="button" role="${it.check != null ? 'menuitemcheckbox' : 'menuitem'}"${it.check != null ? ` aria-checked="${!!it.check}"` : ''} class="${it.danger ? 'danger' : ''}" data-mi="${i}">${esc(it.label)}</button>`).join('');
+      : it.html ? it.html
+        : it.range ? `<label class="m-range"><span>${esc(it.label)}<output>${esc(it.fmt(it.value))}</output></span><input type="range" min="${it.range[0]}" max="${it.range[1]}" step="${it.range[2]}" value="${it.value}" data-mi="${i}"></label>`
+          : it.custom ? `<label class="m-custom"><input type="color" value="${esc(it.custom)}" data-mi="${i}"><span>${esc(it.label)}</span><output>${esc(it.custom.toUpperCase())}</output></label>`
+            : it.colors ? `<div class="m-colors${it.list ? ' m-palette' : ''}" role="group" aria-label="Farbe">${(it.list || COVERS).map(([c, name]) => `<button type="button" role="menuitemradio" aria-checked="${c === it.current}" aria-label="${name}" style="--c:${c}" data-mi="${i}" data-cover="${c}"></button>`).join('')}</div>`
+              : `<button type="button" role="${it.check != null ? it.radio ? 'menuitemradio' : 'menuitemcheckbox' : 'menuitem'}"${it.check != null ? ` aria-checked="${!!it.check}"` : ''} class="${it.danger ? 'danger' : ''}" data-mi="${i}">${esc(it.label)}</button>`).join('');
   m._items = items;
+  m.setAttribute('role', items.some(it => it.range || it.custom) ? 'dialog' : 'menu');
+  m.setAttribute('aria-label', items.find(it => it.head)?.head || '');
   m.hidden = false;
   const r = anchor.getBoundingClientRect(), mw = m.offsetWidth, mh = m.offsetHeight, vw = innerWidth, vh = innerHeight;
   let x = at ? at.x : r.left + r.width / 2 - mw / 2, y = at ? at.y : r.bottom + 6;
@@ -391,7 +399,7 @@ function openMenu(anchor, items, at, id) {
   Object.assign(m.style, { left: x + 'px', top: y + 'px' });
   // klappt vom Anker aus auf: oben oder unten, waagrecht auf seiner Mitte
   m.style.transformOrigin = at ? `${at.x - x}px ${at.y - y}px` : `${Math.round(r.left + r.width / 2 - x)}px ${y < r.top ? '100%' : '0'}`;
-  play(m, [{ opacity: 0, transform: 'scale(.96)' }, { opacity: 1, transform: 'none' }], 180);
+  if (!again) play(m, [{ opacity: 0, transform: 'scale(.96)' }, { opacity: 1, transform: 'none' }], 180);
   menuFor = { anchor, id };
   anchor.setAttribute('aria-expanded', 'true');
   ($('[data-mi]', m) || m).focus({ preventScroll: true });
@@ -413,11 +421,20 @@ $('#menu').addEventListener('click', e => {
   const b = e.target.closest('[data-mi]');
   if (!b) return;
   const it = $('#menu')._items[+b.dataset.mi];
+  if (it.range || it.custom) return; // Regler und Farbwähler melden sich über „input“
   if (it.colors) { it.run(b.dataset.cover); $$('[data-cover]', $('#menu')).forEach(x => x.setAttribute('aria-checked', String(x === b))); return; }
+  if (it.keep) { const v = it.run(); if (b.isConnected) b.setAttribute('aria-checked', String(!!v)); return; }
   const anchor = menuFor?.anchor;
   closeMenu();
   if (anchor && document.contains(anchor)) anchor.focus({ preventScroll: true });
   it.run();
+});
+$('#menu').addEventListener('input', e => {
+  const el = e.target.closest('[data-mi]'), it = el && $('#menu')._items[+el.dataset.mi];
+  if (!it || !(it.range || it.custom)) return;
+  const v = it.range ? +el.value : el.value, out = el.closest('label').querySelector('output');
+  it.run(v);
+  out.textContent = it.range ? it.fmt(v) : v.toUpperCase();
 });
 $('#menu').addEventListener('keydown', e => {
   const list = $$('[data-mi]', $('#menu')), i = list.indexOf(document.activeElement);

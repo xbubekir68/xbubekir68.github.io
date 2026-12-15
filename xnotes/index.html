@@ -13,7 +13,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/favicon-64.png" type="image/png">
   <link rel="apple-touch-icon" href="icons/icon-180.png">
-  <link rel="stylesheet" href="./app.css?v=18">
+  <link rel="stylesheet" href="./app.css?v=19">
   <link rel="modulepreload" href="../xbubekir/vendor/temml.js"><!-- Formeln: lädt gleich mit, damit sie schnell erscheinen -->
 </head>
 <body class="t-pen">
@@ -251,12 +251,7 @@
         <div class="seg" role="group" aria-label="Stifttyp">
           <button data-pen="fueller" aria-pressed="true">Füller</button>
           <button data-pen="kuli" aria-pressed="false">Kugelschreiber</button>
-        </div>
-        <h3>Stärke</h3>
-        <div class="seg" role="group" aria-label="Stärke">
-          <button data-size="0.6" aria-pressed="false">Fein</button>
-          <button data-size="1" aria-pressed="true">Mittel</button>
-          <button data-size="1.8" aria-pressed="false">Dick</button>
+          <button data-pen="pinsel" aria-pressed="false">Pinsel</button>
         </div>
         <label class="toggle"><input type="checkbox" id="penOnly"> Nur Apple Pencil zeichnet, Finger scrollen</label>
         <label class="toggle"><input type="checkbox" id="shapesOn"> Formen erkennen: Stift am Ende kurz halten</label>
@@ -265,7 +260,8 @@
           <li><b>Textfeld</b>: Antippen setzt Text, antippen öffnet ihn wieder.</li>
           <li><b>Laserpointer</b> zeigt etwas, ohne zu schreiben.</li>
           <li><b>Klebeband</b> ziehen deckt ab, antippen deckt auf.</li>
-          <li><b>Radierer</b> entfernt ganze Striche und Textfelder.</li>
+          <li><b>Stift</b>: Füller und Pinsel werden mit dem Druck des Apple Pencil breiter. Stärke oder Farbe in der Leiste noch einmal antippen passt sie an.</li>
+          <li><b>Radierer</b> entfernt ganze Striche und Textfelder. In seinen Einstellungen radiert er nur Teile oder nur Textmarker.</li>
           <li><b>⌘Z</b> / <b>Strg+Z</b> macht rückgängig.</li>
           <li>Notizen hängen am Absatz oder Kasten. Wird die Seite neu gestaltet, wandern sie mit.</li>
         </ul>
@@ -449,9 +445,9 @@
   <div class="toast" id="toast" aria-live="polite"></div>
 
   <script src="./sample.js?v=5"></script>
-  <script src="./lib.js?v=6"></script>
-  <script src="./app.js?v=16"></script>
-  <script src="./library.js?v=8"></script>
+  <script src="./lib.js?v=7"></script>
+  <script src="./app.js?v=17"></script>
+  <script src="./library.js?v=9"></script>
   <script src="./xbu.js?v=12"></script>
   <script src="./konto.js?v=14"></script>
 </body>

@@ -58,5 +58,26 @@ assert.equal(md, '## T\n\n> **Merke:** x\n\nÜbung (5): Rechne\n\n| a | b |\n| -
 assert.equal(L.pageToMd({ title: 'M', blocks: [{ type: 'mindmap', tree: { t: 'Codes', c: [{ t: 'Huffman', c: [{ t: 'verlustfrei' }] }, { t: 'RLE' }] } }] }),
   '## M\n\n- Codes\n  - Huffman\n    - verlustfrei\n  - RLE');
 
+// Stifte: Füller und Pinsel werden mit dem Druck breiter, die Spitze läuft zu; der Radierer nimmt nur Teile weg
+const line = p => Array.from({ length: 41 }, (_, i) => [i * 5, 50, p]);
+const mid = W => W[20];
+assert.ok(mid(L.penWidths(line(.9), 4, { pen: 'fueller', sens: 1 })) > mid(L.penWidths(line(.2), 4, { pen: 'fueller', sens: 1 })) * 2, 'Füller: mehr Druck, breiter');
+assert.equal(mid(L.penWidths(line(.9), 4, { pen: 'fueller', sens: 0 })), 4, 'Füller ohne Druckempfindlichkeit: gleich breit');
+assert.ok(mid(L.penWidths(line(.9), 4, { pen: 'pinsel' })) > 6.5, 'Pinsel: stark druckempfindlich');
+const tipW = L.penWidths(line(.5), 4, { pen: 'fueller', tip: 1 });
+assert.ok(tipW[0] < 1 && tipW[40] < 1 && mid(tipW) === 4, 'Spitze: Anfang und Ende laufen zu');
+assert.ok(L.penWidths(line(.5), 4, { pen: 'fueller', tip: 0 }).every(w => w === 4), 'ohne Spitze gleich breit');
+assert.ok(L.penWidths(line('x'), 4, { pen: 'fueller', sens: 'kaputt' }).every(Number.isFinite), 'kaputte Werte geben keine NaN');
+const d = L.strokeOutline(line(.5), 4, { pen: 'pinsel' });
+assert.match(d, /^M[\d.\- ]+.*A.*A.*Z$/);
+assert.ok(!/NaN/.test(d));
+assert.match(L.strokeOutline([[10, 10, .5]], 4, { pen: 'fueller' }), /^M8 10a2 2 0 1 0 4 0a2 2 0 1 0 -4 0Z$/, 'Punkt wird ein Kreis');
+const cut = L.eraseSplit([[0, 0, .5], [100, 0, .5]], [50, 0], 5); // nur zwei Punkte: der Radierer schneidet trotzdem in der Mitte
+assert.equal(cut.length, 2);
+assert.ok(cut[0].at(-1)[0] <= 45 && cut[1][0][0] >= 55 && cut[0][0][0] === 0 && cut[1].at(-1)[0] === 100);
+assert.equal(L.eraseSplit([[0, 0], [100, 0]], [50, 30], 5), null, 'nicht getroffen');
+assert.equal(L.eraseSplit([[0, 0], [100, 0]], [0, 0], 5).length, 1, 'am Anfang: ein Stück bleibt');
+assert.deepEqual(L.eraseSplit([[0, 0], [4, 0]], [2, 0], 10), [], 'ganz im Kreis: alles weg');
+
 assert.notEqual(L.hash('abc'), L.hash('abd'));
 console.log('lib.js: alle Prüfungen bestanden');
