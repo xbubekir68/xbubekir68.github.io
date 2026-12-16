@@ -7,10 +7,23 @@ Lern- und Notizen-App, powered by xbu: Aus deinem Material werden gestaltete Ler
 ## Konto
 
 - **Ein Konto für xbu und xnotes.** Beide nutzen dasselbe Supabase-Projekt und laufen unter derselben Adresse. Wer in xbu angemeldet ist, ist es auch in xnotes, und umgekehrt. Abmelden gilt auf diesem Gerät für beide Apps.
-- **Startseite** für alle, die nicht angemeldet sind. Dort kann man sich anmelden, ein Konto erstellen, ein neues Passwort anfordern oder **ohne Konto ausprobieren**. Im Gastmodus bleibt alles im Browser.
+- **Startseite** für alle, die nicht angemeldet sind. Dort kann man sich anmelden, ein Konto erstellen, ein neues Passwort anfordern oder **ohne Konto ausprobieren**. Im Gastmodus bleibt alles im Browser. Aufbau und Probierseite: Abschnitt „Startseite“.
 - **Freischaltung:** Wie bei xbu sind Cloud und KI nur für Konten in `allowed_users` freigeschaltet. Andere Konten sehen „Noch nicht freigeschaltet“.
 - **Cloud-Sync:** Jedes Notizbuch, jede Seite und jede Quelle ist eine Zeile in `public.xnotes` (siehe `server/xnotes.sql`). Bei Konflikten gewinnt die neueste Änderung. Abgeglichen wird kurz nach jeder Änderung, alle 60 Sekunden, beim Zurückkehren in den Tab und wenn das Netz wieder da ist. Offline wird lokal weitergearbeitet. Der Punkt oben rechts zeigt den Stand.
 - Gast-Notizbücher werden beim ersten Anmelden ins Konto übernommen.
+
+## Startseite
+
+Links Überschrift, Text und Anmelden, rechts eine **Probierseite**: eine kleine echte Lernseite („4.5 Huffman-Codierung“), auf die man ohne Konto schreiben kann (`start.js`).
+
+- **Werkzeuge wie im Notizbuch:** Stift (Füller, Breite folgt dem Druck des Apple Pencil, sonst dem Tempo), Textmarker, Klebeband (ziehen deckt ab, antippen deckt auf), Radierer (ganze Striche und Klebeband), drei Farben je Stift und Textmarker, Rückgängig. Gespeichert wird nichts.
+- **Vorführung:** Sobald die Seite gut zu sehen ist, führt sie einmal die vier Funktionen vor: xbu gestaltet die Seite Block für Block, Handschrift erscheint (Klammer, Pfeil, Textmarker, Lösung der Übung), Klebeband legt sich auf alle Fachbegriffe und einer wird aufgedeckt, dann fragt jemand das Notizbuch und xbu antwortet mit Fundstelle. Die Karte darunter ist dabei hervorgehoben und füllt sich als Fortschritt. Wer die Seite oder die Leiste berührt, übernimmt: Die Vorführung endet sofort an einem ruhigen Stand.
+- **Funktionskarten** („Aus deinem Material“, „Schreiben wie auf Papier“, „Abfragen mit Klebeband“, „Frag dein Notizbuch“) sind Knöpfe: Antippen zeigt die Funktion noch einmal auf der Probierseite.
+- Ein Hinweis mittig an der Oberkante sagt, was gerade passiert („Jetzt du: Schreib mit Finger oder Stift“, „Antippen deckt auf“ …).
+- **Am Handy** scrollt der Finger über der Probierseite, bis man sie einmal antippt oder ein Werkzeug wählt; danach schreibt er. Auf dem iPad und am Rechner schreibt man sofort.
+- Handschrift und Klebeband liegen in einer Zeichenfläche von 400 × 528 Einheiten, der Text der Seite wächst mit ihrer Breite (`cqw`). So bleibt alles bei jeder Größe an seinem Wort. Die Handschrift der Vorführung wird aus einfachen Buchstabenformen erzeugt und an den echten Stellen der Seite gemessen.
+- Die Breite der Probierseite richtet sich auch nach der Bildschirmhöhe, damit auf dem iPad quer die Funktionskarten darunter noch zu sehen sind.
+- Bei „Bewegung reduzieren“ gibt es keine Vorführung: Die Seite steht gleich fertig da, die Karten zeigen ihren Stand ohne Bewegung.
 
 ## Bibliothek
 
@@ -90,6 +103,7 @@ Aufgebaut wie bei Goodnotes:
 | `xbu.js` | KI: Quellen, gestalten, verbessern, fragen, Mindmap, Quiz, Audio-Zusammenfassung |
 | `tests/*.browser.mjs` | Browser-Tests (WebKit) mit nachgestelltem Gemini: `quellen` (Quellen, Frag xbu), `studio` (Mindmap, Quiz), `audio` (Audio-Zusammenfassung), `stift` (Stifte, Stärken, Farben, Radierer). Aufruf steht oben in den Dateien |
 | `konto.js` | Anmeldung, Startseite, Cloud-Sync. Startet die App. |
+| `start.js` | Probierseite und Vorführung auf der Startseite |
 | `sample.js` | Beispiel-Notizbuch |
 | `brand/wortmarke.webp` | Logo im Stil von xbu: das x aus `xbubekir/brand/xbu-x.webp`, „notes“ in Arial kursiv |
 | `icons/` | App-Icon: Schriftzug „xnotes“ (x violett leuchtend wie bei xbu) mit umgeknickter Seitenecke oben rechts. Die Ecke ist so groß, dass sie ganz in der iPhone-Rundung liegt. Vorlage ist `icon-1024.png`; daraus 180 fürs iPhone, 192/512 für Android, `maskable-512` ohne Ecke für runde Masken, `favicon-64` nur mit dem x |
