@@ -484,5 +484,5 @@
       } else if (stale) { stale = false; endTour(); }
     }
   }, { threshold: [0, .2, .35, .5, .75] });
-  io.observe(demo);
+  (window.xnSplash ? window.xnSplash.done : Promise.resolve()).then(() => io.observe(demo)); // Vorführung erst nach dem Ladebildschirm
 })();

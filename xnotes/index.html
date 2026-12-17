@@ -14,9 +14,63 @@
   <link rel="icon" href="icons/favicon-64.png" type="image/png">
   <link rel="apple-touch-icon" href="icons/icon-180.png">
   <link rel="stylesheet" href="./app.css?v=21">
+  <style id="splash-css">
+  /* ===== XNOTES LADEBILDSCHIRM =====
+     Der Stift schreibt das Logo: das violette x von xbu leuchtet auf, eine Stiftspitze schreibt „notes“,
+     darunter wird eine Heftlinie gezogen, auf der ein Lichtpunkt läuft, solange xnotes lädt.
+     Das Logo ist ein Bild (brand/wortmarke.webp, 718 × 259): das x endet bei 24,8 %, „notes“ bei 95 %. */
+  #xsplash{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;background:#1e1d22;transition:opacity .45s ease,visibility 0s linear .45s;animation:xs-gone 0s 9s forwards}
+  #xsplash.out{opacity:0;visibility:hidden;pointer-events:none}
+  #xsplash.out .xs-logo{transform:scale(.96)}
+  .xs-logo{position:relative;width:min(64vw,300px);aspect-ratio:718/259;transition:transform .45s cubic-bezier(.3,.6,.2,1)}
+  .xs-x,.xs-notes{position:absolute;inset:0;background:url(brand/wortmarke.webp) 0 0/100% 100% no-repeat}
+  .xs-x{clip-path:inset(0 75.2% 0 0);animation:xs-x .5s cubic-bezier(.16,1,.3,1) both,xs-glow 1.8s ease-in-out .5s infinite alternate}
+  .xs-notes{clip-path:inset(0 4.5% 0 24.8%);animation:xs-write .95s cubic-bezier(.45,.05,.35,1) .38s both}
+  .xs-track{position:absolute;left:24.8%;right:4.5%;top:36%;bottom:20%;container-type:size;pointer-events:none}
+  .xs-run{position:absolute;left:0;top:0;width:0;height:100%;animation:xs-run .95s cubic-bezier(.45,.05,.35,1) .38s both}
+  .xs-tip{position:absolute;left:-4px;top:-4px;width:8px;height:8px;border-radius:50%;background:#c4a5ff;box-shadow:0 0 10px 3px rgba(139,92,246,.75);animation:xs-bob .19s ease-in-out .38s 5 alternate both,xs-lift .25s ease-out 1.3s both}
+  .xs-line{position:absolute;left:6%;right:4.5%;top:90%;height:2px;border-radius:2px;background:rgba(255,255,255,.12);overflow:hidden;transform-origin:0 50%;animation:xs-line .45s cubic-bezier(.2,.8,.2,1) 1.2s both}
+  .xs-line i{position:absolute;inset:0 auto 0 0;width:26%;border-radius:2px;background:linear-gradient(90deg,transparent,#a78bfa,transparent);animation:xs-load 1.3s cubic-bezier(.65,0,.35,1) 1.6s infinite alternate both}
+  @keyframes xs-x{from{opacity:0;transform:scale(.8)}}
+  @keyframes xs-glow{to{filter:brightness(1.18) drop-shadow(0 0 6px rgba(139,92,246,.55))}}
+  @keyframes xs-write{from{clip-path:inset(0 75.2% 0 24.8%)}}
+  @keyframes xs-run{from{transform:translateX(0)}to{transform:translateX(100cqw)}}
+  @keyframes xs-bob{from{transform:translateY(64cqh)}to{transform:translateY(8cqh)}}
+  @keyframes xs-lift{from{opacity:1}to{opacity:0;transform:translateY(-6cqh) scale(.4)}}
+  @keyframes xs-line{from{opacity:0;transform:scaleX(0)}}
+  @keyframes xs-load{from{transform:translateX(-100%)}to{transform:translateX(385%)}}
+  @keyframes xs-gone{to{opacity:0;visibility:hidden;pointer-events:none}}
+  @media (prefers-reduced-motion:reduce){.xs-x,.xs-notes,.xs-run,.xs-line,.xs-line i{animation:none}.xs-tip{display:none}.xs-line i{left:37%}}
+  /* ===== ENDE LADEBILDSCHIRM ===== */
+  </style>
   <link rel="modulepreload" href="../xbubekir/vendor/temml.js"><!-- Formeln: lädt gleich mit, damit sie schnell erscheinen -->
 </head>
 <body class="t-pen">
+  <div id="xsplash" role="status" aria-live="polite">
+    <div class="xs-logo" aria-hidden="true">
+      <span class="xs-x"></span><span class="xs-notes"></span>
+      <span class="xs-track"><span class="xs-run"><span class="xs-tip"></span></span></span>
+      <span class="xs-line"><i></i></span>
+    </div>
+    <span class="sr">xnotes wird geladen …</span>
+  </div>
+  <noscript><style>#xsplash{display:none}</style></noscript>
+  <script>
+  /* Ladebildschirm: mindestens 1,6 s (die Schreibbewegung läuft einmal ganz), höchstens 8 s. konto.js ruft xnSplash.hide() nach dem ersten Zeichnen. */
+  window.xnSplash = (() => {
+    const el = document.getElementById('xsplash'), t0 = performance.now(), MIN = 1600;
+    let done, out = false;
+    const ready = new Promise(ok => { done = ok; });
+    const hide = () => {
+      if (out || !el) return ready; out = true;
+      setTimeout(() => { el.classList.add('out'); el.setAttribute('aria-hidden', 'true'); setTimeout(() => { el.remove(); done(); }, 480); },
+        Math.max(0, MIN - (performance.now() - t0)));
+      return ready;
+    };
+    setTimeout(hide, 8000);
+    return { hide, done: ready };
+  })();
+  </script>
   <!-- Startseite: ohne Anmeldung und ohne Gastmodus -->
   <div class="start" id="start" hidden>
     <header class="st-top">
@@ -477,7 +531,7 @@
   <script src="./app.js?v=17"></script>
   <script src="./library.js?v=10"></script>
   <script src="./xbu.js?v=12"></script>
-  <script src="./konto.js?v=14"></script>
-  <script src="./start.js?v=1"></script>
+  <script src="./konto.js?v=15"></script>
+  <script src="./start.js?v=2"></script>
 </body>
 </html>

@@ -480,6 +480,7 @@ renderAll();
 if (history.state?.xnotes === 'nb') history.replaceState(null, ''); // nach dem Neuladen steht die Bibliothek offen, nicht das Notizbuch von vorher
 setSync(syncState);
 document.fonts && document.fonts.ready.then(inkAll); // Schrift geladen: Blöcke können sich verschoben haben
+requestAnimationFrame(() => window.xnSplash?.hide()); // Ladebildschirm aus, sobald die Bibliothek oder die Startseite gezeichnet ist
 if (peekUser() || recovery || linkErr || /access_token|type=/.test(location.hash)) {
   auth().catch(e => { console.warn('xnotes: Anmeldung', e); setSync('error'); syncErr = 'Die Anmeldung ließ sich nicht laden.'; });
 } else if (!localStorage.getItem(GUEST_FLAG)) showStart();

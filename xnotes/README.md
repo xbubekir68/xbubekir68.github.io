@@ -12,6 +12,15 @@ Lern- und Notizen-App, powered by xbu: Aus deinem Material werden gestaltete Ler
 - **Cloud-Sync:** Jedes Notizbuch, jede Seite und jede Quelle ist eine Zeile in `public.xnotes` (siehe `server/xnotes.sql`). Bei Konflikten gewinnt die neueste Änderung. Abgeglichen wird kurz nach jeder Änderung, alle 60 Sekunden, beim Zurückkehren in den Tab und wenn das Netz wieder da ist. Offline wird lokal weitergearbeitet. Der Punkt oben rechts zeigt den Stand.
 - Gast-Notizbücher werden beim ersten Anmelden ins Konto übernommen.
 
+## Ladebildschirm
+
+Beim Öffnen schreibt ein Stift das Logo, passend zu den Ladebildern von xbu und Mufradaat: Das violette x von xbu leuchtet auf, eine leuchtende Stiftspitze schreibt „notes“, darunter entsteht eine Heftlinie, auf der ein Lichtpunkt läuft, solange xnotes noch lädt.
+
+- Steht sofort da (CSS und Markup direkt in `index.html`), mindestens 1,6 s, damit die Schreibbewegung einmal ganz läuft. `konto.js` blendet ihn nach dem ersten Zeichnen aus (`xnSplash.hide()`), spätestens nach 8 s geht er von selbst, auch wenn ein Skript hängt.
+- Das Logo ist `brand/wortmarke.webp`, zweimal übereinander und verschieden zugeschnitten: das x endet bei 24,8 % der Breite, „notes“ bei 95 %.
+- Die Vorführung der Startseite beginnt erst danach (`xnSplash.done`).
+- Bei „Bewegung reduzieren“ steht das Logo ruhig da.
+
 ## Startseite
 
 Links Überschrift, Text und Anmelden, rechts eine **Probierseite**: eine kleine echte Lernseite („4.5 Huffman-Codierung“), auf die man ohne Konto schreiben kann (`start.js`).
