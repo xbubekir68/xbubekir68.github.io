@@ -6,6 +6,7 @@
   <title>xnotes – Lernbuch mit Stift, powered by xbu</title>
   <meta name="description" content="xnotes macht aus deinem Skript gestaltete Lernseiten, auf die du mit dem Apple Pencil schreibst. Ein Konto für xbu und xnotes.">
   <meta name="theme-color" content="#17161a">
+  <meta name="color-scheme" content="dark"><!-- dunkel schon vor dem ersten Stylesheet, sonst ist die Fläche um die Seite beim Start weiß -->
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="xnotes">
@@ -21,8 +22,9 @@
      Nur transform und opacity bewegen sich: Das läuft auch flüssig, während die App im Hintergrund noch lädt.
      Das Logo ist ein Bild (brand/wortmarke.webp, 718 × 259): das x endet bei 24,8 %, „notes“ bei 95,5 %.
      „notes“ steht von Anfang an da und wird von einem Streifen in Hintergrundfarbe freigegeben, der nach rechts gleitet. */
-  html{background:#1e1d22}
-  #xsplash{position:fixed;top:0;left:0;right:0;bottom:0;min-height:100lvh;z-index:9999;display:grid;place-items:center;overflow:hidden;background:#1e1d22;transition:opacity .45s ease,visibility 0s linear .45s;animation:xs-gone 0s 9s forwards}
+  html,body{background:#1e1d22}
+  /* ragt an jeder Seite 120px über den Bildschirm hinaus: Beim Öffnen und Vergrößern des Fensters (Stage Manager) ist die Seite kurz kleiner als das Fenster, darunter blitzte Weiß durch */
+  #xsplash{position:fixed;inset:-120px;padding:120px;z-index:9999;display:grid;place-items:center;overflow:hidden;background:#1e1d22;transition:opacity .45s ease,visibility 0s linear .45s;animation:xs-gone 0s 9s forwards}
   #xsplash.out{opacity:0;visibility:hidden;pointer-events:none}
   #xsplash.out .xs-logo{transform:scale(.96)}
   .xs-logo{position:relative;width:min(64vw,300px);aspect-ratio:718/259;transition:transform .45s cubic-bezier(.3,.6,.2,1)}
