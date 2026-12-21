@@ -118,6 +118,7 @@ const DB=(()=>{
 })();
 
 let chats=[],cur=null,busy=false,stopFn=null,copies=[],sb=null,session=null;
+let swCheck=()=>{}; // nach einer neuen Version fragen; wird unten mit dem Service Worker belegt
 // Rückkehr aus der „Passwort vergessen“-Mail: Supabase hängt #…type=recovery an (oder #error_description=…, wenn der Link abgelaufen ist).
 // Vor dem Laden von Supabase merken, weil Supabase die Adresse danach aufräumt.
 const H0=new URLSearchParams(location.hash.slice(1));
@@ -359,6 +360,7 @@ async function send(text){
   text=(own?inp.value:text).trim();
   const imgs=own?pics:[];
   if(busy||!text&&!imgs.length)return;
+  swCheck(); // wer schreibt, ist in der App: kurz nach einer neuen Version sehen
   if(cur&&gone(cur))cur=null;
   if(!keyOf(cur?provOf(cur):S.provider)){openSettings();return}
   if(imgs.length&&!canPic()){toast(NOPIC);return}
@@ -2362,15 +2364,21 @@ addEventListener("online",sync);
 render();grow();hideSplash();
 booted=true;try{sessionStorage.removeItem("xb.boot")}catch{} // Start geschafft: spätere Fehler lösen kein Neuladen mehr aus
 if(keyOf(S.provider)&&desk.matches)inp.focus();
-// Update-Hinweis: Jede neue Version ändert sw.js. Übernimmt der neue Worker, läuft hier noch der alte Code, also „Neu starten“ anbieten.
-// Eine offene App lädt nie von selbst neu, deshalb beim Zurückkehren und alle 30 Minuten nach Updates fragen.
+// Update-Hinweis: Jede neue Version ändert V in sw.js (und APPV hier, gleicher Wert). Ein neuer Worker meldet beim Übernehmen seine
+// Version; weicht sie von der laufenden Seite ab, läuft hier noch alter Code, also „Neu starten“ anbieten. Nach dem Neuladen ist die
+// Seite schon neu (der Worker holt sie immer erst aus dem Netz), dann stimmen die Versionen und es erscheint nichts.
+// Eine offene App lädt nie von selbst neu: Sie fragt alle 2 Minuten, beim Zurückkehren, wenn das Netz wieder da ist und beim Senden
+// (höchstens alle 30 s) nach einer neuen Version. Die Anfrage holt nur sw.js (wenige KB).
+const APPV="xb-v53"; // muss mit V in sw.js übereinstimmen (prüft tools/update-test.mjs)
 if("serviceWorker" in navigator){
-  const SW=navigator.serviceWorker;let had=!!SW.controller; // beim allerersten Besuch ist der neue Worker kein Update
-  SW.addEventListener("controllerchange",()=>{if(had)$("#upd").hidden=false;had=true});
-  SW.register("sw.js").then(reg=>{
-    const check=()=>reg.update().catch(()=>{});
-    document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")check()});
-    setInterval(check,30*60e3);
+  const SW=navigator.serviceWorker;
+  SW.addEventListener("message",e=>{if(e.data?.v&&e.data.v!==APPV)$("#upd").hidden=false});
+  SW.register("sw.js",{updateViaCache:"none"}).then(reg=>{
+    let last=0;
+    swCheck=(force)=>{if(!force&&Date.now()-last<30e3)return;last=Date.now();reg.update().catch(()=>{})};
+    document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")swCheck(true)});
+    addEventListener("online",()=>swCheck(true));
+    setInterval(()=>{if(document.visibilityState==="visible")swCheck(true)},2*60e3);
   }).catch(()=>{});
   $("#bUpd").addEventListener("click",async()=>{if(await settle())location.reload()}); // eine laufende Antwort erst anhalten, ihr Text bleibt im Chat
 }

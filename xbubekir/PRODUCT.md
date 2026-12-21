@@ -65,7 +65,7 @@ Chats in eigener Hand, geringe Kosten und Arabisch sind echte Eigenschaften, wur
 - Kurzzeitgedächtnis ist der laufende Chat: Er geht vollständig an das Gehirn, bis der Server ihn als zu lang ablehnt.
 - Als App installierbar. Die Oberfläche lädt auch offline.
 - Willkommensseite beim ersten Öffnen ohne Anmeldung (auf diesem Gerät noch nie auf „Anmelden“ getippt, Merker `xb.welcome` im Browser; gespeicherte Einstellungen oder Chats ändern daran nichts): schlank und mittig, kleine Marke `xbu`, „Eine KI. Viele Gehirne.“, ein Satz dazu und die Eingabe-Karte, in die sich Beispielfragen selbst tippen, während das Gehirn darunter wechselt (Gemini, xbu, xbu.plus; bei „weniger Bewegung“ eine stille Frage). Darunter eine Zeile mit Sprachmodus, Gedächtnis, Arabisch und Geräten, dann „Anmelden“ (am Handy unten) und „Mit eigenem Gemini-Schlüssel starten“. Ein Tipp auf die Karte führt ebenfalls zur Anmeldung. Danach geht es direkt zur Anmeldung; „Was ist xbubekir?“ unter „Andere Wege“ holt die Seite zurück.
-- Update-Hinweis: Ist eine neue Version da, erscheint oben „Update verfügbar“ mit „Neu starten“. Die App fragt beim Zurückkehren und alle 30 Minuten danach. Eine laufende Antwort wird vor dem Neustart angehalten, ihr Text bleibt im Chat. Bricht der Start ab (etwa kurz nach einem Update, wenn der Server schon das neue `app.js`, aber noch das alte `index.html` liefert), lädt die App sich selbst neu, höchstens zweimal, danach steht ein Hinweis da.
+- Update-Hinweis: Ist eine neue Version da, erscheint oben „Update verfügbar“ mit „Neu starten“. Solange die App offen ist, fragt sie alle 2 Minuten, beim Zurückkehren, wenn das Netz wieder da ist und beim Senden (höchstens alle 30 Sekunden); das holt nur `sw.js`. Der neue Service Worker meldet seine Version, und der Hinweis erscheint nur, wenn sie nicht die der laufenden Seite ist. Nach dem Neuladen ist die Seite schon neu, dann erscheint kein Hinweis. Eine laufende Antwort wird vor dem Neustart angehalten, ihr Text bleibt im Chat. Bricht der Start ab (etwa kurz nach einem Update, wenn der Server schon das neue `app.js`, aber noch das alte `index.html` liefert), lädt die App sich selbst neu, höchstens zweimal, danach steht ein Hinweis da.
 
 ### Feste Regeln
 
@@ -76,7 +76,7 @@ Chats in eigener Hand, geringe Kosten und Arabisch sind echte Eigenschaften, wur
 - **DeepSeek über OpenRouter:** keine Datenspeicherung, keine Anbieter mit Sitz in China, keine fp4-Fassungen.
 - **Oberfläche nur auf Deutsch.** xbubekir antwortet in der Sprache, in der die Person schreibt.
 - **Statische Seite ohne Build-Schritt für die App:** Oberfläche in `index.html`, Logik in `app.js`, SDKs gebündelt in `vendor/`.
-- **Jede neue Version zählt `V` in `sw.js` hoch.** Nur eine geänderte `sw.js` erkennt der Browser als Update, sonst kommt kein Update-Hinweis.
+- **Jede neue Version zählt `V` in `sw.js` hoch, und `APPV` in `app.js` bekommt denselben Wert** (prüft `tools/update-test.mjs`). Nur eine geänderte `sw.js` erkennt der Browser als Update, sonst kommt kein Update-Hinweis; stimmt `APPV` nicht, erscheint der Hinweis auch nach dem Neuladen.
 - **Strenge CSP als Meta-Tag in `index.html`:** Diese Datei geht unverändert live, Ausnahmen nur für die Entwicklung sind deshalb nicht möglich.
 
 ### Begriffe
