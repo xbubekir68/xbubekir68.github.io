@@ -11,6 +11,7 @@ Lern- und Notizen-App, powered by xbu: Aus deinem Material werden gestaltete Ler
 - **Freischaltung:** Wie bei xbu sind Cloud und KI nur für Konten in `allowed_users` freigeschaltet. Andere Konten sehen „Noch nicht freigeschaltet“.
 - **Cloud-Sync:** Jedes Notizbuch, jede Seite und jede Quelle ist eine Zeile in `public.xnotes` (siehe `server/xnotes.sql`). Bei Konflikten gewinnt die neueste Änderung. Abgeglichen wird kurz nach jeder Änderung, alle 60 Sekunden, beim Zurückkehren in den Tab und wenn das Netz wieder da ist. Offline wird lokal weitergearbeitet. Der Punkt oben rechts zeigt den Stand.
 - Gast-Notizbücher werden beim ersten Anmelden ins Konto übernommen.
+- **Update-Hinweis** wie in xbu: Ist eine neue Version online, erscheint oben „Update verfügbar“ mit „Neu starten“ (speichert vorher alles und lädt neu). xnotes hat keinen Service Worker; die offene App vergleicht alle 2 Minuten, beim Zurückkehren und wenn das Netz wieder da ist `index.html` auf dem Server mit der, mit der sie gestartet ist (`update.js`). Meist antwortet der Server nur „unverändert“. Darum bei jeder Änderung an Skripten oder Stilen `?v=` in `index.html` hochzählen.
 
 ## Ladebildschirm
 
@@ -113,6 +114,7 @@ Aufgebaut wie bei Goodnotes:
 | `tests/*.browser.mjs` | Browser-Tests (WebKit) mit nachgestelltem Gemini: `quellen` (Quellen, Frag xbu), `studio` (Mindmap, Quiz), `audio` (Audio-Zusammenfassung), `stift` (Stifte, Stärken, Farben, Radierer). Aufruf steht oben in den Dateien |
 | `konto.js` | Anmeldung, Startseite, Cloud-Sync. Startet die App. |
 | `start.js` | Probierseite und Vorführung auf der Startseite |
+| `update.js` | Update-Hinweis: fragt nach einer neuen `index.html` |
 | `sample.js` | Beispiel-Notizbuch |
 | `brand/wortmarke.webp` | Logo im Stil von xbu: das x aus `xbubekir/brand/xbu-x.webp`, „notes“ in Arial kursiv |
 | `icons/` | App-Icon: Schriftzug „xnotes“ (x violett leuchtend wie bei xbu) mit umgeknickter Seitenecke oben rechts. Die Ecke ist so groß, dass sie ganz in der iPhone-Rundung liegt. Vorlage ist `icon-1024.png`; daraus 180 fürs iPhone, 192/512 für Android, `maskable-512` ohne Ecke für runde Masken, `favicon-64` nur mit dem x |

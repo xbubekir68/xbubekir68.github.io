@@ -14,7 +14,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/favicon-64.png" type="image/png">
   <link rel="apple-touch-icon" href="icons/icon-180.png">
-  <link rel="stylesheet" href="./app.css?v=21">
+  <link rel="stylesheet" href="./app.css?v=22">
   <style id="splash-css">
   /* ===== XNOTES LADEBILDSCHIRM =====
      Der Stift schreibt das Logo: das violette x von xbu leuchtet auf, eine Stiftspitze schreibt „notes“,
@@ -534,6 +534,8 @@
   <div class="menu" id="menu" role="menu" tabindex="-1" hidden></div>
 
   <div class="toast" id="toast" aria-live="polite"></div>
+  <!-- Neue Version online (update.js), wie in xbu -->
+  <div class="upd" id="upd" role="status" hidden><span>Update verfügbar</span><button type="button" id="bUpd">Neu starten</button></div>
 
   <script src="./sample.js?v=5"></script>
   <script src="./lib.js?v=7"></script>
@@ -542,5 +544,6 @@
   <script src="./xbu.js?v=14"></script>
   <script src="./konto.js?v=15"></script>
   <script src="./start.js?v=2"></script>
+  <script src="./update.js?v=1"></script>
 </body>
 </html>
