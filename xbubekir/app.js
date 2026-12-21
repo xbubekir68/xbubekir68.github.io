@@ -14,12 +14,16 @@ addEventListener("error",bootFail);addEventListener("unhandledrejection",bootFai
 
 // p: Anbieter; base: echtes Modell hinter einem eigenen Namen (die KI nennt es auf Nachfrage); web: kann im Internet suchen (bei DeepSeek nur ein Merker, das Werkzeug setzt der Server); img: kann Bilder sehen
 const MODELS={
-  "gemini-3.8-flash":{p:"gemini",name:"Gemini 3.8 Flash",hint:"am klügsten",img:true},
+  "gemini-helium":{p:"gemini",name:"Gemini Helium",hint:"am klügsten",img:true},
   "gemini-3.5-flash-lite":{p:"gemini",name:"Gemini 3.5 Flash-Lite",hint:"am schnellsten, mehr Nachrichten pro Tag",img:true},
   "deepseek/deepseek-v4.1-flash":{p:"open",name:"xbu",base:"DeepSeek V4.1 Flash",hint:"schnell und sehr günstig",img:true,web:"openrouter:web_search"},
   "deepseek/deepseek-v4-pro":{p:"open",name:"xbu.plus",base:"DeepSeek V4 Pro",hint:"gründlicher, etwa 3× teurer",web:"openrouter:web_search"},
 };
-const PROV={gemini:{name:"Gemini",by:"Google",def:"gemini-3.8-flash"},open:{name:"xbu",by:"DeepSeek (Open Source, über OpenRouter)",def:"deepseek/deepseek-v4.1-flash"}};
+// Ersetzte Gehirne: Alte Chats damit denken beim Öffnen mit dem Nachfolger weiter (switchModel, ohne neues Änderungsdatum).
+// Ihre bisherigen Antworten behalten in m.by das alte Modell, so geht keine fremde Denk-Signatur an das neue.
+const RENAMED={"gemini-3.8-flash":"gemini-helium"};
+const upgrade=c=>{const to=c&&RENAMED[c.model];if(to)switchModel(c,to,true);return c};
+const PROV={gemini:{name:"Gemini",by:"Google",def:"gemini-helium"},open:{name:"xbu",by:"DeepSeek (Open Source, über OpenRouter)",def:"deepseek/deepseek-v4.1-flash"}};
 // Eigener Server (Supabase-Projekt „xbubekir“, getrennt von Mufradaat): hält den Gemini-Schlüssel, nur der Besitzer hat Zugang
 const SB_URL="https://ydasoikczdjjdtdarrpx.supabase.co",SB_KEY="sb_publishable_hsk2OROaXkk_cJAR0sxkhA_2EdjhIiN",SB_FN=SB_URL+"/functions/v1/gemini",SB_OR=SB_URL+"/functions/v1/openrouter";
 const LEVEL={low:"LOW",medium:"MEDIUM",high:"HIGH"};
@@ -221,7 +225,7 @@ const WEB_YES="Du kannst im Internet suchen. Tu das, wenn eine Frage aktuelle od
 // Hält sich an PRODUCT.md; ändert sich dort etwas Wesentliches (Modelle, Funktionen, Datenwege), gehört es auch hierher.
 function selfPrompt(p,model){
   const M=MODELS[model],cur=M.base?`${M.name} (technisch ${M.base} von ${PROV[p].by.replace(/ \(.*\)$/,"")})`:`${M.name} von ${PROV[p].by}`;
-  const HINT={"gemini-3.8-flash":"das stärkere Gemini und der Standard","gemini-3.5-flash-lite":"das schnellere Gemini, mehr Nachrichten pro Tag"};
+  const HINT={"gemini-helium":"das stärkere Gemini und der Standard","gemini-3.5-flash-lite":"das schnellere Gemini, mehr Nachrichten pro Tag"};
   const brain=([id,m])=>`- ${m.name}${m.base?` = ${m.base} von DeepSeek, Open Source unter der MIT-Lizenz, über OpenRouter, nur mit Konto`:" von Google, mit Konto oder eigenem Schlüssel"}: ${HINT[id]||m.hint}${m.img?", kann Bilder sehen":", sieht Bilder nicht selbst, bekommt angehängte Bilder aber von xbu beschrieben"}${m.web?", kann im Internet suchen (wenn der Internet-Schalter an ist)":""}${id===model?" ← das bist du gerade":""}`;
   return`
 
@@ -238,7 +242,7 @@ Weitere Modelle, die in dir arbeiten:
 - Sprachmodus: In Gemini-Chats spricht Gemini Live (gemini-3.8-live) direkt mit der Person, sonst erkennt der Browser die Sprache. Vorgelesen wird mit einer Gemini-Stimme (Gemini 3.8 Flash-Lite TTS, Standardstimme „Sulafat“) oder der Stimme des Geräts.
 - Bilder erzeugen: FLUX.2 [klein] 4B über Cloudflare Workers AI (nur mit Konto, etwa 95 Bilder am Tag kostenlos).
 - Gedächtnis, Chat-Titel und Bildbeschreibungen: Im Hintergrund schreibt xbu (DeepSeek V4.1 Flash) Erinnerungen, kurze Titel für die Chatliste und Beschreibungen angehängter Bilder für Gehirne, die nicht sehen können, egal welches Gehirn den Chat führt.
-- Früher gab es in dir auch Claude von Anthropic und eine eigene Browser-KI (Qwen3). Beide gibt es seit November 2026 nicht mehr; alte Chats damit lassen sich noch lesen.
+- Früher gab es in dir auch Claude von Anthropic und eine eigene Browser-KI (Qwen3). Beide gibt es seit November 2026 nicht mehr; alte Chats damit lassen sich noch lesen. Gemini 3.8 Flash wurde im Dezember 2026 durch Gemini Helium ersetzt; alte Chats damit denken mit Helium weiter.
 - mufradaat.AI, der Übungspartner in der Arabisch-App Mufradaat, ist „powered by xbu“: Er läuft auf xbu über denselben Server.
 
 Was du sonst kannst und wo die Person es findet:
@@ -288,13 +292,13 @@ function newChat(voice){
 // Jede Antwort merkt sich in m.by, welches Modell sie geschrieben hat. Nur das eigene Modell bekommt seine Antworten im
 // Originalformat zurück (mit Denk-Signaturen); alle anderen lesen den Verlauf als reinen Text (histGemini, histOpen).
 const byOf=(c,m)=>m.by||c.model;
-function switchModel(c,id){
+function switchModel(c,id,quiet){ // quiet: nur hier umstellen, nicht speichern (der Chat rückt in der Liste nicht nach oben)
   const M=MODELS[id];
   if(!c||!M||c.model===id&&!gone(c))return false;
   for(const m of c.msgs)if(m.role==="assistant"&&!m.by)m.by=c.model;
   const web=S.web&&!!M.web;
   Object.assign(c,{provider:M.p,model:id,system:systemPrompt(M.p,id,web,c.voice,c.created),tools:web?[{type:M.web}]:[]});
-  if(c.msgs.length&&!busy)store(c);
+  if(c.msgs.length&&!busy&&!quiet)store(c);
   return true;
 }
 const gemFmt=m=>Array.isArray(m.content)&&m.content.length>0&&!m.content.some(b=>b?.type); // Gemini-Teile haben kein type
@@ -329,7 +333,7 @@ async function seeOne(m){
   }catch(e){console.warn("xbubekir: xbu konnte das Bild nicht beschreiben",e)}
   if(!(S.gmode==="konto"?session:S.gkey))return null;
   const ai=await client("gemini");
-  const r=await ai.models.generateContent({model:"gemini-3.8-flash",contents:[{role:"user",parts:[...m.imgs.map(u=>({inlineData:{mimeType:"image/jpeg",data:b64(u)}})),{text:"Nachricht der Person: "+ask}]}],
+  const r=await ai.models.generateContent({model:"gemini-helium",contents:[{role:"user",parts:[...m.imgs.map(u=>({inlineData:{mimeType:"image/jpeg",data:b64(u)}})),{text:"Nachricht der Person: "+ask}]}],
     config:{systemInstruction:SEE_PROMPT,thinkingConfig:{thinkingLevel:"LOW"}}});
   const t=(r.text||"").trim();
   return t?{by:"Gemini",text:t}:null;
@@ -1061,7 +1065,7 @@ function viewBlocks(blocks,live){
 
 // Antwort im Einheitsformat; Text statt Liste: alte Chats der früheren eigenen KI
 const msgBlocks=m=>typeof m.content==="string"?[{type:"text",text:m.content}]:gemFmt(m)?geminiBlocks(m.content):Array.isArray(m.content)?m.content:[];
-const byName=id=>MODELS[id]?.name||{"gemini-3.8-live":"Gemini Live"}[id]||{claude:"Claude (früher)",eigen:"eigene KI (früher)"}[id]||id;
+const byName=id=>MODELS[id]?.name||{"gemini-3.8-live":"Gemini Live"}[id]||{claude:"Claude (früher)",eigen:"eigene KI (früher)","gemini-3.8-flash":"Gemini 3.8 Flash (früher)"}[id]||id;
 function chatHTML(c){
   let h="";const M=c.msgs;copies=[];
   const bys=new Set(M.filter(m=>m.role==="assistant"&&!m.skip).map(m=>byOf(c,m))),many=bys.size>1||!!(M.length&&[...bys][0]!==c.model&&bys.size); // Chat mit Gehirnwechsel: an jeder Antwort steht, wer sie schrieb
@@ -1105,7 +1109,7 @@ let welDone=(()=>{try{return!!localStorage.getItem(WK)}catch{return false}})(),w
 const welWant=()=>welForce||!welDone&&!linkErr&&!location.hash.includes("access_token");
 // Beispielfragen, die sich in die Eingabe-Karte tippen; das Gehirn wechselt mit
 const WEL=[
-  ["Gemini 3.8 Flash","Erklär mir Rekursion in zwei Sätzen"],
+  ["Gemini Helium","Erklär mir Rekursion in zwei Sätzen"],
   ["xbu","Wie sagt man „Danke“ auf Arabisch?"],
   ["xbu.plus · Hoch","Plan mir eine Lernwoche für die Prüfung"],
   ["Gemini 3.5 Flash-Lite","Fass mir den Text kurz zusammen"],
@@ -1439,7 +1443,8 @@ function take(r){ // eine Zeile vom Server übernehmen; Rückgabe: false = nicht
   const was=c&&c===cur;
   if(r.deleted){chats=chats.filter(x=>x!==c);DB.del(r.id);if(was)cur=null}
   else if(c){for(const k of Object.keys(c))delete c[k];Object.assign(c,r.data);DB.put(c)} // gleiches Objekt behalten, überall hängt cur daran
-  else{chats.push(r.data);DB.put(r.data)}
+  else{chats.push(upgrade(r.data));DB.put(r.data)}
+  if(c&&!r.deleted)upgrade(c);
   return was?"cur":true;
 }
 async function settle(){ // läuft gerade eine Antwort, wird sie vor dem Wechsel angehalten (der Teiltext bleibt im Chat)
@@ -1493,7 +1498,7 @@ function copyMsg(b){ // als Klartext (ohne Markdown-Zeichen) und als formatierte
 
 // ---------- Gehirn wählen (Tipp auf die Gehirn-Zeile) ----------
 // Wie in einer Einstellungsliste: eine Karte mit allen Gehirnen (Häkchen am aktiven), darunter Aufwand (eigene Seite), Websuche, Einstellungen
-const BR_DESC={"gemini-3.8-flash":"Für alltägliche Aufgaben, kostenlos","gemini-3.5-flash-lite":"Am schnellsten, kostenlos",
+const BR_DESC={"gemini-helium":"Für alltägliche Aufgaben, kostenlos","gemini-3.5-flash-lite":"Am schnellsten, kostenlos",
   "deepseek/deepseek-v4.1-flash":"Schnell und günstig, mit Websuche","deepseek/deepseek-v4-pro":"Für deine schwierigsten Aufgaben"};
 const EFF=[["low","Niedrig","Schnelle Antworten für Alltägliches"],["medium","Mittel","Denkt etwas länger nach"],["high","Hoch","Denkt gründlich, für knifflige Aufgaben"]];
 const effName=e=>(EFF.find(x=>x[0]===e)||EFF[0])[1];
@@ -2345,7 +2350,7 @@ function hideSplash(){ // kurz stehen lassen (mindestens 0,6 s ab Start), damit 
 setBusy(false);keyHint();segThumbs();
 try{const d=localStorage.getItem(DK);if(d)inp.value=d}catch{}
 if(viaKonto(S.provider)||S.gmode==="konto"||recovery||linkErr||location.hash.includes("access_token")){try{session=(await(await auth()).getSession()).data.session}catch{}} // auch Rückkehr aus der Bestätigungs-Mail
-try{chats=(await DB.all()).sort((a,b)=>b.updated-a.updated)}catch{chats=[]}
+try{chats=(await DB.all()).sort((a,b)=>b.updated-a.updated);chats.forEach(upgrade)}catch{chats=[]}
 syncReady=true;sync(); // Chats von den anderen Geräten holen, auch beim Zurückkehren in die App und wenn das Netz wieder da ist
 if(memOn())memLoad().catch(()=>{});
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState!=="visible")return;sync();if(memOn())memLoad().catch(()=>{})});

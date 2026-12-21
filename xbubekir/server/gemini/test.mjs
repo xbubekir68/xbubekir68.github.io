@@ -30,8 +30,11 @@ assert.equal(await ask(TTS, "falsch"), 401, "ohne Anmeldung kein Zugang");
 assert.equal(sent, null, "Abgelehntes geht nicht an Google");
 assert.equal(await ask(TTS), 200, "Stimme (TTS) ist erlaubt");
 assert.equal(sent, "https://generativelanguage.googleapis.com" + TTS, "geht unverändert an Google");
-assert.equal(await ask("/v1beta/models/gemini-3.8-flash:streamGenerateContent?alt=sse"), 200, "Chat wie bisher");
-assert.ok(sent.endsWith("?alt=sse"), "Streaming bleibt Streaming");
+assert.equal(await ask("/v1beta/models/gemini-helium:streamGenerateContent?alt=sse"), 200, "Chat mit Gemini Helium");
+assert.equal(sent, "https://generativelanguage.googleapis.com/v1beta/models/gemini-helium:streamGenerateContent?alt=sse", "Streaming bleibt Streaming");
+assert.equal(await ask("/v1beta/models/gemini-3.5-flash-lite:generateContent"), 200, "Flash-Lite bleibt erlaubt");
+assert.equal(await ask("/v1beta/models/gemini-3.8-flash:streamGenerateContent?alt=sse"), 200, "alte App-Version mit 3.8 Flash");
+assert.equal(sent, "https://generativelanguage.googleapis.com/v1beta/models/gemini-helium:streamGenerateContent?alt=sse", "3.8 Flash wird zu Helium");
 assert.equal(await ask("/v1beta/models/gemini-3.8-pro:generateContent"), 404, "andere Modelle nicht");
 assert.equal(await ask("/v1beta/models/gemini-3.8-flash-lite-tts:countTokens"), 404, "andere Aufrufe nicht");
 

@@ -5,7 +5,9 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const GEMINI = "https://generativelanguage.googleapis.com";
-const ROUTE = /^\/v1beta\/models\/(gemini-3\.8-flash|gemini-3\.5-flash-lite|gemini-3\.8-flash-lite-tts):(streamGenerateContent|generateContent)$/;
+const ROUTE = /^\/v1beta\/models\/(gemini-helium|gemini-3\.5-flash-lite|gemini-3\.8-flash-lite-tts):(streamGenerateContent|generateContent)$/;
+// Gemini 3.8 Flash ist durch Gemini Helium ersetzt. Ältere App-Versionen, die noch 3.8 Flash anfragen, bekommen Helium.
+const RENAMED: Record<string, string> = { "gemini-3.8-flash": "gemini-helium" };
 const CORS = {
   "Access-Control-Allow-Origin": "https://xbubekir68.github.io",
   "Access-Control-Allow-Headers": "authorization, content-type, x-goog-api-key, x-goog-api-client, apikey, x-client-info",
@@ -72,7 +74,8 @@ Deno.serve(async (req) => {
   if (!key) return fail(500, "Auf dem Server fehlt noch der Gemini-Schlüssel (Secret GEMINI_API_KEY).");
 
   const url = new URL(req.url);
-  const path = url.pathname.replace(/^(\/functions\/v1)?\/gemini/, "");
+  const path = url.pathname.replace(/^(\/functions\/v1)?\/gemini/, "")
+    .replace(/^(\/v1beta\/models\/)([^/:]+)(?=:)/, (all: string, pre: string, m: string) => RENAMED[m] ? pre + RENAMED[m] : all);
   if (path === "/live-token") return liveToken(key);
   if (!ROUTE.test(path)) return fail(404, "Diese Anfrage ist nicht erlaubt.");
 

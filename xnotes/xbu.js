@@ -3,9 +3,11 @@
    Ohne Konto gehen Text, Markdown, JSON und Folien (nur als Text) trotzdem. */
 'use strict';
 
-// Erst Gemini 3.8 Flash. Ist es überlastet (503) oder sein Kontingent aufgebraucht (429), springt Flash-Lite ein.
+// Erst Gemini Helium. Ist es überlastet (503) oder sein Kontingent aufgebraucht (429), springt Flash-Lite ein.
 // Beide Modelle lässt die Supabase-Funktion „gemini“ zu.
-const XBU_MODELS = ['gemini-3.8-flash', 'gemini-3.5-flash-lite'];
+const XBU_MODELS = ['gemini-helium', 'gemini-3.5-flash-lite'];
+// Helium denkt ohne Angabe gründlich („high“); „medium“ hält Gestalten und Antworten so flott wie bisher mit 3.8 Flash.
+const THINK = { thinkingLevel: 'MEDIUM' };
 const MAX_FILE = 15 * 1024 * 1024; // größere Dateien schafft die Anfrage an den Server nicht zuverlässig
 const LAYOUT = CLAUDE_PROMPT.replace(/\n*Hier ist mein Skript:\s*$/, '') + '\n\nAntworte ausschließlich mit dem Markdown, ohne Einleitung und ohne Codeblock drumherum. Schreib auf Deutsch, außer das Material ist in einer anderen Sprache.';
 // Vorübergehende Fehler von Google. Fehler des eigenen Servers (etwa ein fehlender Schlüssel) gehen nicht weg, wenn man es nochmal versucht.
@@ -32,7 +34,7 @@ async function xbuRaw(models, body, onWait) {
       r = await xbuCall(models[i], token, body);
     }
     if (!overloaded(r) || i === models.length - 1) break;
-    onWait?.('Gemini Flash ist gerade überlastet. xbu antwortet mit Flash-Lite …');
+    onWait?.('Gemini Helium ist gerade überlastet. xbu antwortet mit Flash-Lite …');
   }
   const j = r.j;
   if (r.status === 403) throw new Error('Dein Konto ist für xbu noch nicht freigeschaltet.');
@@ -43,7 +45,7 @@ async function xbuRaw(models, body, onWait) {
 }
 // json: Antwort als JSON
 async function xbu(system, parts, temperature = 0.4, onWait, json) {
-  const body = JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts }], generationConfig: { temperature, ...(json && { responseMimeType: 'application/json' }) } });
+  const body = JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts }], generationConfig: { temperature, thinkingConfig: THINK, ...(json && { responseMimeType: 'application/json' }) } });
   const c = await xbuRaw(XBU_MODELS, body, onWait);
   const text = (c?.content?.parts || []).filter(p => !p.thought).map(p => p.text || '').join('').trim();
   if (!text) throw new Error(c?.finishReason === 'SAFETY' ? 'xbu hat die Antwort zurückgehalten.' : 'xbu hat nichts zurückgegeben. Versuch es noch einmal.');

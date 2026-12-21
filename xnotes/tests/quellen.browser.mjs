@@ -15,10 +15,10 @@ const errors = [];
 page.on('pageerror', e => errors.push(String(e)));
 page.on('console', m => { if (m.type() === 'error' && !/supabase|Failed to load resource/i.test(m.text())) errors.push(m.text()); });
 // Gemini nachstellen: liest das PDF ab bzw. antwortet mit Belegen
-let geminiCalls = [];
+let geminiCalls = [], geminiUrls = [];
 await page.route('**/functions/v1/gemini/**', async r => {
   const body = JSON.parse(r.request().postData());
-  geminiCalls.push(body);
+  geminiCalls.push(body); geminiUrls.push(r.request().url());
   const sys = body.systemInstruction.parts[0].text;
   const text = /wörtlich als Markdown/.test(sys)
     ? '--- Seite 1 ---\n# Huffman\nHäufige Zeichen bekommen ==kurze Codes==.\n\n--- Seite 2 ---\nDie Formel $H = -\\sum p \\log p$ gibt die Entropie.'
@@ -131,5 +131,8 @@ await page.waitForTimeout(400);
 await page.screenshot({ path: OUT + '/handy.png' });
 
 assert.deepEqual(errors, []);
+// xbu denkt mit Gemini Helium, mittlere Denkstufe
+assert.ok(geminiUrls.length && geminiUrls.every(u => u.includes('/models/gemini-helium:generateContent')), 'xnotes fragt Gemini Helium');
+assert.ok(geminiCalls.every(b => b.generationConfig?.thinkingConfig?.thinkingLevel === 'MEDIUM'), 'mittlere Denkstufe');
 console.log('quellen: alle Prüfungen bestanden');
 await browser.close();
