@@ -15,6 +15,9 @@ page.on('console', m => { if (m.type() === 'error' && !/supabase|Failed to load 
 await page.addInitScript(() => localStorage.setItem('xnotes:guest', '1'));
 await page.goto('http://127.0.0.1:8765/xnotes/');
 await page.waitForSelector('#lib:not([hidden])');
+// Der Ladebildschirm liegt mindestens 1,6 s über allem. page.mouse wartet nicht wie page.click, bis das Ziel frei ist:
+// Ohne dieses Warten ginge der erste Strich an #xsplash statt an die Seite.
+await page.waitForSelector('#xsplash', { state: 'detached' });
 // leeres Notizbuch, damit nur unsere Striche zählen
 const open = () => page.evaluate(() => { let n = store.notebooks.find(n => n.title === 'Stift'); if (!n) { n = normNotebook({ title: 'Stift' }); store.notebooks.push(n); save(); } openNotebook(n.id); });
 await open();
