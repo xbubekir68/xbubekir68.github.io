@@ -131,8 +131,8 @@ await page.waitForTimeout(400);
 await page.screenshot({ path: OUT + '/handy.png' });
 
 assert.deepEqual(errors, []);
-// xbu denkt mit Gemini Helium, mittlere Denkstufe
+// xbu denkt mit Gemini Helium, niedrige Denkstufe (sonst dauert es lange)
 assert.ok(geminiUrls.length && geminiUrls.every(u => u.includes('/models/gemini-helium:generateContent')), 'xnotes fragt Gemini Helium');
-assert.ok(geminiCalls.every(b => b.generationConfig?.thinkingConfig?.thinkingLevel === 'MEDIUM'), 'mittlere Denkstufe');
+assert.ok(geminiCalls.every(b => b.generationConfig?.thinkingConfig?.thinkingLevel === 'LOW'), 'niedrige Denkstufe');
 console.log('quellen: alle Prüfungen bestanden');
 await browser.close();

@@ -6,8 +6,9 @@
 // Erst Gemini Helium. Ist es überlastet (503) oder sein Kontingent aufgebraucht (429), springt Flash-Lite ein.
 // Beide Modelle lässt die Supabase-Funktion „gemini“ zu.
 const XBU_MODELS = ['gemini-helium', 'gemini-3.5-flash-lite'];
-// Helium denkt ohne Angabe gründlich („high“); „medium“ hält Gestalten und Antworten so flott wie bisher mit 3.8 Flash.
-const THINK = { thinkingLevel: 'MEDIUM' };
+// Helium denkt ohne Angabe sehr gründlich („high“) und schon auf „medium“ spürbar länger als früher 3.8 Flash.
+// „low“ hält Gestalten und Antworten flott; Flash-Lite versteht dieselbe Stufe.
+const THINK = { thinkingLevel: 'LOW' };
 const MAX_FILE = 15 * 1024 * 1024; // größere Dateien schafft die Anfrage an den Server nicht zuverlässig
 const LAYOUT = CLAUDE_PROMPT.replace(/\n*Hier ist mein Skript:\s*$/, '') + '\n\nAntworte ausschließlich mit dem Markdown, ohne Einleitung und ohne Codeblock drumherum. Schreib auf Deutsch, außer das Material ist in einer anderen Sprache.';
 // Vorübergehende Fehler von Google. Fehler des eigenen Servers (etwa ein fehlender Schlüssel) gehen nicht weg, wenn man es nochmal versucht.

@@ -27,6 +27,10 @@ const PROV={gemini:{name:"Gemini",by:"Google",def:"gemini-helium"},open:{name:"x
 // Eigener Server (Supabase-Projekt „xbubekir“, getrennt von Mufradaat): hält den Gemini-Schlüssel, nur der Besitzer hat Zugang
 const SB_URL="https://ydasoikczdjjdtdarrpx.supabase.co",SB_KEY="sb_publishable_hsk2OROaXkk_cJAR0sxkhA_2EdjhIiN",SB_FN=SB_URL+"/functions/v1/gemini",SB_OR=SB_URL+"/functions/v1/openrouter";
 const LEVEL={low:"LOW",medium:"MEDIUM",high:"HIGH"};
+// Helium denkt auf derselben Stufe deutlich länger als früher 3.8 Flash. Darum bei ihm eine Stufe tiefer: „Niedrig“ ist „minimal“
+// (fast ohne Nachdenken, von Google für schnellen Chat empfohlen), „Mittel“ ist „low“; „Hoch“ bleibt gründlich.
+const HELIUM_LEVEL={low:"MINIMAL",medium:"LOW",high:"HIGH"};
+const levelFor=(model,e)=>(model==="gemini-helium"?HELIUM_LEVEL:LEVEL)[e];
 const eff=()=>V.live?"low":S.effort; // Sprachmodus: immer kurz nachdenken, damit die Antwort schnell zu hören ist
 const G_REFUSE=new Set(["SAFETY","RECITATION","BLOCKLIST","PROHIBITED_CONTENT","SPII","LANGUAGE"]);
 const NOTES={
@@ -334,7 +338,7 @@ async function seeOne(m){
   if(!(S.gmode==="konto"?session:S.gkey))return null;
   const ai=await client("gemini");
   const r=await ai.models.generateContent({model:"gemini-helium",contents:[{role:"user",parts:[...m.imgs.map(u=>({inlineData:{mimeType:"image/jpeg",data:b64(u)}})),{text:"Nachricht der Person: "+ask}]}],
-    config:{systemInstruction:SEE_PROMPT,thinkingConfig:{thinkingLevel:"LOW"}}});
+    config:{systemInstruction:SEE_PROMPT,thinkingConfig:{thinkingLevel:"MINIMAL"}}});
   const t=(r.text||"").trim();
   return t?{by:"Gemini",text:t}:null;
 }
@@ -615,7 +619,7 @@ async function askGemini(c,um,live){
   try{
     const res=await ai.models.generateContentStream({model:c.model,
       contents:histGemini(c),
-      config:{systemInstruction:sysOf(c),thinkingConfig:{includeThoughts:true,thinkingLevel:LEVEL[eff()]},abortSignal:ctl.signal}});
+      config:{systemInstruction:sysOf(c),thinkingConfig:{includeThoughts:true,thinkingLevel:levelFor(c.model,eff())},abortSignal:ctl.signal}});
     for await(const ch of res){
       if(ch.promptFeedback?.blockReason)blocked=ch.promptFeedback.blockReason;
       const cand=ch.candidates?.[0];
