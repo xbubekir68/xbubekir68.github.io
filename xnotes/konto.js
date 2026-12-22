@@ -478,8 +478,15 @@ function applyRows(rows) {
   const S = store.sync, applied = new Set(), touchedNb = new Set(), changedPages = new Set(), gone = new Set();
   let touchedFd = false;
   S.order = S.order || {};
+  // Notizbücher, deren Seiten hier umsortiert wurden, ohne dass es schon in der Cloud steht: ihre Reihenfolge gilt
+  const sorted = new Set(store.notebooks.filter(n => S.dirty['nb:' + n.id] && S.order[n.id] && orderLike(n.pages, S.order[n.id]).some((p, i) => p !== n.pages[i])).map(n => n.id));
   for (const r of rows) {
-    if (S.dirty[r.id] ? S.dirty[r.id] >= r.updated : seen.get(r.id) === r.updated) continue; // hier neuer oder schon da
+    if (S.dirty[r.id] ? S.dirty[r.id] >= r.updated : seen.get(r.id) === r.updated) { // hier neuer oder schon da
+      // Ein Strich hier macht auch die Zeile des Notizbuchs neuer (Datum). Hat das andere Gerät umsortiert, übernehmen wir das trotzdem
+      const id = r.id.slice(3);
+      if (S.dirty[r.id] && r.id.startsWith('nb:') && !sorted.has(id) && Array.isArray(r.data?.pages)) { S.order[id] = r.data.pages; touchedNb.add(id); }
+      continue;
+    }
     seen.set(r.id, r.updated);
     if (r.id.startsWith('fd:')) { // Ordner der Bibliothek
       const fid = r.id.slice(3), i = store.folders.findIndex(f => f.id === fid);
@@ -508,6 +515,7 @@ function applyRows(rows) {
       n.title = String(r.data.title || 'Notizbuch');
       applyMeta(n, r.data);
       S.order[nbId] = Array.isArray(r.data.pages) ? r.data.pages : [];
+      sorted.delete(nbId);
     } else if (isPg && r.deleted) {
       if (n) n.pages = n.pages.filter(p => p.id !== pgId);
     } else if (isPg && r.data) {
@@ -518,11 +526,9 @@ function applyRows(rows) {
     delete S.dirty[r.id];
     applied.add(r.id); touchedNb.add(nbId); if (pgId) changedPages.add(pgId);
   }
-  for (const id of touchedNb) { // Seitenreihenfolge wie auf dem Server, neue eigene Seiten bleiben hinten
-    const n = store.notebooks.find(x => x.id === id), order = S.order[id];
-    if (!n || !order) continue;
-    const pos = new Map(order.map((x, i) => [x, i]));
-    n.pages.sort((a, b) => (pos.get(a.id) ?? 1e9) - (pos.get(b.id) ?? 1e9));
+  for (const id of touchedNb) { // Seitenreihenfolge wie auf dem Server; eigene Seiten, die er noch nicht kennt, behalten ihren Platz
+    const n = store.notebooks.find(x => x.id === id);
+    if (n && S.order[id] && !sorted.has(id)) n.pages = orderLike(n.pages, S.order[id]);
   }
   // Erster Abgleich: Hat das Konto schon Notizbücher, verschwindet das unveränderte Beispiel
   if (!S.first) {

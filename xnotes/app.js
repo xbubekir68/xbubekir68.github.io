@@ -4,7 +4,7 @@
    1. Seiten bleiben editierbar: Sie sind Blöcke (Text, Kasten, Tabelle …), kein Bild.
    2. Handschrift hängt am Inhalt: Jeder Strich ist an einem Block verankert, gemessen in Blockbreiten.
       Wird die Seite neu gestaltet, wandert er mit seinem Block.
-   Dateien: lib.js (reine Helfer), app.js (Editor), xbu.js (KI und Import), konto.js (Konto, Startseite, Abgleich, Start). */
+   Dateien: lib.js (reine Helfer), app.js (Editor), library.js (Bibliothek), seiten.js (Seitenübersicht), xbu.js (KI und Import), konto.js (Konto, Startseite, Abgleich, Start). */
 'use strict';
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -532,6 +532,7 @@ function renderBook() {
   renderSide();
   updateCrumb();
   trackPage();
+  renderPages(); // seiten.js, nur wenn die Übersicht offen ist
 }
 function renderPage(pid) {
   const old = $(`.page[data-p="${CSS.escape(pid)}"]`, book);
@@ -546,6 +547,7 @@ function renderPage(pid) {
   ro.observe(el);
   renderOverlay(el);
   if (old.classList.contains('inking')) el.classList.add('inking');
+  renderPages();
 }
 
 /* Rechtecke der Blöcke relativ zur Seite: Grundlage für die Verankerung */
@@ -705,7 +707,7 @@ function commit(pid, before) {
 function applySnap(entry, which) {
   if (store.current !== entry.nb) { store.current = entry.nb; renderBook(); }
   const n = nb();
-  if (entry.cut) { if (which === 'before') putBack(n, entry.cut); else cutPage(n, entry.cut); return; }
+  if (entry.lists) { runPages(entry, which === 'before'); return; }
   for (const e of entry.multi || [entry]) { // multi: mehrere Seiten auf einmal (z. B. Papier für alle Seiten)
     const i = n.pages.findIndex(p => p.id === e.pid);
     if (i < 0) continue;
@@ -716,22 +718,61 @@ function applySnap(entry, which) {
   syncPageControls();
   save(null);
 }
-/* Seite löschen und zurückholen. cut: { page, i, fill }; fill ist die leere Seite, die ein leer gewordenes Notizbuch bekommt.
-   Im Verlauf steht cut statt pid, damit ein Abgleich, der die gelöschte Seite meldet, den Schritt nicht verwirft (konto.js, applyRows). */
-function cutPage(n, cut) {
-  const i = n.pages.findIndex(p => p.id === cut.page.id);
-  if (i < 0) return;
-  [cut.page] = n.pages.splice(i, 1); // der Stand von jetzt: beim Wiederholen kann er neuer sein
-  cut.i = i;
-  if (!n.pages.length) n.pages.push(cut.fill ||= blankPage('', n.tpl));
-  if (n === nb()) { clearSel(); ui.currentPage = null; renderBook(); }
-  save(null);
+/* Seiten löschen, einfügen, umsortieren oder in ein anderes Notizbuch legen, als ein Schritt im Verlauf.
+   changes: [[Notizbuch, neue Seitenliste, neu angelegt?], …], das offene Notizbuch zuerst. Der Schritt merkt sich je Notizbuch die ids
+   davor und danach und die Seiten, die dabei gehen oder kommen. Er rechnet mit dem, was jetzt im Notizbuch steht: Seiten, die er nicht
+   kennt (etwa vom Abgleich), bleiben an ihrem Platz. Kein pid im Verlauf, damit der Abgleich ihn nicht verwirft (konto.js, applyRows). */
+function pageStep(changes) {
+  const e = { nb: changes[0][0].id, home: changes[0][0], pages: new Map(), added: new Map(), lists: [], fill: false };
+  for (let [n, to, made] of changes) {
+    if (!to.length) { to = [blankPage('', n.tpl)]; e.fill = true; } // ein leer gewordenes Notizbuch bekommt eine leere Seite
+    for (const p of to) if (!n.pages.includes(p)) { e.pages.set(p.id, p); e.added.set(p.id, JSON.stringify(p)); }
+    e.lists.push({ id: n.id, made: made ? n : null, from: n.pages.map(p => p.id), to: to.map(p => p.id) });
+  }
+  runPages(e);
+  undoStack.push(e);
+  if (undoStack.length > 150) undoStack.shift();
+  redoStack.length = 0; updateUndo();
+  return e;
 }
-function putBack(n, cut) {
-  if (n.pages.some(p => p.id === cut.page.id)) return; // schon wieder da, etwa von einem anderen Gerät
-  n.pages = n.pages.filter(p => p.id !== cut.fill?.id || !pageEmpty(p));
-  n.pages.splice(Math.min(cut.i, n.pages.length), 0, cut.page);
-  if (n === nb()) { clearSel(); renderBook(); requestAnimationFrame(() => scrollToPage(cut.page.id)); }
+// Seiten in die Reihenfolge der ids bringen. Seiten, die dort nicht stehen, behalten ihren Platz; verloren geht keine
+function orderLike(pages, ids) {
+  const rank = new Map(ids.map((id, i) => [id, i]));
+  const known = pages.filter(p => rank.has(p.id)).sort((a, b) => rank.get(a.id) - rank.get(b.id));
+  let i = 0;
+  return pages.map(p => rank.has(p.id) ? known[i++] : p);
+}
+function runPages(e, back) {
+  let fresh = null; // erste Seite, die im offenen Notizbuch dazukommt
+  for (const l of e.lists) {
+    let n = store.notebooks.find(x => x.id === l.id);
+    if (!n && l.made && !back) store.notebooks.push(n = l.made);
+    if (!n) continue;
+    const [from, to] = back ? [l.to, l.from] : [l.from, l.to], was = new Set(from), will = new Set(to);
+    n.pages = n.pages.filter(p => {
+      if (!was.has(p.id) || will.has(p.id)) return true;
+      if (back && e.added.get(p.id) !== JSON.stringify(p)) return true; // inzwischen beschrieben: bleibt
+      e.pages.set(p.id, p); // der Stand von jetzt: er kann neuer sein als der im Schritt
+      return false;
+    });
+    if (from.filter(id => will.has(id)).join() !== to.filter(id => was.has(id)).join()) n.pages = orderLike(n.pages, to);
+    to.forEach((id, i) => {
+      if (was.has(id) || n.pages.some(p => p.id === id)) return; // stand schon da oder ist wieder da, etwa von einem anderen Gerät
+      const prev = to.slice(0, i).reverse().find(x => n.pages.some(p => p.id === x));
+      n.pages.splice(n.pages.findIndex(p => p.id === prev) + 1, 0, e.pages.get(id));
+      if (n === nb()) fresh ||= id;
+    });
+    if (l.made && back && !n.pages.length) store.notebooks = store.notebooks.filter(x => x !== n);
+    else if (!n.pages.length) n.pages.push(blankPage('', n.tpl));
+  }
+  if (e.lists.some(l => l.id === store.current)) {
+    clearSel();
+    const at = () => $(`.page[data-p="${CSS.escape(ui.currentPage || '')}"]`, book)?.getBoundingClientRect().top, y = at();
+    if (!pageById(ui.currentPage)) ui.currentPage = null;
+    renderBook(); syncPageControls();
+    if (ui.currentPage && y != null) book.scrollTop += at() - y; // die Seite, die man liest, bleibt im Blick
+    if (fresh) requestAnimationFrame(() => pagesOpen() ? tileOf(fresh)?.scrollIntoView({ block: 'nearest' }) : scrollToPage(fresh));
+  }
   save(null);
 }
 // Papier auf mehrere Seiten anwenden, als ein Schritt rückgängig zu machen. Die Ausrichtung wechseln nur Seiten ohne Inhalt,
@@ -1324,6 +1365,7 @@ function updateCrumb() { if (typeof renderTabs === 'function') renderTabs(); } /
 function scrollToPage(pid, blockId, textId) {
   const el = $(`.page[data-p="${CSS.escape(pid)}"]`, book);
   if (!el) return;
+  closePages();
   if (textId) renderOverlay(el); // Textfelder weit entfernter Seiten sind noch nicht gezeichnet
   const target = (textId && $(`.tx[data-id="${CSS.escape(textId)}"]`, el)) || (blockId && $(`.blk[data-b="${CSS.escape(blockId)}"]`, el)) || el;
   target.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: target === el ? 'start' : 'center' });
@@ -1386,6 +1428,7 @@ function setCurrentPage(pid) {
   if (ui.view === 'nb' && pid && store.current) ui.pos[store.current] = pid; // Leseposition: beim nächsten Öffnen geht es hier weiter
   syncPageControls();
   $$('#toc a').forEach(a => a.setAttribute('aria-current', String(a.dataset.goto === pid)));
+  markPage();
 }
 function syncPageControls() {
   const p = pageById(ui.currentPage);
@@ -1594,6 +1637,7 @@ function moreMenu() {
     ...(small ? [
       { label: 'Im Notizbuch suchen', run: () => showPanel('suchen') },
       { label: 'Gestalten', run: () => showPanel('gestalten') },
+      { label: 'Seitenübersicht', run: openPages },
       { label: 'Seite hinzufügen …', run: () => openNbDlg('add', nb()) },
       { label: 'Exportieren', run: () => exportNb(nb()) },
       { sep: true }
@@ -1647,7 +1691,7 @@ function openPaste() {
 document.addEventListener('click', e => {
   const t = e.target.closest('button, a');
   if (!t) return;
-  if (t.dataset.tool) setTool(t.dataset.tool);
+  if (t.dataset.tool) { closePages(); setTool(t.dataset.tool); }
   else if (t.dataset.sel) selAction(t.dataset.sel);
   else if (t.dataset.color) pickColor(t);
   else if (t.dataset.wi) pickWidth(t);
@@ -1706,32 +1750,34 @@ $('#fileIn').onchange = e => {
   else addSource(f); // xbu.js: PDF, Folien, Fotos und Text werden Quellen
 };
 function addPage(tpl) { // hinter der aktuellen Seite
-  const n = nb(), p = blankPage('', tpl);
-  n.pages.splice(n.pages.findIndex(x => x.id === ui.currentPage) + 1, 0, p);
-  renderBook(); save();
-  requestAnimationFrame(() => scrollToPage(p.id));
+  const n = nb(), to = n.pages.slice();
+  to.splice(n.pages.findIndex(x => x.id === ui.currentPage) + 1, 0, blankPage('', tpl));
+  pageStep([[n, to]]);
 }
 function deletePage() {
   if (editing) finishText();
-  const n = nb();
   const p = pageById(ui.currentPage);
-  if (!p) return;
-  const name = hasTitle(p) ? `Seite „${plain(p.title)}“` : pageName(p, n.pages.indexOf(p));
+  if (p) deletePages([p]);
+}
+function deletePages(list) {
+  const n = nb(), p = list[0];
+  const name = list.length > 1 ? list.length + ' Seiten' : hasTitle(p) ? `Seite „${plain(p.title)}“` : pageName(p, n.pages.indexOf(p));
   // Der Verlauf hält nur bis zum Neuladen, darum bei Seiten mit Inhalt weiter nachfragen
-  if (!pageEmpty(p) && !confirm(name + ' samt Handschrift löschen?')) return;
-  const e = { nb: n.id, cut: { page: p } };
-  cutPage(n, e.cut);
-  undoStack.push(e);
-  if (undoStack.length > 150) undoStack.shift();
-  redoStack.length = 0; updateUndo();
-  if (e.cut.fill && confirm('Das Notizbuch ist jetzt leer. In den Papierkorb legen?')) { trashItems([n]); return; }
-  toast(name + ' gelöscht.', false, {
+  if (!list.every(pageEmpty) && !confirm(name + ' samt Handschrift löschen?')) return false;
+  const e = pageStep([[n, n.pages.filter(x => !list.includes(x))]]);
+  if (e.fill && confirm('Das Notizbuch ist jetzt leer. In den Papierkorb legen?')) trashItems([n]);
+  else stepToast(name + ' gelöscht.', e);
+  return true;
+}
+// Hinweis mit „Rückgängig“ für genau diesen Schritt, auch wenn inzwischen weitergeschrieben oder ein anderes Notizbuch geöffnet wurde
+function stepToast(msg, e) {
+  toast(msg, false, {
     label: 'Rückgängig', run: () => {
       if (undoStack.at(-1) === e) { undo(); return; }
-      if (redoStack.includes(e) || !store.notebooks.includes(n)) return; // schon zurückgeholt oder Konto gewechselt
-      const k = undoStack.indexOf(e); // inzwischen weitergeschrieben oder ein anderes Notizbuch geöffnet
+      if (redoStack.includes(e) || !store.notebooks.includes(e.home)) return; // schon zurückgenommen oder Konto gewechselt
+      const k = undoStack.indexOf(e);
       if (k >= 0) { undoStack.splice(k, 1); updateUndo(); }
-      putBack(n, e.cut);
+      runPages(e, true);
     }
   });
 }
@@ -1749,6 +1795,7 @@ document.addEventListener('keydown', e => {
   const mod = e.metaKey || e.ctrlKey;
   if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
   else if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); }
+  else if (pagesOpen()) { if (!mod && !e.defaultPrevented) pagesKey(e); } // seiten.js; im Menü gelten dessen Tasten
   else if (!mod && !e.altKey) {
     const k = { p: 'pen', m: 'marker', e: 'eraser', k: 'tape', l: 'lasso', t: 'text', r: 'laser' }[e.key.toLowerCase()];
     if (k) setTool(k);

@@ -1,4 +1,4 @@
-// Browser-Test (WebKit) für Suche, Seite löschen mit Rückgängig und die Werkzeugzeile am Handy. Ohne Konto, ohne KI.
+// Browser-Test (WebKit) für Suche, Seite löschen mit Rückgängig, die Seitenübersicht und die Werkzeugzeile am Handy. Ohne Konto, ohne KI.
 // Aufruf wie bei quellen.browser.mjs: Server im Repo-Ordner (py -m http.server 8765 --bind 127.0.0.1), dann
 //   PW_DIR=<Ordner mit playwright@1.49.1> node xnotes/tests/seiten.browser.mjs [Ordner für Bildschirmfotos]
 import { createRequire } from 'node:module';
@@ -208,6 +208,106 @@ assert.ok(await page.isHidden('.fc-back'), 'die nächste Karte beginnt mit der F
 
 await page.evaluate(() => showPanel(''));
 await page.click('[data-tool="pen"]');
+
+/* Seitenübersicht: Miniaturen mit Handschrift, ziehen, Menü, Auswahl, anderes Notizbuch, Rückgängig */
+await page.evaluate(() => {
+  const line = y => ({ id: uid(), b: '_page', tool: 'pen', color: '#1F1D24', w: .004, pts: [[.1, y, .5], [.5, y, .5], [.8, y, .5]] });
+  store.notebooks.push(normNotebook({ id: 'zn', title: 'Ziel', pages: [{ id: 'z1', blank: true }] }),
+    normNotebook({ id: 'ov', title: 'Übersicht', pages: ['o1', 'o2', 'o3', 'o4', 'o5'].map((id, i) => ({ id, blank: true, ink: [line(.2 + i / 10)] })) }));
+  openNotebook('ov');
+});
+const tile = id => page.locator(`.pgt[data-p="${id}"]`), openPg = async () => { await page.click('#pageBtn'); await page.waitForSelector('#pgs:not([hidden])'); };
+const drawn = n => page.waitForFunction(k => document.querySelectorAll('.pgt .page svg.ink path').length === k, n);
+await openPg(); await drawn(5);
+assert.equal(await page.getAttribute('.pgt[data-p="o1"] .pgt-open', 'aria-current'), 'true');
+assert.deepEqual(await page.evaluate(() => { const a = document.querySelector('.pgt[data-p="o1"] .page').getBoundingClientRect(), b = document.querySelector('.pgt[data-p="o1"] .page path').getBoundingClientRect(); return [b.left - a.left, b.width].map(v => Math.round(v / a.width * 10) / 10); }), [.1, .7], 'die Handschrift sitzt auch in klein an ihrer Stelle');
+assert.equal(await page.locator('[id="page-o1"]').count(), 1, 'keine doppelten ids');
+// ziehen: o1 hinter o3
+const mid = async (id, fx = .5) => { const r = await tile(id).locator('.pgt-box').boundingBox(); return [r.x + r.width * fx, r.y + r.height / 2]; };
+const pull = async (a, b, fx) => { await page.mouse.move(...await mid(a)); await page.mouse.down(); const [x, y] = await mid(b, fx); await page.mouse.move(x - 30, y, { steps: 5 }); await page.mouse.move(x, y, { steps: 2 }); await page.waitForTimeout(60); };
+await pull('o1', 'o3', .8);
+assert.ok(await page.isVisible('#pgsLine')); assert.equal(await page.locator('.pg-ghost > b').count(), 0);
+await page.screenshot({ path: OUT + '/uebersicht-ziehen.png' });
+await page.mouse.up();
+assert.equal(await ids(), 'o2,o3,o1,o4,o5');
+assert.deepEqual([await page.locator('.pg-ghost').count(), await page.isVisible('#pgs')], [0, true], 'loslassen öffnet keine Seite');
+await page.click('#undo');
+assert.equal(await ids(), 'o1,o2,o3,o4,o5', 'Rückgängig ist über der Übersicht erreichbar');
+await page.keyboard.press('Control+y'); assert.equal(await ids(), 'o2,o3,o1,o4,o5');
+await page.keyboard.press('Control+z');
+await pull('o2', 'o4', .8); await page.keyboard.press('Escape'); await page.mouse.up();
+assert.deepEqual([await ids(), await page.isVisible('#pgs')], ['o1,o2,o3,o4,o5', true], 'Esc bricht das Ziehen ab');
+await page.waitForTimeout(30);
+// Tasten: Pfeile wandern, Alt+Pfeil verschiebt, der Fokus bleibt an der Seite; Kürzel der Werkzeuge gelten hier nicht
+await tile('o2').locator('.pgt-open').focus();
+await page.keyboard.press('ArrowRight');
+assert.equal(await page.evaluate(() => document.activeElement.closest('.pgt').dataset.p), 'o3');
+await page.keyboard.press('Alt+ArrowLeft'); await page.keyboard.press('Alt+ArrowLeft');
+assert.deepEqual([await ids(), await page.evaluate(() => document.activeElement.closest('.pgt').dataset.p)], ['o3,o1,o2,o4,o5', 'o3']);
+await page.keyboard.press('e'); assert.equal(await page.evaluate(() => ui.tool), 'pen');
+await page.click('#undo'); await page.click('#undo');
+// Menü: duplizieren; die Kopie trägt die Handschrift und lässt sich zurücknehmen
+await tile('o2').locator('.pgt-more').click(); await page.click('#menu button:has-text("Duplizieren")');
+assert.equal(await page.evaluate(() => nb().pages.length === 6 && nb().pages[2].id !== 'o2' && nb().pages[2].ink.length === 1 && pageJSON(nb().pages[2]).replace(nb().pages[2].id, 'o2') === pageJSON(pageById('o2'))), true);
+await drawn(6);
+assert.match(await page.innerText('#pageNo'), /\/ 6$/);
+await page.click('#toast button'); assert.equal(await ids(), 'o1,o2,o3,o4,o5');
+await page.keyboard.press('ArrowDown');
+assert.ok(await page.isVisible('#pgs'));
+// Auswahl: zwei Seiten in ein anderes Notizbuch und zurück, zwei ziehen, zwei löschen
+const pick = async (...list) => { await page.click('#pgsSel'); for (const id of list) await tile(id).locator('.pgt-open').click(); };
+await pick('o2', 'o4');
+assert.equal(await page.innerText('#pgsPicked'), '2 ausgewählt');
+await page.screenshot({ path: OUT + '/uebersicht-auswahl.png' });
+await page.click('[data-pg-do="move"]'); await page.waitForSelector('#moveDlg[open]');
+assert.match(await page.innerText('#moveSub'), /^2 Seiten/); assert.equal(await page.locator('#moveTree [data-to="ov"]').count(), 0, 'das offene Notizbuch steht nicht zur Wahl');
+await page.click('#moveTree [data-to="zn"]'); await page.click('#moveGo');
+await page.waitForSelector('#moveDlg:not([open])', { state: 'attached' });
+const inZn = () => page.evaluate(() => nbById('zn').pages.map(p => p.ink.length).join());
+assert.deepEqual([await ids(), await inZn(), await page.isVisible('#pgsBar')], ['o1,o3,o5', '0,1,1', false]);
+await page.click('#undo'); assert.deepEqual([await ids(), await inZn()], ['o1,o2,o3,o4,o5', '0']);
+await page.click('#redo'); assert.deepEqual([await ids(), await inZn()], ['o1,o3,o5', '0,1,1']);
+await page.click('#undo');
+await pick('o1', 'o2'); await pull('o2', 'o5', .8);
+assert.equal(await page.innerText('.pg-ghost > b'), '2'); await page.mouse.up();
+assert.equal(await ids(), 'o3,o4,o5,o1,o2'); await page.click('#undo'); await page.click('#pgsDone');
+asked = []; answer = false; await pick('o1', 'o2'); await page.click('[data-pg-do="del"]');
+assert.equal(asked[0], '2 Seiten samt Handschrift löschen?'); assert.equal(await ids(), 'o1,o2,o3,o4,o5');
+answer = true; await page.click('[data-pg-do="del"]'); assert.equal(await ids(), 'o3,o4,o5'); await page.click('#undo');
+// alle in ein neues Notizbuch: hier bleibt eine leere Seite, Rückgängig räumt beides auf
+const nbs = await page.evaluate(() => store.notebooks.length);
+await page.click('#pgsSel'); await page.click('#pgsAll'); await page.click('[data-pg-do="move"]'); await page.waitForSelector('#moveDlg[open]');
+await page.click('#moveTree [data-to="+neu"]'); await page.click('#moveGo');
+assert.deepEqual(await page.evaluate(() => [store.notebooks.length, store.notebooks.at(-1).title, store.notebooks.at(-1).pages.length, nb().pages.length, pageEmpty(nb().pages[0])]), [nbs + 1, 'Neues Notizbuch', 5, 1, true]);
+await page.waitForSelector('#moveDlg:not([open])', { state: 'attached' });
+await page.click('#undo'); assert.deepEqual([await ids(), await page.evaluate(() => store.notebooks.length)], ['o1,o2,o3,o4,o5', nbs]);
+// Finger: kurz tippen öffnet, halten und ziehen verschiebt, halten ohne ziehen öffnet das Menü, wischen scrollt
+const finger = (type, x, y) => page.evaluate(([t, x, y]) => { const el = t === 'pointerdown' ? document.elementFromPoint(x, y) : document.querySelector('#pgsGrid'); el.dispatchEvent(new PointerEvent(t, { bubbles: true, pointerId: 7, pointerType: 'touch', clientX: x, clientY: y, button: t === 'pointermove' ? -1 : 0 })); }, [type, x, y]);
+const [ax, ay] = await mid('o1'), [bx, by] = await mid('o2', .8);
+await finger('pointerdown', ax, ay); await finger('pointermove', ax, ay - 30); await page.waitForTimeout(420); await finger('pointermove', bx, by); await finger('pointerup', bx, by);
+assert.equal(await ids(), 'o1,o2,o3,o4,o5', 'wischen verschiebt nichts');
+await finger('pointerdown', ax, ay); await page.waitForTimeout(420); await finger('pointermove', bx, by); await finger('pointerup', bx, by);
+assert.equal(await ids(), 'o2,o1,o3,o4,o5'); await page.click('#undo'); await page.waitForTimeout(320);
+await finger('pointerdown', ax, ay); await page.waitForTimeout(420); await finger('pointerup', ax, ay);
+assert.match(await page.innerText('#menu'), /In ein anderes Notizbuch/); await page.keyboard.press('Escape');
+assert.ok(await page.isVisible('#pgs'), 'Esc im Menü schließt nur das Menü');
+// öffnen springt sofort zur Seite; Esc und ein Werkzeug schließen
+await tile('o4').locator('.pgt-open').click();
+assert.equal(await page.isVisible('#pgs'), false);
+await page.waitForFunction(() => document.querySelector('#pageNo').textContent === 'S. 4 / 5');
+await openPg(); await page.keyboard.press('Escape'); assert.equal(await page.isVisible('#pgs'), false);
+assert.equal(await page.evaluate(() => document.activeElement.id), 'pageBtn');
+await openPg(); await page.click('[data-tool="marker"]'); assert.deepEqual([await page.isVisible('#pgs'), await page.evaluate(() => ui.tool)], [false, 'marker']);
+await page.click('[data-tool="pen"]');
+// die Seite, die man liest, bleibt im Blick, wenn davor etwas dazukommt; geschriebene Kopien verschwinden nicht durch den Hinweis
+await page.evaluate(() => goPage('o3')); await page.waitForTimeout(300);
+const topO3 = () => page.evaluate(() => Math.round(document.querySelector('#book .page[data-p="o3"]').getBoundingClientRect().top)), t3 = await topO3();
+await page.evaluate(() => { openPages(); dupPages([pageById('o1')]); });
+assert.ok(Math.abs(await topO3() - t3) <= 3, 'WebKit rundet beim Scrollen');
+await page.evaluate(() => { const c = nb().pages[1], s = snapshot(c.id); c.ink.push({ ...clone(c.ink[0]), id: 'neu' }); renderPage(c.id); commit(c.id, s); });
+await page.click('#toast button');
+assert.equal(await page.evaluate(() => nb().pages.length), 6, 'die beschriebene Kopie bleibt');
+await page.keyboard.press('Escape');
 
 /* Werkzeugzeile: nichts überdeckt sich, von 320 px bis zum iPad */
 await page.evaluate(() => openNotebook('sn'));

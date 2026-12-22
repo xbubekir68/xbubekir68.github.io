@@ -144,13 +144,13 @@ function applyView() {
   $('#lib').hidden = !on;
   document.body.classList.toggle('in-lib', on);
   for (const el of [$('.top'), $('.layout')]) el.inert = on; // das Notizbuch dahinter ist nicht erreichbar
-  if (on) renderLib(); else { closeMenu(); endSelect(); }
+  if (on) { closePages(); renderLib(); } else { closeMenu(); endSelect(); }
 }
 function openNotebook(id, fromHistory) {
   const n = nbById(id);
   if (!n || n.trashed) return;
   if (editing) finishText();
-  clearSel(); closeMenu(); endSelect();
+  clearSel(); closeMenu(); endSelect(); closePages();
   if (ui.view === 'nb' && store.current !== id && ui.currentPage) ui.pos[store.current] = ui.currentPage; // Tabwechsel: Leseposition merken
   if (store.current !== id || !$('.page', book)) {
     store.current = id; ui.currentPage = null;
@@ -690,15 +690,22 @@ function applyNbDlg(allPages) {
 }
 
 /* ---------- Dialog: Verschieben ---------- */
-let moveList = [], moveTarget = '';
+let moveTarget = '', moveRun = null;
+// rows: Zeilen mit data-to; target ist anfangs gewählt, done(to) läuft nach „Hierher verschieben“
+function showMove(text, rows, target, done) {
+  moveTarget = target; moveRun = done;
+  $('#moveSub').textContent = text;
+  $('#moveTree').innerHTML = rows.join('');
+  markMove();
+  openDlg($('#moveDlg'));
+  ($(`[data-to="${CSS.escape(moveTarget)}"]`, $('#moveTree')) || $('[data-to]', $('#moveTree'))).focus();
+}
 function openMove(list) {
   closeMenu();
-  moveList = list;
   const blocked = new Set();
   list.filter(isFolder).forEach(f => subtree(f.id).forEach(id => blocked.add(id)));
   const first = list[0];
-  moveTarget = list.length === 1 ? (isFolder(first) ? liveParent(first) : nbFolder(first)) : (lib.view === 'docs' ? lib.folder : '');
-  $('#moveSub').textContent = list.length === 1 ? `„${first.title}“ in einen Ordner verschieben.` : `${list.length} Objekte in einen Ordner verschieben.`;
+  const target = list.length === 1 ? (isFolder(first) ? liveParent(first) : nbFolder(first)) : (lib.view === 'docs' ? lib.folder : '');
   const byName = (a, b) => a.title.localeCompare(b.title, 'de', { numeric: true });
   const rows = [`<button type="button" role="radio" data-to="" style="--d:0"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.5L12 4l8 6.5V19a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/></svg>Dokumente</button>`];
   const walk = (pid, d) => childFolders(pid).sort(byName).forEach(f => {
@@ -707,15 +714,12 @@ function openMove(list) {
     walk(f.id, d + 1);
   });
   walk('', 1);
-  $('#moveTree').innerHTML = rows.join('');
-  markMove();
-  openDlg($('#moveDlg'));
-  ($(`[data-to="${CSS.escape(moveTarget)}"]`, $('#moveTree')) || $('[data-to]', $('#moveTree'))).focus();
+  showMove(list.length === 1 ? `„${first.title}“ in einen Ordner verschieben.` : `${list.length} Objekte in einen Ordner verschieben.`, rows, target, to => moveItems(list, to));
 }
 function markMove() { $$('[data-to]', $('#moveTree')).forEach(b => b.setAttribute('aria-checked', String(b.dataset.to === moveTarget))); }
 $('#moveTree').addEventListener('click', e => { const b = e.target.closest('[data-to]'); if (b) { moveTarget = b.dataset.to; markMove(); } });
 $('#moveTree').addEventListener('dblclick', e => { if (e.target.closest('[data-to]')) $('#moveForm').requestSubmit(); });
-$('#moveForm').onsubmit = e => { e.preventDefault(); closeDlg($('#moveDlg')); moveItems(moveList, moveTarget); };
+$('#moveForm').onsubmit = e => { e.preventDefault(); closeDlg($('#moveDlg')); moveRun(moveTarget); };
 $('#moveCancel').onclick = () => closeDlg($('#moveDlg'));
 
 /* ---------- Auswählen ---------- */

@@ -14,7 +14,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/favicon-64.png" type="image/png">
   <link rel="apple-touch-icon" href="icons/icon-180.png">
-  <link rel="stylesheet" href="./app.css?v=27">
+  <link rel="stylesheet" href="./app.css?v=28">
   <style id="splash-css">
   /* ===== XNOTES LADEBILDSCHIRM =====
      Der Stift schreibt das Logo: das violette x von xbu leuchtet auf, eine Stiftspitze schreibt „notes“,
@@ -255,7 +255,7 @@
         </div>
       </section>
       <section>
-        <h2>Inhalt</h2>
+        <div class="side-head"><h2>Inhalt</h2><button type="button" id="sidePages">Übersicht</button></div>
         <nav id="toc" class="toc" aria-label="Seiten"></nav>
       </section>
     </aside>
@@ -270,9 +270,31 @@
       <div class="subbar" id="subbar" role="toolbar" aria-label="Werkzeugoptionen"></div>
       <div class="page-pill" role="group" aria-label="Seite und Zoom">
         <button class="tb" id="zoomOut" aria-label="Verkleinern" title="Verkleinern"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12"/></svg></button>
-        <span class="pageno" id="pageNo">–</span>
+        <button class="pageno" id="pageBtn" type="button" title="Seitenübersicht"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6.5" height="7" rx="1.4"/><rect x="13.5" y="4" width="6.5" height="7" rx="1.4"/><rect x="4" y="13.5" width="6.5" height="7" rx="1.4"/><rect x="13.5" y="13.5" width="6.5" height="7" rx="1.4"/></svg><span id="pageNo">–</span></button>
         <button class="tb" id="zoomIn" aria-label="Vergrößern" title="Vergrößern"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12M12 6v12"/></svg></button>
       </div>
+      <!-- Seitenübersicht (seiten.js): liegt über dem Notizbuch, Rückgängig bleibt darüber -->
+      <section class="pgs" id="pgs" aria-labelledby="pgsTitle" hidden>
+        <header class="pgs-head">
+          <h2 id="pgsTitle">Seiten <span id="pgsCount"></span></h2>
+          <button type="button" class="chip" id="pgsSel">Auswählen</button>
+          <button type="button" class="tb" id="pgsClose" aria-label="Übersicht schließen" title="Übersicht schließen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg></button>
+          <button type="button" class="chip" id="pgsAll" hidden>Alle</button>
+          <button type="button" class="chip primary" id="pgsDone" hidden>Fertig</button>
+        </header>
+        <div class="pgs-main" id="pgsMain">
+          <div class="pgs-grid" id="pgsGrid" role="list" aria-labelledby="pgsTitle"></div>
+          <div class="pgs-line" id="pgsLine" aria-hidden="true" hidden></div>
+        </div>
+        <div class="lib-selbar" id="pgsBar" role="toolbar" aria-label="Auswahl" hidden>
+          <span id="pgsPicked" aria-live="polite"></span>
+          <div class="lib-selbtns">
+            <button type="button" class="chip" data-pg-do="dup">Duplizieren</button>
+            <button type="button" class="chip" data-pg-do="move">Verschieben</button>
+            <button type="button" class="chip danger" data-pg-do="del">Löschen</button>
+          </div>
+        </div>
+      </section>
     </div>
 
     <aside class="panel" id="panel" aria-label="Werkzeuge">
@@ -579,10 +601,11 @@
 
   <script src="./sample.js?v=5"></script>
   <script src="./lib.js?v=8"></script>
-  <script src="./app.js?v=22"></script>
-  <script src="./library.js?v=13"></script>
+  <script src="./app.js?v=23"></script>
+  <script src="./library.js?v=14"></script>
+  <script src="./seiten.js?v=1"></script>
   <script src="./xbu.js?v=17"></script>
-  <script src="./konto.js?v=18"></script>
+  <script src="./konto.js?v=19"></script>
   <script src="./start.js?v=2"></script>
   <script src="./update.js?v=2"></script>
 </body>

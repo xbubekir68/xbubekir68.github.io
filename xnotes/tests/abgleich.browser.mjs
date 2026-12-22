@@ -98,6 +98,24 @@ await page.evaluate(() => other('nb:n', d => { d.pages = ['b', 'a', 'c']; }));
 await sync();
 assert.equal(await order(), 'b,a,c', 'Reihenfolge vom anderen Gerät');
 
+// Noch nicht hochgeladen: Die eigene Reihenfolge übersteht eine fremde Seite, und eine eigene neue Seite bleibt an ihrem Platz
+await tick();
+await page.evaluate(() => { reorderPages(['c'], 0); other('pg:n:a', d => { d.title = 'A vom iPad'; }); });
+await sync();
+assert.equal(await order(), 'c,b,a'); await sync();
+assert.equal(await page.evaluate(() => db.get('nb:n').data.pages.join()), 'c,b,a', 'auch in der Cloud');
+await tick();
+await page.evaluate(() => { const p = blankPage(); p.id = 'neu'; pageStep([[nb(), [nb().pages[0], p, ...nb().pages.slice(1)]]]); other('pg:n:b', d => { d.title = 'B noch mal'; }); });
+await sync();
+assert.equal(await order(), 'c,neu,b,a'); await sync();
+await page.click('#undo'); assert.equal(await order(), 'c,b,a'); await sync(); await sync();
+// Das andere Gerät sortiert um, hier entsteht danach nur ein Strich: Beides bleibt
+await tick();
+await page.evaluate(() => { other('nb:n', d => { d.pages = ['b', 'a', 'c']; }); edit('c', 'Strich danach'); });
+await tick(); await page.evaluate(() => edit('c', 'Noch einer'));
+await sync(); await sync();
+assert.deepEqual([await order(), await title('c'), await page.evaluate(() => db.get('nb:n').data.pages.join())], ['b,a,c', 'Noch einer', 'b,a,c']);
+
 /* Gelöschte Seite: Rückgängig nach dem Abgleich holt sie auch in der Cloud zurück */
 await page.evaluate(() => { window.confirm = () => true; ui.currentPage = 'a'; deletePage(); });
 await sync(); await sync();
@@ -106,7 +124,7 @@ await tick();
 await page.click('#undo');
 await sync(); await sync();
 assert.equal(await order(), 'b,a,c');
-assert.deepEqual(await page.evaluate(() => [db.get('pg:n:a').deleted, db.get('pg:n:a').data.title]), [false, 'Danach']);
+assert.deepEqual(await page.evaluate(() => [db.get('pg:n:a').deleted, db.get('pg:n:a').data.title]), [false, 'A vom iPad']);
 
 /* Geht die Uhr des anderen Geräts vor, gilt wie bisher dessen Fassung, hier und in der Cloud */
 await page.evaluate(() => other('pg:n:c', d => { d.title = 'Zukunft'; }, Date.now() + 60000));
