@@ -462,7 +462,7 @@ function itemMenu(key, anchor, at, inTab) {
       { colors: true, current: x.color, run: c => setColor(x, c) },
       { label: x.fav ? 'Aus Favoriten entfernen' : 'Zu Favoriten', run: () => toggleFav([x]) },
       { label: 'Verschieben …', run: () => openMove([x]) },
-      ...(fd ? [] : [{ label: 'Duplizieren', run: () => { duplicate(x); if (inTab) openNotebook(store.notebooks[store.notebooks.indexOf(x) + 1].id); } }, { label: 'Exportieren', run: () => exportNb(x) }]),
+      ...(fd ? [] : [{ label: 'Duplizieren', run: () => { duplicate(x); if (inTab) openNotebook(store.notebooks[store.notebooks.indexOf(x) + 1].id); } }, { label: 'Als PDF', run: () => exportPdf(x, x.pages) }, { label: 'Sicherungsdatei', run: () => exportNb(x) }]),
       { sep: true },
       { label: fd ? 'Ordner löschen' : 'In den Papierkorb', danger: true, run: () => trashItems([x]) }
     ];

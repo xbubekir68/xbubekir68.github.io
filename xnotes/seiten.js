@@ -187,6 +187,7 @@ function tileMenu(id, anchor, at) {
     { label: 'Öffnen', run: () => goPage(id) },
     { label: 'Duplizieren', run: () => dupPages([p]) },
     { label: 'In ein anderes Notizbuch …', run: () => openPageMove([p]) },
+    { label: 'Als PDF', run: () => exportPdf(n, [p]) },
     ...(i ? [{ label: 'Eine Seite nach vorn', run: () => shiftPage(id, -1) }] : []),
     ...(i < n.pages.length - 1 ? [{ label: 'Eine Seite nach hinten', run: () => shiftPage(id, 1) }] : []),
     { sep: true },
@@ -219,6 +220,7 @@ $('#pgsBar').addEventListener('click', e => {
   if (!a || !list.length) return;
   if (a === 'dup') dupPages(list);
   else if (a === 'move') openPageMove(list);
+  else if (a === 'pdf') exportPdf(nb(), list);
   else if (deletePages(list)) doneWith();
 });
 pgMain.addEventListener('scroll', () => closeMenu(), { passive: true });

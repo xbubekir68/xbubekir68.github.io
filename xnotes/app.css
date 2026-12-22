@@ -436,6 +436,10 @@ math.tml-display { display: block; width: 100%; }
 .pg-ghost > b { position: absolute; top: -10px; right: -10px; min-width: 26px; padding: 0 7px; border-radius: 13px; background: var(--acc); color: #fff; font-size: 13px; line-height: 26px; text-align: center; }
 .pgs .lib-selbar { position: absolute; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom)); padding-right: 8px; }
 #pgsPicked { font-size: 13px; color: var(--soft); white-space: nowrap; }
+.pdf-track { height: 4px; margin: 4px 0 6px; border-radius: 2px; background: var(--field); overflow: hidden; }
+.pdf-track i { display: block; height: 100%; background: var(--acc2); transform: scaleX(0); transform-origin: left; transition: transform var(--t2) var(--ease-out); }
+#pdfInfo { margin-bottom: 14px; overflow-wrap: anywhere; }
+#pdfInfo.bad { color: #ff9b8f; }
 body.pages-on:has(#pgsBar:not([hidden])) .toast { bottom: calc(86px + env(safe-area-inset-bottom)); }
 
 /* Dialog, Hinweise */
@@ -508,7 +512,8 @@ body.in-lib:has(#lib.has-selbar) .toast { bottom: calc(86px + env(safe-area-inse
   .pgs-main { padding-inline: 14px; }
   .pgs-grid { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 16px 14px; }
   .pgs-grid.quer { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
-  .pgs .lib-selbar { gap: 8px; padding-left: 12px; }
+  .pgs .lib-selbar { flex-direction: column; gap: 6px; padding: 9px 8px 8px; } /* vier Knöpfe: die Zahl steht darüber */
+  body.pages-on:has(#pgsBar:not([hidden])) .toast { bottom: calc(112px + env(safe-area-inset-bottom)); }
   body:not(.in-lib) .toast { bottom: calc(68px + env(safe-area-inset-bottom)); } /* über der Seitenzahl */
   .sub-hint { white-space: normal; font-size: 12px; line-height: 1.3; }
 }

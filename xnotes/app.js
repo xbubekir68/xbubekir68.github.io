@@ -607,7 +607,7 @@ function drawInk(list) {
   }
 }
 function paintOverlay(pageEl, rects) {
-  const p = pageById(pageEl.dataset.p);
+  const p = pageEl._page || pageById(pageEl.dataset.p); // _page: Seite aus einem Notizbuch, das nicht offen ist (pdf.js)
   if (!p) return false;
   const W = rects._page.w, H = rects._page.h, drawn = pageEl._ink;
   pageEl._w = W;
@@ -1639,7 +1639,7 @@ function moreMenu() {
       { label: 'Gestalten', run: () => showPanel('gestalten') },
       { label: 'Seitenübersicht', run: openPages },
       { label: 'Seite hinzufügen …', run: () => openNbDlg('add', nb()) },
-      { label: 'Exportieren', run: () => exportNb(nb()) },
+      { label: 'Exportieren …', run: () => exportMenu($('#moreBtn')) }, // pdf.js
       { sep: true }
     ] : []),
     { label: 'Stift und Werkzeuge erklärt', run: () => showPanel('schreiben') },
@@ -1672,12 +1672,13 @@ function toast(msg, warn, action) {
   t.classList.add('on');
   clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('on'), action ? 6000 : 3200);
 }
-function download(name, text) {
+function downloadBlob(name, blob) {
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+  a.href = URL.createObjectURL(blob);
   a.download = name; a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000); // große Dateien brauchen einen Moment
 }
+const download = (name, text) => downloadBlob(name, new Blob([text], { type: 'application/json' }));
 function openPaste() {
   closeDrawers(); closeMenu();
   const fromLib = libOpen(); // aus der Bibliothek gibt es nur „Als neues Notizbuch“
@@ -1715,7 +1716,6 @@ $('#zoomOut').onclick = () => setZoom(ui.zoom - 0.1);
 $('#navBtn').onclick = toggleSide;
 $('#moreBtn').onclick = moreMenu;
 $('#addPageBtn').onclick = () => openNbDlg('add', nb()); // Papier antippen fügt die Seite ein (library.js)
-$('#shareBtn').onclick = () => exportNb(nb());
 $('#scrim').onclick = closeDrawers;
 $('#penOnly').onchange = e => { ui.penOnly = e.target.checked; applyTouchMode(); saveUI(); };
 $('#searchIn').oninput = e => search(e.target.value);

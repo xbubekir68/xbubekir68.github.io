@@ -142,7 +142,7 @@ assert.match(await page.innerText('#paperBtn'), /Jetzt: Kariert/);
 await page.click('#paperBtn'); await page.waitForSelector('#nbDlg[open]'); await page.click('#nbCancel'); await page.waitForSelector('#nbDlg:not([open])', { state: 'attached' });
 await page.screenshot({ path: OUT + '/gestalten.png' });
 await page.click('#nbMenuBtn');
-assert.deepEqual((await page.locator('#menu button:not([data-cover])').allInnerTexts()).filter(t => /Umbenennen|Umschlag|Exportieren|Papierkorb/.test(t)).length, 4);
+assert.deepEqual((await page.locator('#menu button:not([data-cover])').allInnerTexts()).filter(t => /Umbenennen|Umschlag|Als PDF|Sicherungsdatei|Papierkorb/.test(t)).length, 5);
 await page.keyboard.press('Escape');
 assert.equal(await page.evaluate(() => document.activeElement.id), 'nbMenuBtn', 'der Fokus kommt zurück');
 

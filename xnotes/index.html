@@ -14,7 +14,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/favicon-64.png" type="image/png">
   <link rel="apple-touch-icon" href="icons/icon-180.png">
-  <link rel="stylesheet" href="./app.css?v=28">
+  <link rel="stylesheet" href="./app.css?v=29">
   <style id="splash-css">
   /* ===== XNOTES LADEBILDSCHIRM =====
      Der Stift schreibt das Logo: das violette x von xbu leuchtet auf, eine Stiftspitze schreibt „notes“,
@@ -291,6 +291,7 @@
           <div class="lib-selbtns">
             <button type="button" class="chip" data-pg-do="dup">Duplizieren</button>
             <button type="button" class="chip" data-pg-do="move">Verschieben</button>
+            <button type="button" class="chip" data-pg-do="pdf" aria-label="Als PDF">PDF</button>
             <button type="button" class="chip danger" data-pg-do="del">Löschen</button>
           </div>
         </div>
@@ -573,6 +574,18 @@
     </form>
   </dialog>
 
+  <dialog id="pdfDlg" aria-labelledby="pdfTitle">
+    <div class="dlg">
+      <h2 id="pdfTitle">PDF wird erstellt</h2>
+      <p class="muted small" id="pdfInfo" role="status"></p>
+      <div class="pdf-track" aria-hidden="true"><i id="pdfBar"></i></div>
+      <div class="dlg-btns">
+        <button type="button" class="chip" id="pdfCancel">Abbrechen</button>
+        <button type="button" class="chip primary" id="pdfGo" hidden>Teilen oder sichern</button>
+      </div>
+    </div>
+  </dialog>
+
   <dialog id="delDlg" aria-labelledby="delTitle" aria-describedby="delText">
     <form class="dlg" id="delForm">
       <h2 id="delTitle">Konto löschen?</h2>
@@ -583,7 +596,7 @@
         <li>was xbu sich über dich gemerkt hat</li>
         <li>die Freischaltung für xbu (ein neues Konto muss wieder freigeschaltet werden)</li>
       </ul>
-      <p class="muted small">Auf diesem Gerät löscht xnotes auch die Daten und Einstellungen von xbu. Ein Notizbuch, das du behalten willst, exportierst du vorher über sein Menü.</p>
+      <p class="muted small">Auf diesem Gerät löscht xnotes auch die Daten und Einstellungen von xbu. Ein Notizbuch, das du behalten willst, sicherst du vorher über sein Menü („Sicherungsdatei“).</p>
       <label class="field">Gib zum Bestätigen „löschen“ ein<input id="delIn" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="done" placeholder="löschen"></label>
       <p class="status-line bad" id="delErr" role="alert" hidden></p>
       <div class="dlg-btns">
@@ -601,9 +614,10 @@
 
   <script src="./sample.js?v=5"></script>
   <script src="./lib.js?v=8"></script>
-  <script src="./app.js?v=23"></script>
-  <script src="./library.js?v=14"></script>
-  <script src="./seiten.js?v=1"></script>
+  <script src="./app.js?v=24"></script>
+  <script src="./library.js?v=15"></script>
+  <script src="./seiten.js?v=2"></script>
+  <script src="./pdf.js?v=1"></script>
   <script src="./xbu.js?v=17"></script>
   <script src="./konto.js?v=19"></script>
   <script src="./start.js?v=2"></script>
