@@ -1688,7 +1688,7 @@ function moreMenu() {
     ...(small ? [
       { label: 'Im Notizbuch suchen', run: () => showPanel('suchen') },
       { label: 'Gestalten', run: () => showPanel('gestalten') },
-      { label: 'Seite hinzufügen', run: addPage },
+      { label: 'Seite hinzufügen …', run: () => openNbDlg('add', nb()) },
       { label: 'Exportieren', run: () => exportNb(nb()) },
       { sep: true }
     ] : []),
@@ -1764,7 +1764,7 @@ $('#zoomIn').onclick = () => setZoom(ui.zoom + 0.1);
 $('#zoomOut').onclick = () => setZoom(ui.zoom - 0.1);
 $('#navBtn').onclick = toggleSide;
 $('#moreBtn').onclick = moreMenu;
-$('#addPageBtn').onclick = addPage;
+$('#addPageBtn').onclick = () => openNbDlg('add', nb()); // Papier antippen fügt die Seite ein (library.js)
 $('#shareBtn').onclick = () => exportNb(nb());
 $('#scrim').onclick = closeDrawers;
 $('#penOnly').onchange = e => { ui.penOnly = e.target.checked; applyTouchMode(); saveUI(); };
@@ -1799,12 +1799,9 @@ $('#fileIn').onchange = e => {
   if (/\.(md|markdown|json)$/i.test(f.name)) importFile(f); // Formate von xnotes: werden direkt zu Seiten
   else addSource(f); // xbu.js: PDF, Folien, Fotos und Text werden Quellen
 };
-function addPage() {
-  const n = nb();
-  const i = n.pages.findIndex(x => x.id === ui.currentPage), cur = n.pages[i];
-  // gleiches Papier wie die aktuelle leere Seite, sonst das des Notizbuchs
-  const p = blankPage('', cur && cur.blank ? paperTpl(cur) : n.tpl);
-  n.pages.splice(i + 1, 0, p);
+function addPage(tpl) { // hinter der aktuellen Seite
+  const n = nb(), p = blankPage('', tpl);
+  n.pages.splice(n.pages.findIndex(x => x.id === ui.currentPage) + 1, 0, p);
   renderBook(); save();
   requestAnimationFrame(() => scrollToPage(p.id));
 }
@@ -1842,7 +1839,7 @@ $('#clearInk').onclick = () => {
 };
 document.addEventListener('keydown', e => {
   if (e.target.closest('input:not([type="checkbox"]), textarea')) return; // ein Schalter behält den Fokus, die Kürzel gelten trotzdem
-  if (libOpen() || $('#start').hidden === false) return; // Kürzel gelten nur im Notizbuch (die Bibliothek hat eigene)
+  if (libOpen() || $('#start').hidden === false || $('dialog[open]')) return; // Kürzel gelten nur im Notizbuch (die Bibliothek hat eigene), nicht hinter einem Fenster
   const mod = e.metaKey || e.ctrlKey;
   if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
   else if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); }

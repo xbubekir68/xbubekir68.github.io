@@ -14,7 +14,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/favicon-64.png" type="image/png">
   <link rel="apple-touch-icon" href="icons/icon-180.png">
-  <link rel="stylesheet" href="./app.css?v=25">
+  <link rel="stylesheet" href="./app.css?v=26">
   <style id="splash-css">
   /* ===== XNOTES LADEBILDSCHIRM =====
      Der Stift schreibt das Logo: das violette x von xbu leuchtet auf, eine Stiftspitze schreibt „notes“,
@@ -230,7 +230,7 @@
         <button class="tb hide-s" data-tool="laser" aria-pressed="false" aria-label="Laserpointer (R)" title="Laserpointer (R)"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="17" cy="7" r="2.5"/><path d="M15 9.2L4.5 19.5M19.5 3.5l1-1M21 7h1.2M17 2.6V1.5"/></svg></button>
       </div>
       <div class="tg tg-right">
-        <button class="tb hide-s" id="addPageBtn" type="button" aria-label="Seite hinzufügen" title="Seite hinzufügen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3.5H7.5A1.5 1.5 0 0 0 6 5v14a1.5 1.5 0 0 0 1.5 1.5h9A1.5 1.5 0 0 0 18 19V7.5z"/><path d="M14 3.5v4h4M12 11v6M9 14h6"/></svg></button>
+        <button class="tb hide-s" id="addPageBtn" type="button" aria-haspopup="dialog" aria-label="Seite hinzufügen" title="Seite hinzufügen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3.5H7.5A1.5 1.5 0 0 0 6 5v14a1.5 1.5 0 0 0 1.5 1.5h9A1.5 1.5 0 0 0 18 19V7.5z"/><path d="M14 3.5v4h4M12 11v6M9 14h6"/></svg></button>
         <button class="tb hide-s" id="shareBtn" type="button" aria-label="Exportieren" title="Exportieren"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14.5V3.5M8 7.5l4-4 4 4"/><path d="M8 10.5H6.5A1.5 1.5 0 0 0 5 12v7a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 19v-7a1.5 1.5 0 0 0-1.5-1.5H16"/></svg></button>
         <button class="tb" id="moreBtn" type="button" aria-label="Mehr" aria-haspopup="menu" aria-expanded="false" title="Mehr"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path class="dots" d="M8.4 12h.01M12 12h.01M15.6 12h.01"/></svg></button>
       </div>
@@ -459,6 +459,7 @@
     <form class="nbd" id="nbForm">
       <aside class="nbd-side">
         <h2 id="nbTitle">Neues Notizbuch</h2>
+        <small id="nbWhere"></small>
         <label class="nbd-name" id="nbNameWrap"><span>Titel</span><input id="nbName" placeholder="Unbenanntes Notizbuch" autocomplete="off" maxlength="80" enterkeyhint="done"></label>
         <div class="nbd-cards">
           <button type="button" class="nbd-card" data-pane="cover" id="nbCovCard" aria-pressed="false"><span class="nbd-prev" id="nbCovPrev"></span><b>Umschlag</b><small id="nbCovName"></small></button>
@@ -532,8 +533,8 @@
 
   <script src="./sample.js?v=5"></script>
   <script src="./lib.js?v=7"></script>
-  <script src="./app.js?v=20"></script>
-  <script src="./library.js?v=11"></script>
+  <script src="./app.js?v=21"></script>
+  <script src="./library.js?v=12"></script>
   <script src="./xbu.js?v=17"></script>
   <script src="./konto.js?v=17"></script>
   <script src="./start.js?v=2"></script>

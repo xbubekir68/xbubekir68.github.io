@@ -534,32 +534,44 @@ $('#nameForm').onsubmit = e => {
 $('#nameCancel').onclick = () => { nameCb = null; closeDlg($('#nameDlg')); };
 
 /* ---------- Dialog: Notizbuch anlegen, Umschlag und Papier (wie in Goodnotes) ---------- */
-// mode: 'new' = neues Notizbuch, 'edit' = Titel, Umschlag und Papier eines Notizbuchs, 'page' = Papier der aktuellen Seite
+// mode: 'new' = neues Notizbuch, 'edit' = Titel, Umschlag und Papier eines Notizbuchs, 'page' = Papier der aktuellen Seite,
+// 'add' = Seite hinzufügen: nur die Papierliste unter dem Knopf, Antippen fügt die Seite ein
 const nbd = { mode: 'new', nb: null, page: null, pane: 'paper', color: '', cover: 'etikett', tpl: normTpl(), closed: new Set() };
 const sheetMini = t => `<span class="sheet-mini${t.landscape ? ' quer' : ''}${t.tint !== 'weiss' ? ' tint-' + t.tint : ''}">${paperHTML(t.paper, t.landscape)}</span>`;
 const coverName = c => (COVER_STYLES.find(x => x[0] === c) || COVER_STYLES[0])[1];
 function openNbDlg(mode, n) {
   closeMenu();
-  const page = mode === 'page' ? pageById(ui.currentPage) : null;
+  const page = mode === 'page' ? pageById(ui.currentPage) : null, add = mode === 'add', dlg = $('#nbDlg');
   if (mode === 'page' && !page) return;
   Object.assign(nbd, { mode, nb: n || null, page, pane: 'paper' });
   if (mode === 'new') Object.assign(nbd, { color: COVERS[0][0], cover: 'etikett', tpl: normTpl(ui.tpl) });
-  else Object.assign(nbd, { color: n.color, cover: n.cover, tpl: normTpl(page ? paperTpl(page) : n.tpl) });
-  $('#nbTitle').textContent = { new: 'Neues Notizbuch', edit: 'Notizbuch bearbeiten', page: 'Papier ändern' }[mode];
+  else {
+    // Vorschlag beim Hinzufügen: gleiches Papier wie die aktuelle leere Seite, sonst das des Notizbuchs
+    const like = page || (add && n.pages.find(x => x.id === ui.currentPage && x.blank));
+    Object.assign(nbd, { color: n.color, cover: n.cover, tpl: normTpl(like ? paperTpl(like) : n.tpl) });
+  }
+  $('#nbTitle').textContent = { new: 'Neues Notizbuch', edit: 'Notizbuch bearbeiten', page: 'Papier ändern', add: 'Seite hinzufügen' }[mode];
+  $('#nbWhere').textContent = add ? 'hinter Seite ' + (n.pages.findIndex(x => x.id === ui.currentPage) + 1) : '';
   $('#nbName').value = mode === 'new' ? '' : n.title;
-  $('#nbNameWrap').hidden = mode === 'page';
-  $('#nbCovCard').hidden = mode === 'page';
+  $('#nbNameWrap').hidden = $('#nbCovCard').hidden = !!page || add;
   $('#nbAllWrap').hidden = mode !== 'edit';
   $('#nbAll').checked = false;
   $('#nbAllPages').hidden = mode !== 'page';
-  $('#nbGo').textContent = { new: 'Notizbuch erstellen', edit: 'Speichern', page: 'Für diese Seite' }[mode];
-  $('#nbDlg').classList.toggle('page-mode', mode === 'page');
+  $('#nbGo').hidden = add;
+  $('#nbGo').textContent = { new: 'Notizbuch erstellen', edit: 'Speichern', page: 'Für diese Seite', add: '' }[mode];
+  dlg.classList.toggle('page-mode', mode === 'page');
+  dlg.classList.toggle('add-mode', add);
+  if (add) {
+    const r = $('#addPageBtn').getBoundingClientRect(); // am Handy ausgeblendet, dort füllt das Fenster den Bildschirm
+    dlg.style.setProperty('--top', r.bottom + 8 + 'px');
+    dlg.style.setProperty('--right', innerWidth - r.right + 'px');
+  }
   renderNbDlg();
   $('#nbPane').scrollTop = 0;
-  openDlg($('#nbDlg'));
+  openDlg(dlg);
   // auf Touchgeräten nicht gleich die Tastatur öffnen: sie würde die Vorlagen verdecken
-  const sel = $('#nbPane [aria-checked="true"]');
-  if (mode !== 'page' && !matchMedia('(pointer: coarse)').matches) $('#nbName').focus();
+  const sel = $('#nbPane [aria-checked="true"], #nbPane [aria-current]');
+  if (!page && !add && !matchMedia('(pointer: coarse)').matches) $('#nbName').focus();
   else if (sel) sel.focus({ preventScroll: true });
   if (sel) sel.scrollIntoView({ block: 'nearest' });
 }
@@ -574,7 +586,7 @@ function renderNbSide() {
 // Die Ausrichtung wechseln nur leere Seiten (applyPaper); beim Papier einer beschriebenen Seite ist sie deshalb gesperrt
 const orientLocked = () => nbd.mode === 'page' && !pageEmpty(nbd.page);
 function renderNbDlg() {
-  const t = nbd.tpl, paperPane = nbd.pane === 'paper';
+  const t = nbd.tpl, paperPane = nbd.pane === 'paper', add = nbd.mode === 'add';
   renderNbSide();
   $$('#nbDlg [data-pane]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.pane === nbd.pane)));
   $('#nbPaperOpts').hidden = !paperPane;
@@ -589,8 +601,8 @@ function renderNbDlg() {
   if (paperPane) {
     const groups = [...new Set(PAPERS.map(x => x[2]))];
     pane.innerHTML = groups.map(g => `<details class="nbd-group" data-group="${esc(g)}"${nbd.closed.has(g) ? '' : ' open'}><summary>${esc(g)}</summary>
-      <div class="tpl-grid${t.landscape ? ' quer' : ''}" role="radiogroup" aria-label="${esc(g)}">${PAPERS.filter(x => x[2] === g).map(([id, name]) =>
-        `<button type="button" class="tpl" role="radio" data-tpl="${id}" aria-checked="${id === t.paper}">${sheetMini({ ...t, paper: id })}<span>${name}</span></button>`).join('')}</div></details>`).join('');
+      <div class="tpl-grid${t.landscape ? ' quer' : ''}" role="${add ? 'group' : 'radiogroup'}" aria-label="${esc(g)}">${PAPERS.filter(x => x[2] === g).map(([id, name]) =>
+        `<button type="button" class="tpl" data-tpl="${id}" ${add ? (id === t.paper ? 'aria-current="true"' : '') : `role="radio" aria-checked="${id === t.paper}"`}>${sheetMini({ ...t, paper: id })}<span>${name}</span></button>`).join('')}</div></details>`).join('');
   } else {
     pane.innerHTML = `<div class="nbd-group"><h3>Umschlag</h3><div class="tpl-grid covs" role="radiogroup" aria-label="Umschlag">${COVER_STYLES.map(([id, name]) =>
       `<button type="button" class="tpl" role="radio" data-cov="${id}" aria-checked="${id === nbd.cover}"><span class="art is-nb" style="--c:${esc(nbd.color)}">${coverArt({ title: nbdTitle(), cover: id })}</span><span>${name}</span></button>`).join('')}</div></div>`;
@@ -610,8 +622,9 @@ $('#nbPane').addEventListener('toggle', e => {
 }, true);
 const NBD_KEYS = ['tpl', 'cov', 'ncolor', 'tint', 'orient', 'pane'];
 $('#nbDlg').addEventListener('click', e => {
+  if (nbd.mode === 'add' && e.target === e.currentTarget) { closeDlg(e.currentTarget); return; } // neben die Liste getippt
   const b = e.target.closest('button');
-  if (!b || b.disabled) return;
+  if (!b || b.disabled || !nbd.mode) return;
   const key = NBD_KEYS.find(k => b.dataset[k]);
   if (!key) return;
   const v = b.dataset[key];
@@ -621,21 +634,23 @@ $('#nbDlg').addEventListener('click', e => {
   else if (key === 'orient') nbd.tpl.landscape = v === 'quer';
   else if (key === 'ncolor') nbd.color = v;
   else nbd.cover = v;
+  if (key === 'tpl' && nbd.mode === 'add') { applyNbDlg(false); return; }
   renderNbDlg();
   const again = $(`#nbDlg [data-${key}="${v}"]`); // Fokus bleibt nach dem Neuzeichnen
   if (again) again.focus({ preventScroll: true });
 });
 $('#nbDlg').addEventListener('dblclick', e => { // Doppeltipp auf eine Vorlage: gleich übernehmen
-  if (e.target.closest('[data-tpl], [data-cov]')) $('#nbForm').requestSubmit();
+  if (nbd.mode && e.target.closest('[data-tpl], [data-cov]')) $('#nbForm').requestSubmit();
 });
 $('#nbDlg').addEventListener('keydown', e => { // Pfeiltasten in Vorlagen und Farben wie in einer Radiogruppe
   if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
-  const group = document.activeElement && document.activeElement.closest('[role="radiogroup"]');
+  const group = document.activeElement && document.activeElement.closest('[role="radiogroup"], .tpl-grid');
   if (!group) return;
-  const list = $$('[role="radio"]', group), i = list.indexOf(document.activeElement);
+  const list = $$('button', group), i = list.indexOf(document.activeElement);
   if (i < 0) return;
   e.preventDefault();
-  list[(i + (e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : -1) + list.length) % list.length].click();
+  const next = list[(i + (e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : -1) + list.length) % list.length];
+  if (nbd.mode === 'add') next.focus(); else next.click(); // beim Hinzufügen fügt erst Enter die Seite ein
 });
 $('#nbCancel').onclick = () => closeDlg($('#nbDlg'));
 $('#nbAllPages').onclick = () => applyNbDlg(true);
@@ -652,6 +667,11 @@ function applyNbDlg(allPages) {
     return;
   }
   if (!store.notebooks.includes(n)) return; // inzwischen gelöscht, etwa durch den Abgleich
+  if (nbd.mode === 'add') {
+    nbd.mode = ''; // ein Doppeltipp fügt nur eine Seite ein
+    if (n.id === store.current) addPage(t);
+    return;
+  }
   const undoAction = n.id === store.current ? { label: 'Rückgängig', run: undo } : null;
   if (nbd.mode === 'edit') {
     if (title !== n.title) n.changed = Date.now();

@@ -145,8 +145,31 @@ await page.click('#nbMenuBtn');
 assert.deepEqual((await page.locator('#menu button:not([data-cover])').allInnerTexts()).filter(t => /Umbenennen|Umschlag|Exportieren|Papierkorb/.test(t)).length, 4);
 await page.keyboard.press('Escape');
 assert.equal(await page.evaluate(() => document.activeElement.id), 'nbMenuBtn', 'der Fokus kommt zurück');
-await page.click('#addPageBtn');
-assert.equal(await page.evaluate(() => nb().pages.length), 4);
+
+/* Seite hinzufügen: Papierliste unter dem Knopf, Antippen fügt die Seite ein */
+const count = () => page.evaluate(() => nb().pages.length), shut = () => page.waitForSelector('#nbDlg:not([open])', { state: 'attached' });
+await page.click('#addPageBtn'); await page.waitForSelector('#nbDlg.add-mode[open]');
+assert.equal(await page.innerText('#nbWhere'), 'hinter Seite 3');
+assert.equal(await page.getAttribute('#nbPane [aria-current]', 'data-tpl'), 'kariert', 'vorgeschlagen ist das Papier der aktuellen leeren Seite');
+assert.ok(await page.evaluate(() => { const d = document.querySelector('#nbDlg').getBoundingClientRect(), b = document.querySelector('#addPageBtn').getBoundingClientRect(); return d.top >= b.bottom && Math.abs(d.right - b.right) < 2 && d.bottom <= innerHeight; }), 'die Liste hängt unter dem Knopf');
+await page.keyboard.press('ArrowRight');
+assert.equal(await page.evaluate(() => document.activeElement.dataset.tpl), 'millimeter');
+assert.equal(await count(), 3, 'Pfeiltasten wählen nur aus');
+await page.keyboard.press('p');
+assert.equal(await page.evaluate(() => ui.tool), 'marker', 'Kürzel wirken nicht hinter dem Fenster');
+await page.keyboard.press('Escape'); await shut();
+assert.deepEqual([await count(), await page.evaluate(() => ui.panel)], [3, 'gestalten'], 'Esc schließt nur die Liste');
+await page.click('#addPageBtn'); await page.waitForSelector('#nbDlg[open]');
+await page.mouse.click(200, 500); await shut();
+assert.equal(await count(), 3, 'daneben tippen schließt');
+await page.click('#addPageBtn'); await page.waitForSelector('#nbDlg[open]');
+await page.click('#nbTint [data-tint="gelb"]'); await page.click('#nbOrient [data-orient="quer"]');
+assert.equal(await count(), 3);
+await page.screenshot({ path: OUT + '/seite-hinzufuegen.png' });
+await page.dblclick('#nbPane [data-tpl="cornell"]'); await shut();
+assert.equal(await count(), 4, 'ein Doppeltipp fügt nur eine Seite ein');
+assert.deepEqual(await page.evaluate(() => paperTpl(nb().pages[3])), { paper: 'cornell', tint: 'gelb', landscape: true });
+assert.equal(await page.evaluate(() => nb().tpl.paper), 'liniert-schmal', 'das Papier des Notizbuchs bleibt');
 await page.waitForFunction(() => document.querySelector('#pageFor').textContent === 'S. 4');
 await page.click('#moreBtn'); await page.click('#menu .danger:has-text("Seite löschen")');
 assert.equal(await page.evaluate(() => nb().pages.length), 3);
@@ -162,6 +185,11 @@ await page.waitForFunction(() => document.querySelector('#copyPrompt').textConte
 assert.equal(await page.inputValue('#pasteText'), 'Mein Text', 'eigener Text wird nicht überschrieben');
 await page.fill('#pasteText', '');
 await page.screenshot({ path: OUT + '/markdown.png' });
+// das Fenster dient weiter auch zum Ändern des Papiers
+await page.evaluate(() => { document.querySelector('#pasteDlg').close(); openNbDlg('page', nb()); });
+assert.deepEqual(await page.evaluate(() => [document.querySelector('#nbDlg').className, document.querySelector('#nbGo').hidden, document.querySelector('#nbWhere').textContent, document.querySelectorAll('#nbPane [role="radio"]').length > 10]), ['page-mode', false, '', true]);
+await page.click('#nbCancel'); await shut();
+await page.evaluate(() => openPaste()); await page.waitForSelector('#pasteDlg[open]');
 await page.click('#pasteDlg [value="cancel"]'); await page.waitForSelector('#pasteDlg:not([open])', { state: 'attached' });
 
 /* Karteikarten: nur eine Seite ist zu sehen, blättern ab zwei Karten */

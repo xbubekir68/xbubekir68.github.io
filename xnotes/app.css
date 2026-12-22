@@ -898,8 +898,9 @@ label.set-row { cursor: pointer; }
 .tpl:hover { background: var(--hov); color: var(--ink); }
 .tpl .sheet-mini { max-width: 96px; }
 .tpl-grid.quer .tpl .sheet-mini { max-width: 136px; }
-.tpl[aria-checked="true"] { color: var(--ink); font-weight: 600; }
-.tpl[aria-checked="true"] .sheet-mini, .tpl[aria-checked="true"] .cov { box-shadow: 0 0 0 2px var(--raise), 0 0 0 4.5px var(--acc2), 0 6px 16px rgba(0,0,0,.3); }
+.tpl:is([aria-checked="true"], [aria-current]) { color: var(--ink); font-weight: 600; }
+.tpl:is([aria-checked="true"], [aria-current]):focus-visible { outline: 0; background: var(--sel); } /* sonst zwei Rahmen ineinander */
+.tpl:is([aria-checked="true"], [aria-current]) .sheet-mini, .tpl[aria-checked="true"] .cov { box-shadow: 0 0 0 2px var(--raise), 0 0 0 4.5px var(--acc2), 0 6px 16px rgba(0,0,0,.3); }
 .nbd-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 12px 18px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
 .nbd-foot .dlg-btns { margin-left: auto; }
 .nbd-all { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--soft); }
@@ -908,6 +909,19 @@ label.set-row { cursor: pointer; }
 .nbd-note { margin: 0; font-size: 12.5px; color: var(--muted); }
 .nbd-note:empty { display: none; }
 #nbAllPages[hidden] { display: none; }
+/* Seite hinzufügen: nur die Papierliste, am Rechner und iPad unter dem Knopf, am Handy über den ganzen Bildschirm */
+#nbWhere { font-size: 13px; color: var(--muted); }
+#nbWhere:empty { display: none; }
+.add-mode .nbd { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }
+.add-mode .nbd-side { display: flex; flex-direction: row; align-items: baseline; justify-content: space-between; border: 0; background: none; }
+.add-mode .nbd-cards { display: none; }
+@media (min-width: 761px) {
+  #nbDlg.add-mode { inset: var(--top) var(--right) auto auto; width: 420px; height: min(640px, calc(100dvh - var(--top) - 16px)); margin: 0; transform-origin: top right; }
+  #nbDlg.add-mode::backdrop { background: none; }
+  .add-mode .nbd-side { padding: 16px 20px 0; }
+  .add-mode .nbd-side h2 { font-size: 17px; }
+  .add-mode .nbd-foot { display: none; }
+}
 @media (max-width: 760px) {
   #nbDlg { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; border: 0; border-radius: 0; }
   .nbd { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }
