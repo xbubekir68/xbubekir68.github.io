@@ -46,6 +46,7 @@ await page.evaluate(() => {
 
 // 1. Mindmap: neue Seite hinter der aktuellen, quer, höchstens 6 Äste und 2 Ebenen
 const before = await page.evaluate(() => ({ n: nb().pages.length, cur: nb().pages.findIndex(p => p.id === ui.currentPage) }));
+assert.match(await page.innerText('#mmBtn'), /^Mindmap/);
 await page.click('#mmBtn');
 await page.waitForFunction(n => nb().pages.length === n + 1, before.n);
 const mm = await page.evaluate(i => { const p = nb().pages[i + 1]; return { chapter: p.chapter, title: p.title, landscape: p.landscape, b: p.blocks[0] }; }, before.cur);

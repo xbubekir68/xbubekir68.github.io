@@ -1410,7 +1410,7 @@ function renderSide() {
     html += `<a href="#page-${esc(p.id)}" data-goto="${esc(p.id)}" aria-current="${p.id === ui.currentPage}"><span>${esc(pageName(p, i))}</span><span>${i + 1}</span></a>`;
   });
   $('#toc').innerHTML = html;
-  if (typeof renderSources === 'function') { renderSources(); renderAudio(); } // xbu.js
+  if (typeof renderSources === 'function') { renderSources(); renderAudio(); renderAnswers(); } // xbu.js
   renderCards();
 }
 function updateCrumb() { if (typeof renderTabs === 'function') renderTabs(); } // Titel und Farbe stehen im Tab (library.js)
@@ -1456,15 +1456,15 @@ function cardsOf() {
 function renderCards() {
   const cards = cardsOf();
   const box = $('#cards');
-  if (!cards.length) { box.innerHTML = '<p class="muted small">Noch keine Merke-Kästen in diesem Notizbuch.</p>'; return; }
+  if (!cards.length) { box.innerHTML = '<p class="muted small">Noch keine da. Merke-Kästen fügst du unter „Gestalten“ ein.</p>'; return; }
   ui.cardIdx = ((ui.cardIdx % cards.length) + cards.length) % cards.length;
   const c = cards[ui.cardIdx];
   // Beide Seiten liegen übereinander; Umdrehen dreht nur die Karte, statt sie neu zu bauen. Vorgelesen wird die sichtbare Seite.
   box.innerHTML = `<button type="button" class="flashcard${ui.cardBack ? ' back' : ''}" id="flip">
-      <span class="fc-face fc-front" aria-hidden="${ui.cardBack}"><small>${esc(plain(c.p.chapter || 'Frage'))}</small><strong>${esc(plain(c.p.title))}: Was musst du dir merken?</strong></span>
+      <span class="fc-face fc-front" aria-hidden="${ui.cardBack}"><small>${esc(plain(c.p.chapter || 'Frage'))}</small><strong>${esc(plain(c.p.title))}: Was musst du dir merken?</strong><small class="fc-tip">Antippen dreht die Karte</small></span>
       <span class="fc-face fc-back" aria-hidden="${!ui.cardBack}"><small>${esc(plain(c.b.title))}</small><span>${inline(c.b.text)}</span></span>
     </button>
-    <div class="card-nav"><button type="button" class="chip" data-card="-1" aria-label="Vorherige Karte">←</button><span>${ui.cardIdx + 1} / ${cards.length}</span><button type="button" class="chip" data-card="1" aria-label="Nächste Karte">→</button></div>`;
+    ${cards.length > 1 ? `<div class="card-nav"><button type="button" class="chip" data-card="-1" aria-label="Vorherige Karte">←</button><span>${ui.cardIdx + 1} / ${cards.length}</span><button type="button" class="chip" data-card="1" aria-label="Nächste Karte">→</button></div>` : ''}`;
 }
 function flipCard(card) {
   ui.cardBack = !ui.cardBack;

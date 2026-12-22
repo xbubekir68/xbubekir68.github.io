@@ -48,6 +48,7 @@ Aufgebaut wie bei Goodnotes:
 - **Werkzeugzeile:** links Seitenleiste ein/aus, Suchen, Frag xbu und Gestalten (öffnen und schließen die rechte Leiste), in der Mitte Lasso, Stift, Textmarker, Radierer, Textfeld, Klebeband und Laserpointer, rechts Seite hinzufügen, Exportieren und Mehr.
 - **Schwebende Leisten über der Seite:** Rückgängig/Wiederholen links, in der Mitte die Optionen des Werkzeugs (Einstellungen, drei Stärken, fünf Farben), unten rechts Seite und Zoom. Wie bei Goodnotes: die gewählte Stärke noch einmal antippen öffnet einen Regler, die gewählte Farbe noch einmal antippen eine Palette mit eigener Farbe. Stärken und Farben merkt sich jedes Werkzeug.
 - **Gestalten** (rechte Leiste) hat drei Gruppen: was xbu macht, diese Seite (Lernbuch oder Lernzettel, Papier, Merke-Kasten, Abfrage) und das Notizbuch. Was es schon an einem festen Platz gibt, steht dort nicht noch einmal: Seite hinzufügen und Exportieren oben rechts, „Seite löschen“ und „Markdown einfügen“ unter Mehr, Importieren am Plus neben den Tabs.
+- **Frag xbu** (rechte Leiste) ist genauso aufgebaut: oben die Frage und die Antworten zu diesem Notizbuch, darunter „Lernen mit xbu“ (Mindmap, Quiz, Audio-Zusammenfassung mit Player), dann die Karteikarten.
 - Am Handy wandern Suchen, Gestalten, Seite hinzufügen und Exportieren ins Mehr-Menü. Wird es zu eng, lassen sich die Werkzeuge in der Mitte seitlich schieben.
 
 - **Dokumente:** Ordner und Notizbücher als Raster mit Cover, Name und Datum der letzten Änderung. Ordner lassen sich ineinander schachteln, der Pfad steht über dem Titel.
@@ -113,7 +114,7 @@ Aufgebaut wie bei Goodnotes:
 | `library.js` | Bibliothek: Ordner, Notizbücher, Favoriten, Papierkorb, Wechsel ins Notizbuch |
 | `lib.js` | Reine Helfer: Formerkennung, Lasso, `.pptx` lesen, Seite als Markdown. Test: `node xnotes/lib.test.mjs` |
 | `xbu.js` | KI: Quellen, gestalten, verbessern, fragen, Mindmap, Quiz, Audio-Zusammenfassung |
-| `tests/*.browser.mjs` | Browser-Tests (WebKit) mit nachgestelltem Gemini: `quellen` (Quellen, Frag xbu), `studio` (Mindmap, Quiz), `audio` (Audio-Zusammenfassung), `stift` (Stifte, Stärken, Farben, Radierer). Ohne KI: `seiten` (Suche, Seite löschen, Gestalten, Leiste am Handy), `abgleich` (Cloud-Sync mit nachgestellter Tabelle), `offline` (Start ohne Netz, mit eigenem Server). Aufruf steht oben in den Dateien |
+| `tests/*.browser.mjs` | Browser-Tests (WebKit) mit nachgestelltem Gemini: `quellen` (Quellen, Frag xbu), `studio` (Mindmap, Quiz), `audio` (Audio-Zusammenfassung), `stift` (Stifte, Stärken, Farben, Radierer). Ohne KI: `seiten` (Suche, Seite löschen, Gestalten, Karteikarten, Leiste am Handy), `abgleich` (Cloud-Sync mit nachgestellter Tabelle), `offline` (Start ohne Netz, mit eigenem Server). Aufruf steht oben in den Dateien |
 | `konto.js` | Anmeldung, Startseite, Cloud-Sync. Startet die App. |
 | `start.js` | Probierseite und Vorführung auf der Startseite |
 | `update.js` | Update-Hinweis: fragt nach einer neuen `index.html`; meldet `sw.js` an |

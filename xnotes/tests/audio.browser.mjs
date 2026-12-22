@@ -50,7 +50,7 @@ assert.deepEqual(tts.contents[0].parts, [
   { text: 'Hallo! Heute geht es um Kompression.', speechMetadata: { speaker: 'Mia', style: 'fröhlich' } },
   { text: 'Was heißt verlustfrei, x?', speechMetadata: { speaker: 'Ben' } },
   { text: 'Fremder Sprecher wird Mia.', speechMetadata: { speaker: 'Mia' } }]);
-assert.match(await page.textContent('#audioMeta'), /^Kompression zum Hören · erstellt am \d/);
+assert.match(await page.textContent('#audioMeta'), /^Kompression zum Hören · \d/);
 assert.equal(await page.getAttribute('#audioDl', 'download'), 'Kompression zum Hören.wav');
 assert.equal(await page.$$eval('#audioText p', ps => ps.length), 3);
 // WebKit von Playwright unter Windows spielt keinen Ton ab: geprüft wird die Datei hinter dem Player

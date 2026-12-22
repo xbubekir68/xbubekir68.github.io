@@ -163,6 +163,18 @@ assert.equal(await page.inputValue('#pasteText'), 'Mein Text', 'eigener Text wir
 await page.fill('#pasteText', '');
 await page.screenshot({ path: OUT + '/markdown.png' });
 await page.click('#pasteDlg [value="cancel"]'); await page.waitForSelector('#pasteDlg:not([open])', { state: 'attached' });
+
+/* Karteikarten: nur eine Seite ist zu sehen, blättern ab zwei Karten */
+const box = t => ({ id: 'k' + t, type: 'callout', title: 'Merke', text: 'Antwort ' + t });
+await page.evaluate(b => { nb().pages[0].blocks.push(b); renderBook(); showPanel('verstehen'); }, box(1));
+assert.deepEqual([await page.isVisible('.fc-front'), await page.isVisible('.fc-back'), await page.locator('.card-nav').count()], [true, false, 0]);
+await page.click('#flip'); await page.waitForSelector('.fc-front', { state: 'hidden' });
+assert.equal(await page.innerText('.fc-back > span'), 'Antwort 1');
+await page.evaluate(b => { nb().pages[0].blocks.push(b); renderBook(); }, box(2));
+await page.click('[data-card="1"]');
+assert.match(await page.innerText('.card-nav'), /2 \/ 2/);
+assert.ok(await page.isHidden('.fc-back'), 'die nächste Karte beginnt mit der Frage');
+
 await page.evaluate(() => showPanel(''));
 await page.click('[data-tool="pen"]');
 

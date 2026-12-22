@@ -68,7 +68,7 @@ const hasContent = n => n.sources.length > 0 || n.pages.some(p => p.blocks.lengt
 // Knopf zeigt, was xbu gerade tut, und ist so lange gesperrt; Fehler erscheinen als Hinweis
 async function busyBtn(btn, label, run) {
   if (btn.disabled) return;
-  const s = $('strong', btn), old = s.textContent;
+  const s = $('b', btn), old = s.textContent;
   btn.disabled = true; s.textContent = label;
   try { await run(t => { s.textContent = t; }); }
   catch (e) { if (e.message) toast(e.message, true); }
@@ -295,10 +295,13 @@ function refLinks(html, pages, srcs) {
       : `<button class="pref" type="button" data-goto="${esc(x.id)}">S. ${k}</button>`;
   }).join(' '));
 }
+// Antworten gehören zu ihrem Notizbuch: „S. 2“ führt sonst ins Leere
+function renderAnswers() { for (const a of $('#askOut').children) a.hidden = a.dataset.nb !== nb().id; }
 async function askNotebook(q) {
   const n = nb(), out = $('#askOut'), go = $('#askGo');
   const item = document.createElement('div');
   item.className = 'answer';
+  item.dataset.nb = n.id;
   item.innerHTML = `<p class="q">${esc(q)}</p><p class="a muted wait">xbu liest dein Notizbuch …</p>`;
   out.prepend(item);
   rise(item, 300);
@@ -455,7 +458,7 @@ async function renderAudio(force) {
   el.src = URL.createObjectURL(new Blob([rec.wav], { type: 'audio/wav' }));
   $('#audioDl').href = el.src;
   $('#audioDl').download = rec.title + '.wav';
-  $('#audioMeta').textContent = `${rec.title} · erstellt am ${new Date(rec.created).toLocaleDateString('de-DE')}`;
+  $('#audioMeta').textContent = `${rec.title} · ${new Date(rec.created).toLocaleDateString('de-DE')}`;
   $('#audioText').innerHTML = rec.turns.map(d => `<p><b>${esc(d.s)}</b> ${esc(d.t)}</p>`).join('');
 }
 

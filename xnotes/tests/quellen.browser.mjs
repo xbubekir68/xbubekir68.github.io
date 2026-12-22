@@ -88,6 +88,7 @@ await page.waitForFunction(() => !$('#xbuDlg').open);
 
 // 7. Frag xbu: Quellen gehen mit, [Q1] wird zum Link auf die Quelle, [S. 1, Q1] zu zwei Links, [Q9] bleibt Text
 await page.evaluate(() => showPanel('verstehen'));
+assert.ok(await page.isVisible('.ask-hint'));
 await page.fill('#askIn', 'Ist Huffman verlustfrei?');
 await page.press('#askIn', 'Enter');
 await page.waitForSelector('#askOut .a:not(.wait) .pref');
@@ -98,6 +99,13 @@ const refs = await page.$$eval('#askOut .pref', els => els.map(e => [e.textConte
 assert.deepEqual(refs, [['Skript Kapitel 4', 'src'], ['S. 1', 'page'], ['Skript Kapitel 4', 'src']]);
 assert.match(await page.textContent('#askOut .a'), /\[Q9\]/);
 await page.screenshot({ path: OUT + '/frag-xbu.png' });
+assert.ok(await page.isHidden('.ask-hint'), 'nach der ersten Antwort ist der Hinweis weg');
+// Antworten bleiben bei ihrem Notizbuch
+const home = await page.evaluate(() => { const id = nb().id; store.notebooks.push(normNotebook({ id: 'anderes', title: 'Anderes', pages: [{ id: 'a1', title: 'Leer', blocks: [] }] })); openNotebook('anderes'); showPanel('verstehen'); return id; });
+assert.deepEqual([await page.isHidden('#askOut .answer'), await page.isVisible('.ask-hint')], [true, true]);
+assert.match(await page.innerText('#cards'), /Merke-Kästen fügst du unter „Gestalten“ ein/);
+await page.evaluate(id => { openNotebook(id); store.notebooks = store.notebooks.filter(n => n.id !== 'anderes'); showPanel('verstehen'); }, home);
+assert.ok(await page.isVisible('#askOut .answer'));
 await page.click('#askOut .pref[data-src]');
 await page.waitForSelector('#srcDlg[open]');
 assert.equal(await page.textContent('#srcTitle'), 'Skript Kapitel 4');
