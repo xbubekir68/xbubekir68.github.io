@@ -17,39 +17,32 @@
   <link rel="stylesheet" href="./app.css?v=31">
   <style id="splash-css">
   /* ===== XNOTES LADEBILDSCHIRM =====
-     Der Stift schreibt das Logo: das violette x von xbu leuchtet auf, eine Stiftspitze schreibt „notes“,
-     darunter wird eine Heftlinie gezogen, auf der ein Lichtpunkt läuft, solange xnotes lädt.
+     Das violette x von xbu erscheint allein in der Mitte, gleitet nach links und gibt dabei „notes“ frei.
+     Beim Ausblenden kommt das Logo leicht näher, darunter steigt die Startseite auf.
+     Ein Ladestrich erscheint nur, wenn das Laden länger als die Animation dauert.
      Nur transform und opacity bewegen sich: Das läuft auch flüssig, während die App im Hintergrund noch lädt.
-     Das Logo ist ein Bild (brand/wortmarke.webp, 718 × 259): das x endet bei 24,8 %, „notes“ bei 95,5 %.
-     „notes“ steht von Anfang an da und wird von einem Streifen in Hintergrundfarbe freigegeben, der nach rechts gleitet. */
+     Das Logo ist ein Bild (brand/wortmarke.webp, 718 × 259): Mitte des x bei 16,2 %, „notes“ endet bei 95,5 %, dazwischen eine Kante so schräg wie die Schrift. */
   html,body{background:#1e1d22}
   /* ragt an jeder Seite 120px über den Bildschirm hinaus: Beim Öffnen und Vergrößern des Fensters (Stage Manager) ist die Seite kurz kleiner als das Fenster, darunter blitzte Weiß durch */
   #xsplash{position:fixed;inset:-120px;padding:120px;z-index:9999;display:grid;place-items:center;overflow:hidden;background:#1e1d22;transition:opacity .45s ease,visibility 0s linear .45s;animation:xs-gone 0s 9s forwards}
   #xsplash.out{opacity:0;visibility:hidden;pointer-events:none}
-  #xsplash.out .xs-logo{transform:scale(.96)}
-  .xs-logo{position:relative;width:min(64vw,300px);aspect-ratio:718/259;transition:transform .45s cubic-bezier(.3,.6,.2,1)}
-  .xs-x,.xs-glow,.xs-notes{position:absolute;inset:0;background:url(brand/wortmarke.webp) 0 0/100% 100% no-repeat}
-  .xs-x,.xs-glow{clip-path:inset(0 75.2% 0 0)}
-  .xs-x{animation:xs-x .5s cubic-bezier(.16,1,.3,1) both;will-change:transform,opacity}
-  .xs-glow{filter:blur(7px) brightness(1.3);opacity:0;animation:xs-glow 1.6s ease-in-out .5s infinite alternate;will-change:opacity}
-  .xs-notes{clip-path:inset(0 4.5% 0 24.8%)}
-  .xs-cover{position:absolute;left:24.8%;top:-4%;bottom:14%;width:70.7%;background:#1e1d22;animation:xs-write .95s cubic-bezier(.45,.05,.35,1) .38s both;will-change:transform}
-  .xs-cover::after{content:"";position:absolute;left:100%;top:0;bottom:0;width:200%;background:#1e1d22}
-  .xs-track{position:absolute;left:24.8%;width:70.7%;top:36%;bottom:20%;container-type:size;pointer-events:none}
-  .xs-run{position:absolute;left:0;top:0;width:0;height:100%;animation:xs-run .95s cubic-bezier(.45,.05,.35,1) .38s both;will-change:transform}
-  .xs-tip{position:absolute;left:-4px;top:-4px;width:8px;height:8px;border-radius:50%;background:#c4a5ff;box-shadow:0 0 10px 3px rgba(139,92,246,.75);animation:xs-bob .19s ease-in-out .38s 5 alternate both,xs-lift .25s ease-out 1.3s both;will-change:transform,opacity}
-  .xs-line{position:absolute;left:6%;right:4.5%;top:90%;height:2px;border-radius:2px;background:rgba(255,255,255,.12);overflow:hidden;transform-origin:0 50%;animation:xs-line .45s cubic-bezier(.2,.8,.2,1) 1.2s both}
-  .xs-line i{position:absolute;inset:0 auto 0 0;width:26%;border-radius:2px;background:linear-gradient(90deg,transparent,#a78bfa,transparent);animation:xs-load 1.3s cubic-bezier(.65,0,.35,1) 1.6s infinite alternate both;will-change:transform}
-  @keyframes xs-x{from{opacity:0;transform:scale(.8)}}
-  @keyframes xs-glow{from{opacity:0}to{opacity:.55}}
-  @keyframes xs-write{from{transform:translateX(0)}to{transform:translateX(100%)}}
-  @keyframes xs-run{from{transform:translateX(0)}to{transform:translateX(100cqw)}}
-  @keyframes xs-bob{from{transform:translateY(64cqh)}to{transform:translateY(8cqh)}}
-  @keyframes xs-lift{from{opacity:1}to{opacity:0;transform:translateY(-6cqh) scale(.4)}}
-  @keyframes xs-line{from{opacity:0;transform:scaleX(0)}}
-  @keyframes xs-load{from{transform:translateX(-100%)}to{transform:translateX(385%)}}
+  #xsplash.out .xs-logo{transform:scale(1.08)}
+  #xsplash:not(.out)~.start *{animation-play-state:paused} /* die Startseite steigt erst auf, wenn man sie sieht */
+  .xs-logo{position:relative;width:min(64vw,300px);aspect-ratio:718/259;transform-origin:50% 52%;transition:transform .45s cubic-bezier(.3,0,.2,1)}
+  .xs-move{position:absolute;inset:0;transform-origin:16.2% 52%;animation:xs-move .8s cubic-bezier(.7,0,.15,1) .55s backwards;will-change:transform}
+  .xs-x,.xs-notes i{position:absolute;inset:0;background:url(brand/wortmarke.webp) 0 0/100% 100% no-repeat}
+  .xs-x{clip-path:polygon(0 0,29.3% 0,21.6% 100%,0 100%);transform-origin:16.2% 52%;animation:xs-x .55s cubic-bezier(.16,1,.3,1) backwards;will-change:transform,opacity}
+  .xs-notes{position:absolute;inset:0;clip-path:polygon(29.3% 0,95.5% 0,95.5% 100%,21.6% 100%)}
+  .xs-notes i{animation:xs-notes .8s cubic-bezier(.7,0,.15,1) .55s backwards;will-change:transform}
+  .xs-line{position:absolute;left:50%;top:112%;width:88px;height:2px;margin-left:-44px;border-radius:2px;background:rgba(255,255,255,.12);overflow:hidden;animation:xs-fade .4s ease 2s backwards}
+  .xs-line i{position:absolute;inset:0 auto 0 0;width:40%;border-radius:2px;background:#a78bfa;animation:xs-load 1.1s cubic-bezier(.65,0,.35,1) 2s infinite backwards;will-change:transform}
+  @keyframes xs-x{from{opacity:0;transform:scale(.7)}}
+  @keyframes xs-move{from{transform:translateX(33.8%) scale(1.35)}}
+  @keyframes xs-notes{from{opacity:0;transform:translateX(-72%)}}
+  @keyframes xs-fade{from{opacity:0}}
+  @keyframes xs-load{from{transform:translateX(-100%)}to{transform:translateX(250%)}}
   @keyframes xs-gone{to{opacity:0;visibility:hidden;pointer-events:none}}
-  @media (prefers-reduced-motion:reduce){.xs-x,.xs-glow,.xs-run,.xs-line,.xs-line i{animation:none}.xs-cover,.xs-tip{display:none}.xs-line i{left:37%}}
+  @media (prefers-reduced-motion:reduce){.xs-move,.xs-x,.xs-notes i,.xs-line i{animation:none}.xs-line i{left:30%}.xs-logo{transition:none}#xsplash.out .xs-logo{transform:none}}
   /* ===== ENDE LADEBILDSCHIRM ===== */
   </style>
   <link rel="modulepreload" href="../xbubekir/vendor/temml.js"><!-- Formeln: lädt gleich mit, damit sie schnell erscheinen -->
@@ -57,17 +50,18 @@
 <body class="t-pen">
   <div id="xsplash" role="status" aria-live="polite">
     <div class="xs-logo" aria-hidden="true">
-      <span class="xs-glow"></span><span class="xs-x"></span><span class="xs-notes"></span><span class="xs-cover"></span>
-      <span class="xs-track"><span class="xs-run"><span class="xs-tip"></span></span></span>
+      <span class="xs-move"><span class="xs-notes"><i></i></span><span class="xs-x"></span></span>
       <span class="xs-line"><i></i></span>
     </div>
     <span class="sr">xnotes wird geladen …</span>
   </div>
   <noscript><style>#xsplash{display:none}</style></noscript>
   <script>
-  /* Ladebildschirm: mindestens 1,6 s (die Schreibbewegung läuft einmal ganz), höchstens 8 s. konto.js ruft xnSplash.hide() nach dem ersten Zeichnen. */
+  /* Ladebildschirm: mindestens 1,6 s (die Animation läuft einmal ganz), höchstens 8 s. konto.js ruft xnSplash.hide() nach dem ersten Zeichnen. */
   window.xnSplash = (() => {
-    const el = document.getElementById('xsplash'), t0 = performance.now(), MIN = 1600;
+    const el = document.getElementById('xsplash'), MIN = 1600;
+    let t0 = performance.now();
+    requestAnimationFrame(() => { t0 = performance.now(); }); // ab dem ersten Bild zählen, sonst schneidet ein langsamer Start die Animation ab
     let done, out = false;
     const ready = new Promise(ok => { done = ok; });
     const hide = () => {

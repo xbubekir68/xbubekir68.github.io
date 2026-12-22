@@ -16,10 +16,10 @@ Lern- und Notizen-App, powered by xbu: Aus deinem Material werden gestaltete Ler
 
 ## Ladebildschirm
 
-Beim Öffnen schreibt ein Stift das Logo, passend zu den Ladebildern von xbu und Mufradaat: Das violette x von xbu leuchtet auf, eine leuchtende Stiftspitze schreibt „notes“, darunter entsteht eine Heftlinie, auf der ein Lichtpunkt läuft, solange xnotes noch lädt.
+Beim Öffnen erscheint das violette x von xbu allein in der Mitte, gleitet nach links und gibt dabei „notes“ frei. Beim Ausblenden kommt das Logo leicht näher, darunter steigt die Startseite auf. Ein Ladestrich erscheint erst nach 2 s, also nur bei langsamem Laden.
 
-- Steht sofort da (CSS und Markup direkt in `index.html`), mindestens 1,6 s, damit die Schreibbewegung einmal ganz läuft. `konto.js` blendet ihn nach dem ersten Zeichnen aus (`xnSplash.hide()`), spätestens nach 8 s geht er von selbst, auch wenn ein Skript hängt.
-- Das Logo ist `brand/wortmarke.webp`, zweimal übereinander und verschieden zugeschnitten: das x endet bei 24,8 % der Breite, „notes“ bei 95 %.
+- Steht sofort da (CSS und Markup direkt in `index.html`), mindestens 1,6 s, damit die Animation einmal ganz läuft. `konto.js` blendet ihn nach dem ersten Zeichnen aus (`xnSplash.hide()`), spätestens nach 8 s geht er von selbst, auch wenn ein Skript hängt.
+- Das Logo ist `brand/wortmarke.webp`, zweimal übereinander und verschieden zugeschnitten: getrennt an einer Kante, die so schräg ist wie die Schrift.
 - Die Vorführung der Startseite beginnt erst danach (`xnSplash.done`).
 - Bei „Bewegung reduzieren“ steht das Logo ruhig da.
 
