@@ -723,6 +723,7 @@ a.chip { display: inline-flex; align-items: center; color: var(--ink); text-deco
 .tx-edit { position: absolute; z-index: 3; margin: 0; padding: 2px 4px; border: 1.5px dashed #7c3aed; border-radius: 6px; background: rgba(255,255,255,.94); font-family: var(--sans); line-height: 1.35; resize: none; overflow: hidden; outline: 0; color-scheme: light; transform: translate(-5.5px, -3.5px); -webkit-user-select: text; user-select: text; }
 .sel { position: absolute; border: 1.5px dashed #7c3aed; border-radius: 6px; background: rgba(124,58,237,.06); pointer-events: none; }
 .sel-bar { position: absolute; z-index: 4; display: flex; gap: 2px; padding: 3px; background: #34333a; border: 1px solid rgba(255,255,255,.13); border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,.35); }
+.sel-bar { max-width: calc(100% - 8px); flex-wrap: wrap; }
 .sel-bar button { padding: 7px 10px; border: 0; border-radius: 9px; background: none; color: #ededf0; font-size: 13px; white-space: nowrap; }
 .sel-bar button:hover { background: rgba(255,255,255,.08); }
 .ink .lasso { fill: rgba(124,58,237,.08); stroke: #7c3aed; stroke-width: 1.5; stroke-dasharray: 5 4; }

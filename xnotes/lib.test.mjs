@@ -12,6 +12,18 @@ assert.equal(L.recognize(jitter(along([[10, 10], [210, 10], [210, 120], [10, 120
 assert.equal(L.recognize(jitter(along([[100, 10], [190, 160], [10, 160], [98, 14]])))?.kind, 'triangle');
 assert.equal(L.recognize(jitter(circle, 1.5))?.kind, 'ellipse');
 assert.equal(L.recognize(jitter(along([[10, 10], [100, 80], [200, 10], [300, 90]]))), null); // Zickzack ist keine Form
+// Gekritzel: waagrecht, senkrecht und schräg; Schrift, Zickzack und Schraffur mit Abstand nicht
+const zig = (n, step, amp, turn = 0) => { const c = Math.cos(turn), s = Math.sin(turn); return along(Array.from({ length: n }, (_, i) => { const x = i * step, y = i % 2 ? amp : 0; return [200 + x * c - y * s, 200 + x * s + y * c]; }), 12); };
+for (const turn of [0, .6, Math.PI / 2]) assert.ok(L.scribble(jitter(zig(9, 7, 40, turn))), 'Gekritzel ' + turn);
+assert.equal(L.scribble(zig(5, 7, 40)), null); // ein „w“
+assert.equal(L.scribble(zig(9, 40, 40)), null); // weites Zickzack
+assert.equal(L.scribble(zig(9, 1, 6)), null); // winzig: ein ausgemalter Punkt
+assert.equal(L.scribble(jitter(circle, 1.5)), null);
+assert.equal(L.scribble(along([[0, 0], [400, 6]], 60)), null);
+const flat = L.scribble(along([[0, 0], [100, 1], [0, 2], [100, 3], [0, 4], [100, 5], [0, 6]], 12));
+assert.ok(L.inPoly([50, 3], flat) && L.inPoly([50, 8], flat) && !L.inPoly([50, 14], flat));
+assert.ok(L.isLoop(jitter(circle, 1.5)) && L.isLoop(along([[10, 10], [210, 10], [210, 120], [10, 120], [12, 14]])));
+assert.ok(!L.isLoop(along([[10, 10], [200, 12], [12, 14]])) && !L.isLoop(circle.slice(0, Math.floor(circle.length / 2)))); // hin und zurück, halber Kreis
 assert.equal(L.recognize([[0, 0], [3, 3], [5, 5], [6, 6], [7, 7], [8, 8]]), null); // zu klein
 
 // Lasso

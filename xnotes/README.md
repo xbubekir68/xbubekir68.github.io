@@ -88,6 +88,9 @@ Aufgebaut wie bei Goodnotes:
   - **Laserpointer**
   - Farben, Rückgängig und Wiederholen, Zoom. Auch eine gelöschte Seite kommt mit Rückgängig samt Handschrift zurück, bis du neu lädst oder das Notizbuch wechselst
 - **Formerkennung:** Am Ende des Strichs kurz halten. Linie, Dreieck, Rechteck, Viereck und Ellipse werden gerade gezogen. Lässt sich im Menü am Stifttyp ausschalten.
+- **Stiftgesten** wie bei Goodnotes, ohne das Werkzeug zu wechseln. Beide lassen sich im Menü am Stifttyp ausschalten:
+  - **Kritzeln löscht:** Mit dem Stift dicht über Geschriebenes hin und her fahren (mindestens sechs Züge). Weg ist, was zur Hälfte darunter liegt. Textmarker und Klebeband bleiben. Liegt nichts darunter, bleibt das Gekritzel stehen.
+  - **Einkreisen und halten wählt aus** wie das Lasso. Danach ziehen, umfärben, kopieren oder löschen; „Als Kreis“ macht doch einen Kreis daraus. Eckige Rahmen bleiben Formen.
 - **Apple Pencil:** Stift und Maus zeichnen, Finger scrollen. Das lässt sich umschalten.
 - **Abfrage** (Schalter unter Gestalten): legt Klebeband über alle markierten Fachbegriffe einer Seite und nimmt es wieder weg.
 - **Suchen** im Notizbuch findet Titel, Inhalte, Textfelder und Quellen und springt zur Stelle. Handschrift findet sie nicht. **Karteikarten** aus den Merke-Kästen (unter Frag xbu).

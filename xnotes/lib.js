@@ -151,6 +151,39 @@
     return inside;
   }
 
+  /* Gekritzel: dichtes Hin und Her auf der Stelle, mindestens sechs Züge (ein „w“ hat vier). Gibt die zugedeckte Fläche als Vieleck
+     zurück oder null. min: kleinste Länge eines Zugs, pad: halbe Strichbreite plus etwas Luft. */
+  function scribble(P, min = 14, pad = 4) {
+    if (!P || P.length < 12) return null;
+    let sx = 0, sy = 0;
+    for (let i = 1; i < P.length; i++) { const dx = P[i][0] - P[i - 1][0], dy = P[i][1] - P[i - 1][1]; sx += dx * dx - dy * dy; sy += 2 * dx * dy; }
+    const a = Math.atan2(sy, sx) / 2, ux = Math.cos(a), uy = Math.sin(a); // Richtung der Züge
+    const T = P.map(p => p[0] * ux + p[1] * uy), S = P.map(p => p[1] * ux - p[0] * uy);
+    const span = v => v.reduce((m, x) => Math.max(m, x), -Infinity) - v.reduce((m, x) => Math.min(m, x), Infinity), R = span(T);
+    if (R < min) return null;
+    const runs = [];
+    let from = T[0], ext = T[0], dir = 0;
+    for (const t of T) {
+      if (!dir) { if (Math.abs(t - from) > R * .25) { dir = Math.sign(t - from); ext = t; } }
+      else if ((t - ext) * dir > 0) ext = t;
+      else if ((ext - t) * dir > R * .25) { runs.push(Math.abs(ext - from)); from = ext; dir = -dir; ext = t; }
+    }
+    runs.push(Math.abs(ext - from));
+    if (runs.length < 6 || runs.slice().sort((x, y) => x - y)[runs.length >> 1] < R * .5 || span(S) > R * .7 * runs.length) return null;
+    // konvexe Hülle, ringsum um pad größer
+    const Q = P.flatMap(([x, y]) => [[x - pad, y], [x + pad, y], [x, y - pad], [x, y + pad]]).sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+    const half = L => { const h = []; for (const p of L) { while (h.length > 1 && (h.at(-1)[0] - h.at(-2)[0]) * (p[1] - h.at(-2)[1]) <= (h.at(-1)[1] - h.at(-2)[1]) * (p[0] - h.at(-2)[0])) h.pop(); h.push(p); } h.pop(); return h; };
+    return half(Q).concat(half(Q.reverse()));
+  }
+  // Einmal herum: Ende nahe am Anfang, und dazwischen liegt wirklich Fläche
+  function isLoop(P) {
+    if (!P || P.length < 6) return false;
+    const b = box(P), diag = Math.hypot(b.w, b.h);
+    if (diag < 24 || dist(P[0], P[P.length - 1]) > .3 * diag) return false;
+    const area = Math.abs(P.reduce((s, p, i) => { const q = P[(i + 1) % P.length]; return s + p[0] * q[1] - q[0] * p[1]; }, 0)) / 2;
+    return area > .4 * b.w * b.h && area > .03 * diag * diag;
+  }
+
   /* Kleiner ZIP-Leser für Folien (.pptx sind ZIP-Dateien). Entpackt mit DecompressionStream, ohne Bibliothek.
      Gibt eine Funktion zurück, die eine Datei im ZIP als Text liefert, und die Liste der Namen. */
   async function unzip(buf) {
@@ -326,7 +359,7 @@
     return (h >>> 0).toString(36) + s.length.toString(36);
   }
 
-  const api = { recognize, inPoly, unzip, pptxSlides, slidesToMd, uid, plain, defPaper, paperOf, MATH, blockText, replacePage, mdToPages, pageToMd, treeMd, hash, box, rdp, penWidths, strokeOutline, eraseSplit };
+  const api = { recognize, inPoly, scribble, isLoop, unzip, pptxSlides, slidesToMd, uid, plain, defPaper, paperOf, MATH, blockText, replacePage, mdToPages, pageToMd, treeMd, hash, box, rdp, penWidths, strokeOutline, eraseSplit };
   root.XLib = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

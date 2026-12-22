@@ -150,6 +150,8 @@ const ui = {
   eraseWhole: true, eraseMarker: false, eraseBack: false, // Radierer: ganze Striche, nur Textmarker, danach zurück zum Werkzeug davor
   penOnly: true, // Stift und Maus zeichnen, Finger scrollen; umschaltbar
   shapes: true, // Stift am Ende kurz halten: Form wird gerade gezogen
+  circle: true, // etwas einkreisen und halten: wählt es aus wie das Lasso
+  scribble: true, // über Handschrift kritzeln löscht sie
   zoom: 1,
   currentPage: null,
   cardIdx: 0,
@@ -245,8 +247,8 @@ function markDirty() {
 let saveTimer, saveEpoch = 0, savedEpoch = 0, uiTimer;
 const idle = window.requestIdleCallback ? f => requestIdleCallback(f, { timeout: 1500 }) : f => setTimeout(() => f({ timeRemaining: () => 6, didTimeout: false }), 30);
 const uiState = () => {
-  const { penOnly, pen, zoom, shapes, view, sort, pos, side, tabs, tpl, color, marker, colors, markers, widths, wi, sens, tip, straight, eraseWhole, eraseMarker, eraseBack } = ui;
-  return { penOnly, pen, zoom, shapes, view, sort, pos, side, tabs, tpl, color, marker, colors, markers, widths, wi, sens, tip, straight, eraseWhole, eraseMarker, eraseBack };
+  const { penOnly, pen, zoom, shapes, circle, scribble, view, sort, pos, side, tabs, tpl, color, marker, colors, markers, widths, wi, sens, tip, straight, eraseWhole, eraseMarker, eraseBack } = ui;
+  return { penOnly, pen, zoom, shapes, circle, scribble, view, sort, pos, side, tabs, tpl, color, marker, colors, markers, widths, wi, sens, tip, straight, eraseWhole, eraseMarker, eraseBack };
 };
 // Gespeicherte Stifteinstellungen prüfen: ältere Versionen kennen sie noch nicht, kaputte Werte fallen auf den Standard zurück
 function normPenUI() {
@@ -264,7 +266,7 @@ function normPenUI() {
   }
   if (!['fueller', 'kuli', 'pinsel'].includes(ui.pen)) ui.pen = 'fueller';
   ui.sens = unit(ui.sens, .5); ui.tip = unit(ui.tip, .5);
-  for (const k of ['straight', 'eraseWhole', 'eraseMarker', 'eraseBack', 'penOnly', 'shapes']) ui[k] = !!ui[k];
+  for (const k of ['straight', 'eraseWhole', 'eraseMarker', 'eraseBack', 'penOnly', 'shapes', 'circle', 'scribble']) ui[k] = !!ui[k];
   delete ui.size; // frühere Stärke für alle Werkzeuge
 }
 function save(p) {
@@ -595,17 +597,17 @@ function strokeEl(s, absPts, widthPx) {
 }
 
 function renderOverlay(pageEl) { drawInk([pageEl]); }
-// Erst alle Maße lesen, dann alles schreiben, dann die Texte messen: so rechnet der Browser das Layout nur zweimal, egal wie viele Seiten
+// Erst alle Maße lesen, dann alles schreiben: so rechnet der Browser das Layout nur einmal, egal wie viele Seiten
 function drawInk(list) {
   if (!list.length) return;
   const rects = list.map(blockRects);
   const done = list.filter((el, i) => paintOverlay(el, rects[i]));
   for (const el of done) {
-    el._texts = [];
-    for (const d of $('.texts', el).children) el._texts.push({ id: d.dataset.id, x: d.offsetLeft, y: d.offsetTop, w: d.offsetWidth, h: d.offsetHeight });
     if (sel && sel.pid === el.dataset.p) drawSel(el);
   }
 }
+// Lage der Textfelder, jedes Mal frisch gemessen, wenn man die Seite berührt: In Seiten, die der Browser gerade überspringt (content-visibility), misst Safari Nullen
+const textBoxes = el => [...$('.texts', el).children].map(d => ({ id: d.dataset.id, x: d.offsetLeft, y: d.offsetTop, w: d.offsetWidth, h: d.offsetHeight }));
 function paintOverlay(pageEl, rects) {
   const p = pageEl._page || pageById(pageEl.dataset.p); // _page: Seite aus einem Notizbuch, das nicht offen ist (pdf.js)
   if (!p) return false;
@@ -834,8 +836,8 @@ book.addEventListener('pointerdown', e => {
   // Der laufende Strich liegt auf einer eigenen Ebene der Seite: Neu gemalt wird dann nur er, nicht alles darunter
   if (!pageEl.classList.contains('inking')) { $$('.page.inking', book).forEach(x => x.classList.toggle('inking', false)); pageEl.classList.add('inking'); }
   setCurrentPage(pid);
-  if (g.tool === 'lasso' && sel && sel.pid === pid && inBox(sel.box, pt)) g.tool = 'move'; // Auswahl verschieben
-  else if (sel) clearSel();
+  if ((g.tool === 'lasso' || sel?.pen) && sel && sel.pid === pid && inBox(sel.box, pt)) { g.tool = 'move'; sel.keep = null; } // Auswahl verschieben
+  else if (sel) { g.dismiss = sel.pen; clearSel(); }
   if (g.tool === 'eraser') { eraseAt(g, pt); drawEraser(); }
   if (g.tool === 'tape') {
     g.rect = document.createElement('div');
@@ -873,6 +875,7 @@ book.addEventListener('pointermove', e => {
 function liveFrame() {
   if (!g) return;
   g.raf = 0;
+  if (g.circled) return; // die Schleife steht schon da
   if (g.tool === 'pen' || g.tool === 'marker') drawLive();
   else if (g.tool === 'laser') drawLaser();
   else if (g.tool === 'lasso') drawLasso();
@@ -898,6 +901,14 @@ function endGesture(e, cancelled) {
       const t = p.tapes.find(t => t.id === g.tapeHit);
       if (t) { t.open = !t.open; renderOverlay(pageEl); save(p); }
       skip = true; // Aufdecken ist kein Rückgängig-Schritt
+    } else if (g.circled) { // eingekreist und gehalten: wie mit dem Lasso ausgewählt. keep: die Schleife, falls doch ein Kreis gemeint war
+      skip = true;
+      sel = { pid, ...g.circled, dx: 0, dy: 0, pen: true, keep: g.pts, keepW: pageEl.getBoundingClientRect().width };
+      drawSel(pageEl);
+    } else if (isTap && g.dismiss) {
+      skip = true; // der Tipp daneben hebt nur die Auswahl auf
+    } else if (tool === 'pen' && !g.shaped && scribbleOut(p, pageEl, g.pts)) {
+      // weggekritzelt: der Strich selbst kommt nicht auf die Seite
     } else if (tool === 'pen' || tool === 'marker') {
       addStroke(p, pageEl, g.pts, tool);
     } else if (tool === 'tape') {
@@ -920,16 +931,41 @@ function endGesture(e, cancelled) {
   if (back) setTool(toolBefore); // wie „Automatisch abwählen“ bei Goodnotes
 }
 
+/* ---------- Kritzeln löscht: Was zur Hälfte unter dem Gekritzel liegt, ist weg. Textmarker und Klebeband bleiben ---------- */
+let scribbleTold = false;
+function scribbleOut(p, pageEl, pts) {
+  const u = pageEl.getBoundingClientRect().width / pageBase(pageEl), area = ui.scribble && XLib.scribble(pts, 14 * u, 4 * u);
+  if (!area) return false;
+  const covered = P => P.filter(q => XLib.inPoly(q, area)).length >= P.length * .5;
+  const ids = new Set((pageEl._abs || []).filter(s => !s.mk && covered(s.pts)).map(s => s.id));
+  const tids = new Set(textBoxes(pageEl).filter(t => covered([.1, .3, .5, .7, .9].map(k => [t.x + t.w * k, t.y + t.h / 2]))).map(t => t.id));
+  if (!ids.size && !tids.size) return false; // nichts darunter: dann ist es eine Zeichnung
+  p.ink = p.ink.filter(s => !ids.has(s.id));
+  p.texts = p.texts.filter(t => !tids.has(t.id));
+  renderOverlay(pageEl);
+  if (!scribbleTold) { scribbleTold = true; toast('Weggekritzelt.', false, { label: 'Rückgängig', run: undo }); }
+  return true;
+}
+
 /* ---------- Formerkennung: Stift am Ende eines Strichs kurz still halten ---------- */
 function armShape(pt) {
   clearTimeout(g.hold);
   g.armAt = pt;
-  if (!ui.shapes) return;
+  if (!ui.shapes && !ui.circle) return;
   const gs = g;
   g.hold = setTimeout(() => {
     if (g !== gs || gs.pts.length < 6) return;
     const s = XLib.recognize(gs.pts);
-    if (!s) return;
+    // Eine runde Schleife um Geschriebenes wählt aus. Eckige Rahmen bleiben Formen, etwa der Kasten um ein Ergebnis
+    const hit = ui.circle && (!s || s.kind === 'ellipse') && XLib.isLoop(gs.pts) && insideOf(gs.pageEl, gs.pts);
+    if (hit && (hit.ids.size || hit.tids.size)) {
+      if (s) gs.pts = s.pts;
+      gs.shaped = true; gs.circled = hit; gs.pred = [];
+      drawLasso();
+      if (navigator.vibrate) navigator.vibrate(8);
+      return;
+    }
+    if (!s || !ui.shapes) return;
     gs.pts = s.pts; gs.shaped = true;
     gs.pred = []; gs.dh = null; // der Pfad beginnt neu mit der Form
     drawLive();
@@ -967,7 +1003,7 @@ function fadeLaser(pageEl) {
 /* ---------- Textfeld: Antippen setzt oder öffnet Text, er hängt wie Striche an einem Block ---------- */
 let editing = null; // { pageEl, pid, id, ta, before }
 function textAt(pageEl, x, y) {
-  const t = (pageEl._texts || []).find(t => x >= t.x - 4 && x <= t.x + t.w + 4 && y >= t.y - 4 && y <= t.y + t.h + 4);
+  const t = textBoxes(pageEl).find(t => x >= t.x - 4 && x <= t.x + t.w + 4 && y >= t.y - 4 && y <= t.y + t.h + 4);
   return t ? t.id : null;
 }
 function editText(pageEl, p, [x, y]) {
@@ -1025,21 +1061,26 @@ function drawLasso() {
   el.setAttribute('class', 'lasso');
   $('.lv', g.pageEl).replaceChildren(el);
 }
-function selectIn(pageEl, p, poly) {
-  if (poly.length < 3) return;
+// Was in einer Schleife liegt: Striche zu mehr als der Hälfte, Texte mit ihrer Mitte
+function insideOf(pageEl, poly) {
   const ids = new Set(), tids = new Set();
   for (const s of pageEl._abs || []) {
     const inside = s.pts.filter(pt => XLib.inPoly(pt, poly)).length;
     if (inside >= s.pts.length * 0.6) ids.add(s.id);
   }
-  for (const t of pageEl._texts || []) if (XLib.inPoly([t.x + t.w / 2, t.y + t.h / 2], poly)) tids.add(t.id);
+  for (const t of textBoxes(pageEl)) if (XLib.inPoly([t.x + t.w / 2, t.y + t.h / 2], poly)) tids.add(t.id);
+  return { ids, tids };
+}
+function selectIn(pageEl, p, poly) {
+  if (poly.length < 3) return;
+  const { ids, tids } = insideOf(pageEl, poly);
   if (!ids.size && !tids.size) { toast('Nichts eingekreist. Kreise Striche oder Text ganz ein.'); return; }
   sel = { pid: p.id, ids, tids, dx: 0, dy: 0 };
   drawSel(pageEl);
 }
 function selBox(pageEl) {
   const pts = (pageEl._abs || []).filter(s => sel.ids.has(s.id)).flatMap(s => s.pts);
-  for (const t of pageEl._texts || []) if (sel.tids.has(t.id)) pts.push([t.x, t.y], [t.x + t.w, t.y + t.h]);
+  for (const t of textBoxes(pageEl)) if (sel.tids.has(t.id)) pts.push([t.x, t.y], [t.x + t.w, t.y + t.h]);
   if (!pts.length) return null;
   const b = bbox(pts), pad = 8;
   return { x: b.x - pad, y: b.y - pad, w: b.w + pad * 2, h: b.h + pad * 2 };
@@ -1053,9 +1094,10 @@ function drawSel(pageEl) {
   Object.assign(d.style, { left: sel.box.x + 'px', top: sel.box.y + 'px', width: sel.box.w + 'px', height: sel.box.h + 'px' });
   const bar = document.createElement('div');
   bar.className = 'sel-bar';
-  bar.innerHTML = '<button type="button" data-sel="color">Farbe übernehmen</button><button type="button" data-sel="copy">Kopie</button><button type="button" data-sel="del">Löschen</button>';
-  Object.assign(bar.style, { left: sel.box.x + 'px', top: Math.max(4, sel.box.y - 44) + 'px' });
+  bar.innerHTML = '<button type="button" data-sel="color">Farbe übernehmen</button><button type="button" data-sel="copy">Kopie</button><button type="button" data-sel="del">Löschen</button>' + (sel.keep ? '<button type="button" data-sel="keep">Als Kreis</button>' : '');
+  Object.assign(bar.style, { left: Math.max(4, sel.box.x) + 'px' });
   pageEl.append(d, bar);
+  bar.style.top = Math.max(4, sel.box.y - bar.offsetHeight - 4) + 'px';
   pageEl.classList.add('hot');
   const maxL = pageEl.clientWidth - bar.offsetWidth - 4; // die Leiste bleibt auf der Seite
   if (sel.box.x > maxL) bar.style.left = Math.max(4, maxL) + 'px';
@@ -1099,8 +1141,13 @@ function dropSel(pageEl, p) {
 function selAction(kind) {
   const pageEl = sel && $(`.page[data-p="${CSS.escape(sel.pid)}"]`, book), p = sel && pageById(sel.pid);
   if (!pageEl || !p) return;
-  const before = snapshot(p.id);
-  if (kind === 'del') {
+  const before = snapshot(p.id), keep = sel.keep;
+  sel.keep = null;
+  if (kind === 'keep') { // doch ein Kreis: als Strich auf die Seite
+    const k = pageEl.getBoundingClientRect().width / sel.keepW;
+    clearSel();
+    addStroke(p, pageEl, keep.map(([x, y, pr]) => [x * k, y * k, pr]), 'pen');
+  } else if (kind === 'del') {
     p.ink = p.ink.filter(s => !sel.ids.has(s.id));
     p.texts = p.texts.filter(t => !sel.tids.has(t.id));
     clearSel();
@@ -1368,6 +1415,7 @@ function scrollToPage(pid, blockId, textId) {
   closePages();
   if (textId) renderOverlay(el); // Textfelder weit entfernter Seiten sind noch nicht gezeichnet
   const target = (textId && $(`.tx[data-id="${CSS.escape(textId)}"]`, el)) || (blockId && $(`.blk[data-b="${CSS.escape(blockId)}"]`, el)) || el;
+  void target.offsetWidth; // Safari springt sonst nicht zu einem Textfeld, das eben erst in eine übersprungene Seite kam
   target.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: target === el ? 'start' : 'center' });
   if (target !== el) { target.classList.remove('flash'); void target.offsetWidth; target.classList.add('flash'); }
   setCurrentPage(pid);
@@ -1512,7 +1560,7 @@ const renderSwatches = renderSubbar;
 function syncPanel() { // die Leiste „Schreiben“
   $$('[data-pen]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.pen === ui.pen)));
   $('#penOnly').checked = ui.penOnly;
-  $('#shapesOn').checked = ui.shapes;
+  for (const k of ['shapes', 'circle', 'scribble']) $(`#${k}On`).checked = ui[k];
 }
 function syncPenSettings() { syncPanel(); renderSubbar(); }
 
@@ -1570,6 +1618,8 @@ function showToolMenu() {
     ui.pen === 'fueller' && { label: 'Druckempfindlichkeit', range: [0, 1, .05], value: ui.sens, fmt: pct, run: v => { set('sens', v); prev(); } },
     { sep: true },
     { label: 'Formen: zeichnen und halten', ...flip('shapes') },
+    { label: 'Einkreisen und halten wählt aus', ...flip('circle') },
+    { label: 'Kritzeln löscht', ...flip('scribble') },
     { label: 'Nur Apple Pencil zeichnet', ...flip('penOnly') },
     { sep: true },
     { label: 'Stift und Werkzeuge erklärt …', run: () => showPanel('schreiben') }
@@ -1803,7 +1853,7 @@ document.addEventListener('keydown', e => {
     if ((e.key === 'Delete' || e.key === 'Backspace') && sel) { e.preventDefault(); selAction('del'); }
   }
 });
-$('#shapesOn').onchange = e => { ui.shapes = e.target.checked; saveUI(); };
+for (const k of ['shapes', 'circle', 'scribble']) $(`#${k}On`).onchange = e => { ui[k] = e.target.checked; saveUI(); };
 $('#paperBtn').onclick = () => { closeDrawers(); openNbDlg('page', nb()); };
 $('#nbMenuBtn').onclick = e => itemMenu('nb:' + store.current, e.currentTarget, null, true); // library.js, dasselbe Menü wie am Namen im Tab
 

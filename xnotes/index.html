@@ -14,7 +14,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/favicon-64.png" type="image/png">
   <link rel="apple-touch-icon" href="icons/icon-180.png">
-  <link rel="stylesheet" href="./app.css?v=29">
+  <link rel="stylesheet" href="./app.css?v=30">
   <style id="splash-css">
   /* ===== XNOTES LADEBILDSCHIRM =====
      Der Stift schreibt das Logo: das violette x von xbu leuchtet auf, eine Stiftspitze schreibt „notes“,
@@ -361,6 +361,8 @@
         </div>
         <label class="toggle"><input type="checkbox" id="penOnly"> Nur Apple Pencil zeichnet, Finger scrollen</label>
         <label class="toggle"><input type="checkbox" id="shapesOn"> Formen erkennen: Stift am Ende kurz halten</label>
+        <label class="toggle"><input type="checkbox" id="circleOn"> Einkreisen und kurz halten wählt aus</label>
+        <label class="toggle"><input type="checkbox" id="scribbleOn"> Über Handschrift kritzeln löscht sie</label>
         <ul class="help">
           <li><b>Lasso</b> kreist Striche und Text ein. Dann verschieben, umfärben, kopieren oder löschen.</li>
           <li><b>Textfeld</b>: Antippen setzt Text, antippen öffnet ihn wieder.</li>
@@ -613,8 +615,8 @@
   <div class="upd" id="upd" role="status" hidden><span>Update verfügbar</span><button type="button" id="bUpd">Neu starten</button></div>
 
   <script src="./sample.js?v=5"></script>
-  <script src="./lib.js?v=8"></script>
-  <script src="./app.js?v=24"></script>
+  <script src="./lib.js?v=9"></script>
+  <script src="./app.js?v=25"></script>
   <script src="./library.js?v=15"></script>
   <script src="./seiten.js?v=2"></script>
   <script src="./pdf.js?v=1"></script>
