@@ -70,6 +70,34 @@ assert.ok(await page.evaluate(() => { const d = $('#connDlg'); return d.scrollWi
 await page.click('[data-revoke]'); await page.waitForSelector('[data-revoke]', { state: 'detached' });
 assert.equal(await page.evaluate(() => calls.at(-1)), 'trennen c1');
 
+/* Auftrag an die KI: erst hochladen, dann mit Text und IDs öffnen */
+await page.click('#connClose'); await page.waitForSelector('#connDlg:not([open])', { state: 'attached' });
+await page.setViewportSize({ width: 1180, height: 820 });
+await page.evaluate(() => {
+  window.opened = []; window.failUp = false; const from = sb.from;
+  sb.from = () => { const q = from(); q.upsert = async rows => { opened.push('hoch ' + rows.length); return { error: failUp ? new Error('kaputt') : null }; }; return q; };
+  window.open = u => { opened.push('auf ' + u); return { location: { replace: x => opened.push('ziel ' + x) }, close: () => opened.push('zu') }; };
+  openNotebook(store.notebooks[0].id); showPanel('gestalten');
+});
+await page.fill('#aiIn', 'Kürzer & mit 100 % Übung?');
+await page.waitForTimeout(400); await page.screenshot({ path: OUT + '/auftrag.png' });
+await page.evaluate(() => { nb().pages[0].title = 'Gerade geändert'; nb().pages[0] = { ...nb().pages[0] }; save(); });
+await page.click('button[value="claude"]'); await page.waitForFunction(() => opened.some(x => x.startsWith('ziel ')));
+let log = await page.evaluate(() => opened);
+assert.equal(log[0], 'auf ', 'das Fenster öffnet sofort, aber noch leer');
+assert.ok(log.findIndex(x => x.startsWith('hoch ')) < log.findIndex(x => x.startsWith('ziel ')), 'erst hochladen, dann die KI: ' + log);
+const goal = new URL(log.at(-1).slice(5)), ids = await page.evaluate(() => { const n = nb(), p = n.pages.find(x => x.id === ui.currentPage) || n.pages[0]; return ['nb:' + n.id, 'pg:' + n.id + ':' + p.id]; });
+assert.equal(goal.origin + goal.pathname, 'https://claude.ai/new');
+assert.ok(goal.searchParams.get('q').startsWith('Kürzer & mit 100 % Übung?\n'), 'der Auftrag kommt unverändert an');
+for (const id of ids) assert.ok(goal.searchParams.get('q').includes('(' + id + ')'), id);
+await page.evaluate(() => { opened.length = 0; });
+await page.click('button[value="chatgpt"]');
+log = await page.evaluate(() => opened);
+assert.ok(log.length === 1 && log[0].startsWith('auf https://chatgpt.com/?q='), 'nichts zu speichern: sofort zu ChatGPT, ' + log);
+await page.evaluate(() => { opened.length = 0; failUp = true; nb().pages[0] = { ...nb().pages[0], title: 'Noch einmal' }; save(); });
+await page.click('button[value="claude"]'); await page.waitForFunction(() => opened.includes('zu'));
+assert.ok(!(await page.evaluate(() => opened)).some(x => x.startsWith('ziel ')), 'ohne Abgleich geht kein Auftrag raus');
+
 assert.deepEqual(errors, []);
 await browser.close();
 console.log('verbinden: alle Prüfungen bestanden');

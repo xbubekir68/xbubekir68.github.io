@@ -697,6 +697,9 @@ a.chip { display: inline-flex; align-items: center; color: var(--ink); text-deco
 .ask textarea { display: block; width: 100%; min-height: 44px; max-height: 180px; padding: 0; border: 0; outline: 0; background: none; resize: none; line-height: 1.45; field-sizing: content; }
 @supports (field-sizing: content) { .ask textarea { min-height: 24px; } } /* eine Zeile, die mitwächst; sonst bleiben zwei */
 .ask textarea::placeholder { color: var(--muted); }
+.ai-ask { padding-right: 12px; }
+.ai-go { display: flex; gap: 8px; margin-bottom: 8px; }
+.ai-go .chip { flex: 1; }
 .ask-go { position: absolute; right: 8px; bottom: 8px; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: var(--raise2); color: var(--muted); transition: background-color var(--t1), color var(--t1), transform var(--t1) var(--ease-out); }
 .ask.ready .ask-go { background: var(--acc); color: #fff; }
 .ask.ready .ask-go:hover { background: #8b4cf7; }

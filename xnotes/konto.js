@@ -352,6 +352,36 @@ $('#connClose').onclick = () => closeDlg($('#connDlg'));
 $('#connPaste').onclick = () => { closeDlg($('#connDlg')); openPaste(); };
 $('#connLogin').onclick = () => { closeDlg($('#connDlg')); openAuth('in'); };
 
+/* Auftrag aus der Leiste „Gestalten“: öffnet Claude oder ChatGPT mit fertigem Text, die KI schreibt über den Connector zurück.
+   Der Link mit ?q= ist bei beiden nicht dokumentiert, deshalb liegt der Text auch in der Zwischenablage. */
+const AI_LINKS = { claude: 'https://claude.ai/new?q=', chatgpt: 'https://chatgpt.com/?q=' };
+const uploaded = () => savedEpoch === saveEpoch && !syncing && !Object.keys(store.sync.dirty).length;
+function aiPrompt(wish) {
+  const n = nb(), p = n.pages.find(x => x.id === ui.currentPage) || n.pages[0];
+  return `${wish}\n\nNutze dafür den Connector von xnotes. Offen ist gerade das Notizbuch „${n.title}“ (nb:${n.id})`
+    + (p ? `, darin Seite ${n.pages.indexOf(p) + 1}${p.title ? ` „${p.title}“` : ''} (pg:${n.id}:${p.id}). Lies sie zuerst mit fetch. „Diese Seite“ gestaltest du mit replace_page neu, neue Seiten` : '. Neue Seiten')
+    + ' legst du mit add_pages in diesem Notizbuch an.';
+}
+$('#aiConn').onclick = () => openConnect();
+$('#aiForm').onsubmit = async e => {
+  e.preventDefault();
+  const wish = $('#aiIn').value.trim(), link = AI_LINKS[e.submitter?.value || 'claude'];
+  if (!wish) return;
+  if (!session && !peekSession()) { openConnect(); return; }
+  const text = aiPrompt(wish), url = link + encodeURIComponent(text);
+  navigator.clipboard?.writeText(text).catch(() => {});
+  // Die KI liest aus der Cloud: Was gerade erst geschrieben wurde, muss vorher hoch, sonst arbeitet sie mit der alten Seite.
+  // Das Fenster öffnet sich trotzdem sofort, nach dem Warten würde der Browser es sperren.
+  const w = window.open(uploaded() ? url : '', '_blank');
+  if (!w) { toast('Der Browser hat das Fenster gesperrt. Dein Auftrag ist kopiert, füge ihn in Claude oder ChatGPT ein.', true); return; }
+  if (!uploaded()) {
+    for (let i = 0; i < 3 && !uploaded(); i++) await sync();
+    if (!uploaded()) { w.close(); toast('Deine Seiten sind noch nicht in der Cloud. Versuch es noch einmal, sobald sie abgeglichen sind.', true); return; }
+    w.location.replace(url);
+  }
+  w.opener = null;
+};
+
 async function askGrant() {
   if (!grantId) return;
   const id = grantId, o = sb.auth.oauth;

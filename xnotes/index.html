@@ -14,7 +14,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/favicon-64.png" type="image/png">
   <link rel="apple-touch-icon" href="icons/icon-180.png">
-  <link rel="stylesheet" href="./app.css?v=30">
+  <link rel="stylesheet" href="./app.css?v=31">
   <style id="splash-css">
   /* ===== XNOTES LADEBILDSCHIRM =====
      Der Stift schreibt das Logo: das violette x von xbu leuchtet auf, eine Stiftspitze schreibt „notes“,
@@ -337,6 +337,16 @@
           <button class="row-btn xbu-row" id="improveBtn" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 7h10M4.5 12h6M4.5 17h9"/><path d="M17.5 10l1 2.5 2.5 1-2.5 1-1 2.5-1-2.5-2.5-1 2.5-1z"/></svg><span><b>Seite verbessern</b><small>klarer gegliedert, Handschrift wandert mit</small></span></button>
           <p class="pby small">powered by <b><i>x</i>bu</b></p>
         </div>
+        <h3>Mit Claude/ChatGPT gestalten</h3>
+        <form class="ask ai-ask" id="aiForm">
+          <label class="sr" for="aiIn">Auftrag an Claude oder ChatGPT</label>
+          <textarea id="aiIn" rows="2" placeholder="z. B. Erkläre diese Seite einfacher und füge eine Übung hinzu" maxlength="3000" required></textarea>
+        </form>
+        <div class="ai-go">
+          <button class="chip" type="submit" form="aiForm" value="claude">An Claude</button>
+          <button class="chip" type="submit" form="aiForm" value="chatgpt">An ChatGPT</button>
+        </div>
+        <p class="muted small">Öffnet die KI mit deinem Auftrag. Dort abschicken, das Ergebnis erscheint hier. <button type="button" class="linkbtn small" id="aiConn">Verbindung einrichten</button></p>
         <h3>Diese Seite <span id="pageFor"></span></h3>
         <div class="seg" role="group" aria-label="Layout">
           <button data-layout="buch" aria-pressed="true">Lernbuch</button>
@@ -621,7 +631,7 @@
   <script src="./seiten.js?v=2"></script>
   <script src="./pdf.js?v=1"></script>
   <script src="./xbu.js?v=17"></script>
-  <script src="./konto.js?v=19"></script>
+  <script src="./konto.js?v=20"></script>
   <script src="./start.js?v=2"></script>
   <script src="./update.js?v=2"></script>
 </body>
