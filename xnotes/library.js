@@ -86,6 +86,7 @@ function itemHTML(x) {
   </div>`;
 }
 function renderLib() {
+  renderTabs(); // Name, Farbe und Papierkorb wirken auch auf offene Tabs
   if (lib.folder && !folderById(lib.folder)) lib.folder = '';
   for (const k of [...lib.picked]) if (!byKey(k)) lib.picked.delete(k);
   const q = lib.q.trim().toLowerCase(), trashed = store.notebooks.filter(n => n.trashed);
@@ -143,7 +144,8 @@ function applyView() {
   if (on) ui.view = 'lib';
   $('#lib').hidden = !on;
   document.body.classList.toggle('in-lib', on);
-  for (const el of [$('.top'), $('.layout')]) el.inert = on; // das Notizbuch dahinter ist nicht erreichbar
+  for (const el of [$('.tools-row'), $('.layout')]) el.inert = on; // das Notizbuch dahinter ist nicht erreichbar, die Tabs darüber schon
+  if (on) $('#homeBtn').setAttribute('aria-current', 'page'); else $('#homeBtn').removeAttribute('aria-current');
   if (on) { closePages(); renderLib(); } else { closeMenu(); endSelect(); }
 }
 function openNotebook(id, fromHistory) {
@@ -221,7 +223,7 @@ function renderTabs() {
     while (ui.tabs.length > MAX_TABS) ui.tabs.splice(ui.tabs.findIndex(id => id !== cur.id), 1); // der älteste Tab geht
   }
   $('#tabs').innerHTML = ui.tabs.map(id => {
-    const n = nbById(id), on = id === store.current;
+    const n = nbById(id), on = ui.view === 'nb' && id === store.current; // in der Bibliothek ist das Haus der aktive Tab
     return `<div class="tab${on ? ' on' : ''}" data-tab="${esc(id)}">
       <button type="button" class="tab-main" data-tabopen="${esc(id)}"${on ? ' aria-current="page" aria-haspopup="menu" aria-expanded="false"' : ''} title="${esc(n.title)}"><span class="tab-cover" style="--c:${esc(n.color || COVERS[0][0])}" aria-hidden="true"></span><span class="tab-name">${esc(n.title)}</span>${on ? CHEV : ''}</button>
       <button type="button" class="tab-x" data-tabclose="${esc(id)}" aria-label="${esc(n.title)} schließen" title="Schließen">${XICON}</button>
@@ -247,7 +249,7 @@ function closeTab(id) {
 $('#tabs').addEventListener('click', e => {
   const x = e.target.closest('[data-tabclose]'), b = e.target.closest('[data-tabopen]');
   if (x) closeTab(x.dataset.tabclose);
-  else if (b) { if (b.dataset.tabopen === store.current) itemMenu('nb:' + store.current, b, null, true); else openNotebook(b.dataset.tabopen); }
+  else if (b) { if (ui.view === 'nb' && b.dataset.tabopen === store.current) itemMenu('nb:' + store.current, b, null, true); else openNotebook(b.dataset.tabopen); }
 });
 // Mittlere Maustaste schließt einen Tab, wie im Browser
 $('#tabs').addEventListener('auxclick', e => { const t = e.target.closest('[data-tab]'); if (t && e.button === 1) { e.preventDefault(); closeTab(t.dataset.tab); } });
@@ -859,5 +861,5 @@ $('#libEmptyTrash').onclick = () => {
   if (list.length && confirm(`Alle ${list.length} ${list.length === 1 ? 'Notizbuch' : 'Notizbücher'} im Papierkorb endgültig löschen? Das gilt auf allen Geräten und lässt sich nicht rückgängig machen.`)) deleteForever(list, true);
 };
 $('#libFile').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) importFile(f); };
-$('#homeBtn').onclick = goHome;
+$('#homeBtn').onclick = () => libOpen() ? $('.lib-nav [data-libview="docs"]').click() : goHome(); // schon da: zurück zu allen Dokumenten
 $('#sideHome').onclick = goHome;

@@ -327,6 +327,39 @@ for (const w of [320, 360, 375, 393, 430, 600, 601, 640, 744, 820, 1180]) {
   if (w >= 375) assert.ok(!r.cut, `alle Farben sichtbar bei ${w} px: ${JSON.stringify(r)}`);
   if (w === 375 || w === 820) await page.screenshot({ path: `${OUT}/leiste-${w}.png` });
 }
+
+/* Tab-Leiste in der Bibliothek: Das Haus ist der aktive Tab und geht in die Seitenleiste über, die offenen Notizbücher stehen daneben */
+await page.setViewportSize({ width: 1180, height: 820 });
+await page.evaluate(() => { store.folders.push({ id: 'fo', title: 'Fach', parent: '', color: COVERS[0][0] }); store.notebooks.push(normNotebook({ id: 'zwei', title: 'Zweites' })); openNotebook('zwei'); openNotebook('sn'); });
+await page.waitForTimeout(300);
+const tabs = () => page.evaluate(() => {
+  const h = $('#homeBtn'), r = h.getBoundingClientRect(), bg = el => getComputedStyle(el).backgroundColor;
+  return { lib: libOpen(), home: h.hasAttribute('aria-current'), same: bg(h) === bg($('.lib-side')), left: r.left, gap: Math.round($('#lib').getBoundingClientRect().top - r.bottom), on: $('.tab.on')?.dataset.tab || '',
+    tabs: ui.tabs.filter(id => ['sn', 'zwei'].includes(id) && $('[data-tab="' + id + '"]')).sort().join(), top: $('.tabs').getBoundingClientRect().top };
+});
+const inBook = await tabs();
+assert.deepEqual([inBook.lib, inBook.home, inBook.on, inBook.left], [false, false, 'sn', 0]);
+await page.click('#homeBtn'); await page.waitForSelector('#lib:not([hidden])'); await page.waitForTimeout(500);
+let t = await tabs();
+assert.deepEqual(t, { lib: true, home: true, same: true, left: 0, gap: 0, on: '', tabs: 'sn,zwei', top: inBook.top }, 'Haus aktiv, Leiste an derselben Stelle');
+assert.equal(await page.isVisible('#tabAdd'), false);
+await page.screenshot({ path: OUT + '/home-tab.png' });
+// das zuletzt offene Notizbuch öffnet sich wieder, statt ein Menü zu zeigen
+await page.click('[data-tabopen="sn"]'); await page.waitForSelector('#lib', { state: 'hidden' });
+assert.deepEqual([(await tabs()).on, await page.isVisible('#menu')], ['sn', false]);
+await page.goBack(); await page.waitForSelector('#lib:not([hidden])'); await page.waitForTimeout(500); assert.equal((await tabs()).home, true);
+// Haus noch einmal: aus einem Ordner zu allen Dokumenten
+await page.evaluate(() => { lib.folder = 'fo'; renderLib(); }); assert.equal(await page.textContent('#libTitle'), 'Fach');
+await page.click('#homeBtn'); assert.equal(await page.textContent('#libTitle'), 'Dokumente');
+// umbenennen, Papierkorb und Schließen wirken auf die Tabs, ohne die Bibliothek zu verlassen
+await page.evaluate(() => { nbById('zwei').title = 'Neu benannt'; renderLib(); }); assert.match(await page.textContent('#tabs'), /Neu benannt/);
+await page.evaluate(() => { nbById('zwei').trashed = Date.now(); renderLib(); }); assert.equal((await tabs()).tabs, 'sn');
+await page.click('[data-tabclose="sn"]'); t = await tabs(); assert.deepEqual([t.lib, t.tabs], [true, '']);
+// Handy: ohne offene Notizbücher gehört der Platz der Bibliothek
+await page.evaluate(() => { ui.tabs = []; renderTabs(); });
+await page.setViewportSize({ width: 375, height: 700 });
+assert.deepEqual([await page.isVisible('.tabbar'), await page.evaluate(() => $('#lib').getBoundingClientRect().top)], [false, 0]);
+await page.evaluate(() => openNotebook('sn')); await page.waitForTimeout(200); assert.equal(await page.isVisible('#homeBtn'), true);
 assert.deepEqual(errors, []);
 await browser.close();
 console.log('seiten.browser: alle Prüfungen bestanden');

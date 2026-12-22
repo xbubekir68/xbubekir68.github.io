@@ -26,7 +26,8 @@
   --panel-w: 320px;
   --tabbar: #0f0e12; /* Tab-Leiste, dunkler als die Werkzeugzeile */
   --bar: #242328; /* Werkzeugzeile und aktiver Tab */
-  --top-h: 98px; /* Tab-Leiste 44 + Werkzeugzeile 54 */
+  --tab-h: 44px; /* Tab-Leiste, steht in Bibliothek und Notizbuch gleich */
+  --top-h: 99px; /* Tab-Leiste 44 + Werkzeugzeile 54 + Trennlinie 1 */
   /* Bewegung, gleich wie in xbu: schnell raus, weich rein. t1 Rückmeldung, t2 Ein- und Ausblenden, t3 Wege über den Schirm */
   --ease-out: cubic-bezier(.22,1,.36,1);
   --ease-in: cubic-bezier(.4,0,1,1);
@@ -46,9 +47,17 @@ code { font-family: var(--mono); font-size: .92em; background: var(--desk); padd
 
 /* Kopfzeile im Notizbuch, aufgebaut wie bei Goodnotes: Tab-Leiste, darunter die Werkzeugzeile */
 .top { position: relative; z-index: 15; padding-top: env(safe-area-inset-top); background: var(--tabbar); border-bottom: 1px solid var(--line); }
-.tabbar { height: 44px; display: flex; align-items: flex-end; gap: 2px; padding: 0 8px 0 6px; }
-.tab-home, .tab-add { align-self: center; width: 40px; height: 34px; border: 0; border-radius: 9px; background: none; color: var(--soft); display: grid; place-items: center; flex: none; }
-.tab-home:hover, .tab-add:hover, .tab-add[aria-expanded="true"] { background: var(--hov); color: var(--ink); }
+.tabbar { height: var(--tab-h); display: flex; align-items: flex-end; gap: 2px; padding: 0 calc(8px + env(safe-area-inset-right)) 0 env(safe-area-inset-left); }
+/* Das Haus ist der erste Tab und sitzt fest am linken Rand. In der Bibliothek ist er aktiv und geht in deren Seitenleiste über, wie bei Goodnotes */
+.tab-home { --t: var(--bar); position: relative; width: 58px; height: 36px; border: 0; border-radius: 0 10px 0 0; background: none; color: var(--soft); display: grid; place-items: center; flex: none; }
+.tab-home:focus-visible { outline-offset: -3px; }
+.tab-home:not([aria-current]):hover { background: rgba(255,255,255,.05); color: var(--ink); }
+.tab-home[aria-current] { background: var(--t); color: var(--ink); }
+.tab-home[aria-current]::after { content: ''; position: absolute; right: -10px; bottom: 0; width: 10px; height: 10px; pointer-events: none; background: radial-gradient(circle at 100% 0, transparent 9.5px, var(--t) 10px); }
+body.in-lib .top { border-bottom-color: transparent; }
+body.in-lib :is(.tab-add, .tabbar .status) { display: none; } /* „Neu“ und der Abgleich stehen in der Bibliothek selbst */
+.tab-add { align-self: center; width: 40px; height: 34px; border: 0; border-radius: 9px; background: none; color: var(--soft); display: grid; place-items: center; flex: none; }
+.tab-add:hover, .tab-add[aria-expanded="true"] { background: var(--hov); color: var(--ink); }
 .tab-home svg, .tab-add svg, .tab-x svg, .tab-main .chev { fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; }
 .tab-home svg { width: 21px; height: 21px; stroke-width: 1.8; }
 .tab-add svg { width: 20px; height: 20px; stroke-width: 1.8; }
@@ -493,7 +502,8 @@ body.in-lib:has(#lib.has-selbar) .toast { bottom: calc(86px + env(safe-area-inse
 }
 @media (max-width: 600px) {
   .hide-s { display: none; }
-  .tabbar { padding: 0 4px 0 2px; }
+  .tabbar { padding-right: 4px; }
+  .tab-home { width: 50px; }
   .tab-add { width: 36px; }
   .tabs { padding: 0 8px; }
   .tab { flex-basis: 200px; min-width: 112px; padding-left: 10px; }
@@ -751,8 +761,8 @@ body.t-laser .page { cursor: pointer; }
 .chip.danger, .lib-pill.danger { color: #f2a091; }
 
 /* Bibliothek: Ordner und Notizbücher wählen */
-.lib { position: fixed; inset: 0; z-index: 30; display: grid; grid-template-columns: 250px minmax(0, 1fr); background: var(--desk); padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); }
-.lib-side { display: flex; flex-direction: column; padding: 28px 14px 18px; background: var(--surface); border-right: 1px solid var(--line); overflow-y: auto; }
+.lib { position: fixed; inset: calc(var(--tab-h) + env(safe-area-inset-top)) 0 0; z-index: 30; display: grid; grid-template-columns: 250px minmax(0, 1fr); background: var(--desk); padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left); }
+.lib-side { display: flex; flex-direction: column; padding: 24px 14px 18px; background: var(--bar); border-right: 1px solid var(--line); overflow-y: auto; }
 .lib-brand { display: flex; align-items: center; padding: 0 8px 24px; }
 .lib-nav { display: flex; flex-direction: column; gap: 2px; padding-bottom: 16px; border-bottom: 1px solid var(--line); }
 .lib-nav button { position: relative; display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 0; border-radius: 10px; background: transparent; color: var(--soft); font-size: 15px; font-weight: 500; text-align: left; transition: background-color var(--t1), color var(--t1); }
@@ -1053,6 +1063,9 @@ label.set-row { cursor: pointer; }
 /* Handy: Bereiche als Leiste unten, wie in der Goodnotes-App */
 @media (max-width: 760px) {
   .lib { grid-template-columns: minmax(0, 1fr); }
+  body.in-lib .tab-home { --t: var(--desk); } /* keine Seitenleiste: der Tab geht in die Seite über */
+  body.in-lib:not(:has(#tabs .tab)) { --tab-h: 0px; } /* nichts offen: der Platz gehört der Bibliothek */
+  body.in-lib:not(:has(#tabs .tab)) .tabbar { display: none; }
   .lib-side { position: fixed; z-index: 4; left: 0; right: 0; bottom: 0; flex-direction: row; padding: 4px 6px calc(4px + env(safe-area-inset-bottom)); background: rgba(23,22,26,.97); border-right: 0; border-top: 1px solid var(--line); overflow: visible; }
   .lib-side > .lib-brand, .lib-side-foot { display: none; }
   .lib-nav { flex: 1; flex-direction: row; justify-content: space-around; padding: 0; border: 0; }
