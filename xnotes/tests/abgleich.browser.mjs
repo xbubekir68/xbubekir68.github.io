@@ -99,7 +99,7 @@ await sync();
 assert.equal(await order(), 'b,a,c', 'Reihenfolge vom anderen Gerät');
 
 /* Gelöschte Seite: Rückgängig nach dem Abgleich holt sie auch in der Cloud zurück */
-await page.evaluate(() => { window.confirm = () => true; ui.currentPage = 'a'; document.querySelector('#delPage').click(); });
+await page.evaluate(() => { window.confirm = () => true; ui.currentPage = 'a'; deletePage(); });
 await sync(); await sync();
 assert.equal(await page.evaluate(() => db.get('pg:n:a').deleted), true);
 await tick();

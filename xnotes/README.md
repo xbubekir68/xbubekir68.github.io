@@ -47,6 +47,7 @@ Aufgebaut wie bei Goodnotes:
 - **Tab-Leiste:** Haus (zur Bibliothek), die offenen Notizbücher als Tabs und **+** (Notizbuch öffnen, neues Notizbuch, Mit xbu gestalten, Datei importieren). Ein Tab wechselt das Notizbuch, das × schließt ihn (auch mittlere Maustaste). Der Pfeil am aktiven Tab öffnet sein Menü: Umbenennen, Farbe, Favoriten, Verschieben, Duplizieren, Exportieren, Papierkorb. Die Tabs bleiben nach dem Neuladen, aber nur auf diesem Gerät. Rechts zeigt der Punkt den Abgleich.
 - **Werkzeugzeile:** links Seitenleiste ein/aus, Suchen, Frag xbu und Gestalten (öffnen und schließen die rechte Leiste), in der Mitte Lasso, Stift, Textmarker, Radierer, Textfeld, Klebeband und Laserpointer, rechts Seite hinzufügen, Exportieren und Mehr.
 - **Schwebende Leisten über der Seite:** Rückgängig/Wiederholen links, in der Mitte die Optionen des Werkzeugs (Einstellungen, drei Stärken, fünf Farben), unten rechts Seite und Zoom. Wie bei Goodnotes: die gewählte Stärke noch einmal antippen öffnet einen Regler, die gewählte Farbe noch einmal antippen eine Palette mit eigener Farbe. Stärken und Farben merkt sich jedes Werkzeug.
+- **Gestalten** (rechte Leiste) hat drei Gruppen: was xbu macht, diese Seite (Lernbuch oder Lernzettel, Papier, Merke-Kasten, Abfrage) und das Notizbuch. Was es schon an einem festen Platz gibt, steht dort nicht noch einmal: Seite hinzufügen und Exportieren oben rechts, „Seite löschen“ und „Markdown einfügen“ unter Mehr, Importieren am Plus neben den Tabs.
 - Am Handy wandern Suchen, Gestalten, Seite hinzufügen und Exportieren ins Mehr-Menü. Wird es zu eng, lassen sich die Werkzeuge in der Mitte seitlich schieben.
 
 - **Dokumente:** Ordner und Notizbücher als Raster mit Cover, Name und Datum der letzten Änderung. Ordner lassen sich ineinander schachteln, der Pfad steht über dem Titel.
@@ -59,7 +60,7 @@ Aufgebaut wie bei Goodnotes:
 - **Konto:** eigener Bereich wie Dokumente, Favoriten und Papierkorb, aufgebaut wie die Einstellungen einer iPhone-App (am Handy der Tab „Konto“, am Rechner der Abgleich-Punkt unten links oder das Zahnrad; im Notizbuch der Punkt oben rechts und „Mehr → Konto und Einstellungen“). Gruppen: Konto (E-Mail, Passwort ändern, xbu öffnen), Abgleich (Status, Jetzt abgleichen), Schreiben (Nur Apple Pencil zeichnet, Formen erkennen; gilt auf diesem Gerät), Bibliothek (Sortieren nach Datum oder Name), Abmelden und Konto löschen. Im Gastmodus stehen oben Konto erstellen und Anmelden.
 - **Konto löschen:** fragt nach und lässt erst löschen, wenn man „löschen“ eintippt. Die App ruft `public.delete_my_account()` auf (`server/konto-loeschen.sql`). Der Server löscht das eigene Konto und alles, was daran hängt: Notizbücher (`public.xnotes`), Chats und Gedächtnis von xbu (`public.chats`, `public.memories`) und die Freischaltung (`public.allowed_users`). Danach räumt die App dieses Gerät auf (Speicher des Kontos in xnotes, Chats, Entwurf und Einstellungen von xbu), meldet ab und zeigt die Startseite. Offline oder bei einem Fehler bleibt alles, wie es war.
 - **Papierkorb:** Gelöschte Notizbücher bleiben dort, bis du sie endgültig löschst. Ein gelöschter Ordner nimmt seine Notizbücher mit. Direkt nach dem Löschen gibt es „Rückgängig“.
-- **Im Notizbuch** (Gestalten): „Papier ändern“ für diese Seite oder alle Seiten, mit Rückgängig. „Bearbeiten“ ändert Titel, Umschlag und das Papier für neue Seiten. Eine neue leere Seite übernimmt das Papier der aktuellen leeren Seite. Leere Seiten sind nur Papier ohne Überschrift; im Inhaltsverzeichnis heißen sie „Seite 1“, „Seite 2“ usw. Die Ausrichtung wechseln nur Seiten ohne Inhalt, damit nichts Geschriebenes abgeschnitten wird. Auf dunklem Papier wird die schwarze Tinte hell.
+- **Im Notizbuch** (Gestalten): „Papier ändern“ für diese Seite oder alle Seiten, mit Rückgängig. „Notizbuch verwalten“ öffnet dasselbe Menü wie der Name im Tab; „Umschlag und Papier“ ändert dort Titel, Umschlag und das Papier für neue Seiten. Eine neue leere Seite übernimmt das Papier der aktuellen leeren Seite. Leere Seiten sind nur Papier ohne Überschrift; im Inhaltsverzeichnis heißen sie „Seite 1“, „Seite 2“ usw. Die Ausrichtung wechseln nur Seiten ohne Inhalt, damit nichts Geschriebenes abgeschnitten wird. Auf dunklem Papier wird die schwarze Tinte hell.
 - Ordner, Farben, Umschläge, Favoriten und Papierkorb gleichen sich wie die Seiten über das Konto ab.
 
 ## Was die App kann
@@ -84,9 +85,9 @@ Aufgebaut wie bei Goodnotes:
   - Farben, Rückgängig und Wiederholen, Zoom. Auch eine gelöschte Seite kommt mit Rückgängig samt Handschrift zurück, bis du neu lädst oder das Notizbuch wechselst
 - **Formerkennung:** Am Ende des Strichs kurz halten. Linie, Dreieck, Rechteck, Viereck und Ellipse werden gerade gezogen. Lässt sich im Menü am Stifttyp ausschalten.
 - **Apple Pencil:** Stift und Maus zeichnen, Finger scrollen. Das lässt sich umschalten.
-- **Abfrage vorbereiten:** legt Klebeband über alle markierten Fachbegriffe einer Seite.
+- **Abfrage** (Schalter unter Gestalten): legt Klebeband über alle markierten Fachbegriffe einer Seite und nimmt es wieder weg.
 - **Suchen** im Notizbuch findet Titel, Inhalte, Textfelder und Quellen und springt zur Stelle. Handschrift findet sie nicht. **Karteikarten** aus den Merke-Kästen (unter Frag xbu).
-- **Ohne xbu:** „Anleitung kopieren“ liefert einen Prompt für Claude oder eine andere KI. Die Markdown-Antwort fügst du über „Markdown einfügen“ ein. Export und Import gehen als `.xnotes.json`.
+- **Ohne xbu:** Unter „Markdown einfügen“ kopierst du eine Anleitung für Claude oder eine andere KI und fügst danach die Markdown-Antwort ein. Export und Import gehen als `.xnotes.json`.
 
 **Tastatur:**
 
@@ -112,7 +113,7 @@ Aufgebaut wie bei Goodnotes:
 | `library.js` | Bibliothek: Ordner, Notizbücher, Favoriten, Papierkorb, Wechsel ins Notizbuch |
 | `lib.js` | Reine Helfer: Formerkennung, Lasso, `.pptx` lesen, Seite als Markdown. Test: `node xnotes/lib.test.mjs` |
 | `xbu.js` | KI: Quellen, gestalten, verbessern, fragen, Mindmap, Quiz, Audio-Zusammenfassung |
-| `tests/*.browser.mjs` | Browser-Tests (WebKit) mit nachgestelltem Gemini: `quellen` (Quellen, Frag xbu), `studio` (Mindmap, Quiz), `audio` (Audio-Zusammenfassung), `stift` (Stifte, Stärken, Farben, Radierer). Ohne KI: `seiten` (Suche, Seite löschen, Leiste am Handy), `abgleich` (Cloud-Sync mit nachgestellter Tabelle), `offline` (Start ohne Netz, mit eigenem Server). Aufruf steht oben in den Dateien |
+| `tests/*.browser.mjs` | Browser-Tests (WebKit) mit nachgestelltem Gemini: `quellen` (Quellen, Frag xbu), `studio` (Mindmap, Quiz), `audio` (Audio-Zusammenfassung), `stift` (Stifte, Stärken, Farben, Radierer). Ohne KI: `seiten` (Suche, Seite löschen, Gestalten, Leiste am Handy), `abgleich` (Cloud-Sync mit nachgestellter Tabelle), `offline` (Start ohne Netz, mit eigenem Server). Aufruf steht oben in den Dateien |
 | `konto.js` | Anmeldung, Startseite, Cloud-Sync. Startet die App. |
 | `start.js` | Probierseite und Vorführung auf der Startseite |
 | `update.js` | Update-Hinweis: fragt nach einer neuen `index.html`; meldet `sw.js` an |

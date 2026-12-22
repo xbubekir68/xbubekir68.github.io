@@ -569,7 +569,7 @@ function renderNbSide() {
   $('#nbCovPrev').innerHTML = `<span class="art is-nb" style="--c:${esc(nbd.color)}">${coverArt({ title: nbdTitle(), cover: nbd.cover })}</span>`;
   $('#nbCovName').textContent = coverName(nbd.cover);
   $('#nbPapPrev').innerHTML = sheetMini(t);
-  $('#nbPapName').textContent = paperName(t.paper) + (t.tint !== 'weiss' ? ' · ' + tintName(t.tint) : '') + (t.landscape ? ' · quer' : '');
+  $('#nbPapName').textContent = paperLabel(t);
 }
 // Die Ausrichtung wechseln nur leere Seiten (applyPaper); beim Papier einer beschriebenen Seite ist sie deshalb gesperrt
 const orientLocked = () => nbd.mode === 'page' && !pageEmpty(nbd.page);

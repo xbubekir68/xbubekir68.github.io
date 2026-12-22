@@ -117,6 +117,7 @@ function setPaper(p, t) {
   if (t.landscape) p.landscape = true;
   return p;
 }
+const paperLabel = t => paperName(t.paper) + (t.tint !== 'weiss' ? ' · ' + tintName(t.tint) : '') + (t.landscape ? ' · quer' : '');
 const paperTpl = p => ({ paper: paperOf(p), tint: p.tint || 'weiss', landscape: !!p.landscape });
 function normTpl(t) {
   t = t || {};
@@ -1258,6 +1259,7 @@ function addBox() {
   if (p.blank) p.title = ''; // eine leere Seite bekommt mit dem Kasten keine Überschrift wie „Erste Seite“
   p.blank = false;
   setPaper(p, tpl); // Linien oder Karos bleiben unter dem Kasten
+  closeDrawers(); // am Handy läge die Leiste über dem neuen Kasten
   renderPage(p.id);
   commit(p.id, before);
   renderSide();
@@ -1484,9 +1486,9 @@ function syncPageControls() {
   const pages = nb().pages;
   $('#pageNo').textContent = p ? `S. ${pages.indexOf(p) + 1} / ${pages.length}` : '–';
   $$('[data-layout]').forEach(b => b.setAttribute('aria-pressed', String(!!p && p.layout === b.dataset.layout)));
-  const auto = p && p.tapes.some(t => t.auto);
-  $('#autoTape strong').textContent = auto ? 'Abfrage beenden' : 'Abfrage vorbereiten';
-  $('#autoTape span').textContent = auto ? 'Klebeband der Abfrage entfernen' : 'Klebeband über alle Fachbegriffe';
+  $('#pageFor').textContent = p ? `S. ${pages.indexOf(p) + 1}` : '';
+  $('#paperNow').textContent = p ? 'Jetzt: ' + paperLabel(paperTpl(p)) : '';
+  $('#autoTape').checked = !!p && p.tapes.some(t => t.auto);
   if ((!!p && p.tint === 'dunkel') !== swDark) renderSwatches();
 }
 let trackRaf;
@@ -1686,7 +1688,7 @@ function moreMenu() {
     ...(small ? [
       { label: 'Im Notizbuch suchen', run: () => showPanel('suchen') },
       { label: 'Gestalten', run: () => showPanel('gestalten') },
-      { label: 'Seite hinzufügen', run: () => $('#addBlank').click() },
+      { label: 'Seite hinzufügen', run: addPage },
       { label: 'Exportieren', run: () => exportNb(nb()) },
       { sep: true }
     ] : []),
@@ -1695,7 +1697,7 @@ function moreMenu() {
     { label: 'Handschrift dieser Seite löschen', run: () => $('#clearInk').click() },
     { sep: true },
     { label: 'Konto und Einstellungen', run: () => openAccount() },
-    { label: 'Seite löschen', danger: true, run: () => $('#delPage').click() }
+    { label: 'Seite löschen', danger: true, run: deletePage }
   ], null, 'more');
 }
 function setZoom(z) {
@@ -1732,6 +1734,7 @@ function openPaste() {
   $('#pasteDlg [value="add"]').hidden = fromLib;
   $('#pasteDlg [value="new"]').classList.toggle('primary', fromLib);
   $('#pasteReplace').closest('label').hidden = fromLib;
+  $('#copyPrompt').textContent = 'Anleitung für eine andere KI kopieren';
   openDlg($('#pasteDlg')); $('#pasteText').focus();
 }
 
@@ -1761,18 +1764,22 @@ $('#zoomIn').onclick = () => setZoom(ui.zoom + 0.1);
 $('#zoomOut').onclick = () => setZoom(ui.zoom - 0.1);
 $('#navBtn').onclick = toggleSide;
 $('#moreBtn').onclick = moreMenu;
-$('#addPageBtn').onclick = () => $('#addBlank').click();
+$('#addPageBtn').onclick = addPage;
 $('#shareBtn').onclick = () => exportNb(nb());
 $('#scrim').onclick = closeDrawers;
 $('#penOnly').onchange = e => { ui.penOnly = e.target.checked; applyTouchMode(); saveUI(); };
 $('#searchIn').oninput = e => search(e.target.value);
-$('#autoTape').onclick = autoTape;
+$('#autoTape').onchange = () => { autoTape(); syncPageControls(); }; // ohne Fachbegriffe springt der Schalter zurück
 $('#addBox').onclick = addBox;
 $('#pasteBtn').onclick = openPaste;
-$('#pasteBtn2').onclick = openPaste;
-$('#copyPrompt').onclick = async () => {
-  try { await navigator.clipboard.writeText(CLAUDE_PROMPT); toast('Kopiert. In Claude oder eine andere KI einfügen und dein Skript anhängen.'); }
-  catch (e) { $('#pasteText').value = CLAUDE_PROMPT; openPaste(); toast('Kopieren nicht erlaubt: Der Text steht im Feld zum Markieren.', true); }
+$('#copyPrompt').onclick = async e => { // Rückmeldung im Knopf: Ein Hinweis läge hinter dem Fenster
+  const b = e.currentTarget, t = $('#pasteText');
+  try { await navigator.clipboard.writeText(CLAUDE_PROMPT); b.textContent = 'Kopiert. Jetzt in deine KI einfügen und das Skript anhängen.'; }
+  catch (x) {
+    if (t.value.trim() && t.value !== CLAUDE_PROMPT) { b.textContent = 'Kopieren nicht erlaubt. Leere das Feld und tippe noch einmal, dann steht der Text darin.'; return; }
+    t.value = CLAUDE_PROMPT; t.focus(); t.select();
+    b.textContent = 'Kopieren nicht erlaubt. Der Text ist im Feld markiert.';
+  }
 };
 // Die Knöpfe im Formular schließen mit derselben Bewegung wie Esc; ihr value landet wie bei method="dialog" in returnValue
 $('#pasteDlg form').addEventListener('submit', e => { e.preventDefault(); closeDlg($('#pasteDlg'), e.submitter?.value ?? ''); });
@@ -1792,17 +1799,7 @@ $('#fileIn').onchange = e => {
   if (/\.(md|markdown|json)$/i.test(f.name)) importFile(f); // Formate von xnotes: werden direkt zu Seiten
   else addSource(f); // xbu.js: PDF, Folien, Fotos und Text werden Quellen
 };
-$('#importIn').onchange = async e => {
-  const f = e.target.files[0]; e.target.value = '';
-  if (!f) return;
-  const res = parseInput(await f.text(), f.name.replace(/\.[^.]+$/, ''));
-  if (res) insertPages(res, true, false);
-};
-$('#exportBtn').onclick = () => {
-  const n = nb();
-  download(n.title.replace(/[^\wäöüÄÖÜß-]+/g, '_') + '.xnotes.json', JSON.stringify({ format: 'xnotes', version: 1, ...n }, null, 1));
-};
-$('#addBlank').onclick = () => {
+function addPage() {
   const n = nb();
   const i = n.pages.findIndex(x => x.id === ui.currentPage), cur = n.pages[i];
   // gleiches Papier wie die aktuelle leere Seite, sonst das des Notizbuchs
@@ -1810,8 +1807,8 @@ $('#addBlank').onclick = () => {
   n.pages.splice(i + 1, 0, p);
   renderBook(); save();
   requestAnimationFrame(() => scrollToPage(p.id));
-};
-$('#delPage').onclick = () => {
+}
+function deletePage() {
   if (editing) finishText();
   const n = nb();
   const p = pageById(ui.currentPage);
@@ -1834,7 +1831,7 @@ $('#delPage').onclick = () => {
       putBack(n, e.cut);
     }
   });
-};
+}
 $('#clearInk').onclick = () => {
   const p = pageById(ui.currentPage);
   if (!p || (!p.ink.length && !p.tapes.length)) return;
@@ -1844,7 +1841,7 @@ $('#clearInk').onclick = () => {
   toast('Handschrift gelöscht. Rückgängig ist möglich.');
 };
 document.addEventListener('keydown', e => {
-  if (e.target.closest('input, textarea')) return;
+  if (e.target.closest('input:not([type="checkbox"]), textarea')) return; // ein Schalter behält den Fokus, die Kürzel gelten trotzdem
   if (libOpen() || $('#start').hidden === false) return; // Kürzel gelten nur im Notizbuch (die Bibliothek hat eigene)
   const mod = e.metaKey || e.ctrlKey;
   if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
@@ -1852,14 +1849,13 @@ document.addEventListener('keydown', e => {
   else if (!mod && !e.altKey) {
     const k = { p: 'pen', m: 'marker', e: 'eraser', k: 'tape', l: 'lasso', t: 'text', r: 'laser' }[e.key.toLowerCase()];
     if (k) setTool(k);
-    if (e.key === 'Escape') { closeDrawers(); clearSel(); if (ui.panel) showPanel(''); }
+    if (e.key === 'Escape' && !e.defaultPrevented) { closeDrawers(); clearSel(); if (ui.panel) showPanel(''); } // Esc im Menü schließt nur das Menü
     if ((e.key === 'Delete' || e.key === 'Backspace') && sel) { e.preventDefault(); selAction('del'); }
   }
 });
 $('#shapesOn').onchange = e => { ui.shapes = e.target.checked; saveUI(); };
-$('#renameNb').onclick = () => { closeDrawers(); openNbDlg('edit', nb()); };
 $('#paperBtn').onclick = () => { closeDrawers(); openNbDlg('page', nb()); };
-$('#delNb').onclick = () => trashItems([nb()]);
+$('#nbMenuBtn').onclick = e => itemMenu('nb:' + store.current, e.currentTarget, null, true); // library.js, dasselbe Menü wie am Namen im Tab
 
 /* Alles neu zeichnen, z. B. nach dem Wechsel des Kontos oder neuen Daten aus der Cloud */
 function renderAll() {

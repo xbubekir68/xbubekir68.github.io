@@ -107,13 +107,18 @@ code { font-family: var(--mono); font-size: .92em; background: var(--desk); padd
 .rows { display: flex; flex-direction: column; gap: 1px; }
 .row-btn { position: relative; display: flex; align-items: center; gap: 12px; width: 100%; min-height: 40px; padding: 8px 12px; border: 0; border-radius: 10px; background: none; color: var(--ink); font-size: 14.5px; line-height: 1.3; text-align: left; cursor: pointer; transition: background-color var(--t1); }
 .row-btn:hover { background: var(--hov); }
-.row-btn:active { background: var(--sel); transition-duration: 0s; }
+.row-btn:active:not(:disabled) { background: var(--sel); transition-duration: 0s; }
+.row-btn:disabled { opacity: .65; cursor: progress; }
 .row-btn svg { width: 20px; height: 20px; flex: none; fill: none; stroke: var(--soft); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .row-btn.xbu-row svg { stroke: var(--acc2); }
 .row-btn span { display: flex; flex-direction: column; gap: 1px; }
+.row-btn b { font-weight: 500; }
 .row-btn small { font-size: 12px; color: var(--muted); }
+.row-btn .set-sw { width: 42px; height: 26px; margin-left: auto; }
+.row-btn .set-sw::after { width: 20px; height: 20px; }
+.row-btn .set-sw:checked::after { transform: translateX(16px); }
 .row-btn.src span { min-width: 0; }
-.row-btn.src b { overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.row-btn.src b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row-btn.src.busy { cursor: default; }
 .row-btn.src.busy small { animation: pulse 1.6s ease-in-out infinite; }
 .src-text { max-height: min(58vh, 560px); overflow: auto; margin: 4px 0 12px; padding: 14px 16px 6px; border: 1px solid var(--line); border-radius: 12px; background: var(--field); font-size: 14px; line-height: 1.55; overflow-wrap: anywhere; }
@@ -179,6 +184,14 @@ code { font-family: var(--mono); font-size: .92em; background: var(--desk); padd
 .panel h2 { margin: 0 0 10px; font: 600 18px/1.2 var(--sans); letter-spacing: -.01em; }
 .panel h3 { margin: 18px 0 8px; font-size: 12px; font-weight: 500; color: var(--muted); }
 .panel > div > h2:not(:first-child) { margin-top: 24px; }
+/* Gestalten: Zeilen wie in der Seitenleiste links. Nur was xbu macht, liegt auf einer Fläche */
+[data-panel="gestalten"] h3 { display: flex; justify-content: space-between; margin: 26px 0 8px; font-size: 13px; font-weight: 600; }
+[data-panel="gestalten"] h3 span { font-weight: 400; }
+[data-panel="gestalten"] .rows:not(.xbu-group) { margin: 0 -12px; } /* Symbole auf einer Linie mit den Überschriften */
+[data-panel="gestalten"] .row-btn { min-height: 48px; }
+[data-panel="gestalten"] .rows.rows-nb { margin-top: 12px; padding-top: 12px; background: linear-gradient(var(--line), var(--line)) 12px 0 / calc(100% - 24px) 1px no-repeat; }
+.xbu-group { padding: 4px; border-radius: 14px; background: var(--raise); }
+.panel .xbu-group .pby { margin: 2px 12px 8px 44px; font-size: 12px; }
 .muted { color: var(--muted); }
 .small { font-size: 13px; }
 .panel p { margin: 0 0 12px; line-height: 1.5; }
@@ -231,9 +244,6 @@ code { font-family: var(--mono); font-size: .92em; background: var(--desk); padd
 .toggle input { margin-top: 2px; accent-color: var(--acc); width: 16px; height: 16px; flex: none; }
 .help { margin: 8px 0 14px; padding-left: 18px; font-size: 13px; line-height: 1.5; }
 .help li { margin: 5px 0; }
-.connect { margin-top: 16px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--desk); }
-.connect-head { display: flex; align-items: center; gap: 8px; font-weight: 600; margin-bottom: 6px; }
-.connect p { margin: 0; color: var(--muted); }
 
 /* Buch und Seiten */
 .stage { position: relative; min-height: 0; overflow: hidden; }
@@ -617,7 +627,6 @@ a.chip { display: inline-flex; align-items: center; color: var(--ink); text-deco
 .drop.over { border-color: var(--acc2); background: var(--acc-soft); }
 .drop span { flex: 1; min-width: 150px; font-size: 13px; color: var(--soft); }
 .xbu-btn { border-style: solid; border-color: rgba(167,139,250,.35); background: var(--acc-soft); color: var(--ink); font-weight: 600; }
-.xbu-card { border-color: rgba(167,139,250,.35); }
 #copyPrompt { margin: 0 0 14px; }
 #xbuText { font: 14px/1.5 var(--sans); }
 

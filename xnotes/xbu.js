@@ -156,9 +156,9 @@ async function improvePage() {
   const p = pageById(ui.currentPage), btn = $('#improveBtn');
   if (!p || !p.blocks.length) { toast('Auf dieser Seite steht noch nichts, was xbu verbessern könnte.'); return; }
   if (btn.disabled) return;
-  btn.disabled = true; $('strong', btn).textContent = 'xbu verbessert die Seite …';
+  btn.disabled = true; $('b', btn).textContent = 'xbu verbessert die Seite …';
   try {
-    const md = await xbu(LAYOUT + `\n\nAufgabe: Verbessere genau diese eine Seite. Mach sie verständlicher und besser gegliedert, markiere Fachbegriffe, mit mindestens einem Merke-Kasten und einer Übung. Der Inhalt bleibt derselbe, erfinde nichts dazu. Behalte den Seitentitel exakt bei: „## ${p.title || 'Notizen'}“. Gib nur diese eine Seite zurück, ohne #-Kapitelzeile.`, [{ text: XLib.pageToMd({ ...p, texts: [] }) }], 0.4, () => { $('strong', btn).textContent = 'xbu versucht es noch einmal …'; });
+    const md = await xbu(LAYOUT + `\n\nAufgabe: Verbessere genau diese eine Seite. Mach sie verständlicher und besser gegliedert, markiere Fachbegriffe, mit mindestens einem Merke-Kasten und einer Übung. Der Inhalt bleibt derselbe, erfinde nichts dazu. Behalte den Seitentitel exakt bei: „## ${p.title || 'Notizen'}“. Gib nur diese eine Seite zurück, ohne #-Kapitelzeile.`, [{ text: XLib.pageToMd({ ...p, texts: [] }) }], 0.4, () => { $('b', btn).textContent = 'xbu versucht es noch einmal …'; });
     const res = parseInput(unfence(md), p.title || 'Notizen');
     const np = res && res.pages[0];
     if (!np || !np.blocks.length) throw new Error('xbu hat keine brauchbare Seite geschickt. Versuch es noch einmal.');
@@ -172,7 +172,7 @@ async function improvePage() {
   } catch (e) {
     if (e.message) toast(e.message, true);
   } finally {
-    btn.disabled = false; $('strong', btn).textContent = 'Seite mit xbu verbessern';
+    btn.disabled = false; $('b', btn).textContent = 'Seite verbessern';
   }
 }
 
