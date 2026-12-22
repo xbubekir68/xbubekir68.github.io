@@ -11,7 +11,8 @@ Lern- und Notizen-App, powered by xbu: Aus deinem Material werden gestaltete Ler
 - **Freischaltung:** Wie bei xbu sind Cloud und KI nur für Konten in `allowed_users` freigeschaltet. Andere Konten sehen „Noch nicht freigeschaltet“.
 - **Cloud-Sync:** Jedes Notizbuch, jede Seite und jede Quelle ist eine Zeile in `public.xnotes` (siehe `server/xnotes.sql`). Bei Konflikten gewinnt die neueste Änderung. Abgeglichen wird kurz nach jeder Änderung, alle 60 Sekunden, beim Zurückkehren in den Tab und wenn das Netz wieder da ist. Offline wird lokal weitergearbeitet. Der Punkt oben rechts zeigt den Stand.
 - Gast-Notizbücher werden beim ersten Anmelden ins Konto übernommen.
-- **Update-Hinweis** wie in xbu: Ist eine neue Version online, erscheint oben „Update verfügbar“ mit „Neu starten“ (speichert vorher alles und lädt neu). xnotes hat keinen Service Worker; die offene App vergleicht alle 2 Minuten, beim Zurückkehren und wenn das Netz wieder da ist `index.html` auf dem Server mit der, mit der sie gestartet ist (`update.js`). Meist antwortet der Server nur „unverändert“. Darum bei jeder Änderung an Skripten oder Stilen `?v=` in `index.html` hochzählen.
+- **Update-Hinweis** wie in xbu: Ist eine neue Version online, erscheint oben „Update verfügbar“ mit „Neu starten“ (speichert vorher alles und lädt neu). Die offene App vergleicht alle 2 Minuten, beim Zurückkehren und wenn das Netz wieder da ist `index.html` auf dem Server mit der, mit der sie gestartet ist (`update.js`). Meist antwortet der Server nur „unverändert“. Darum bei jeder Änderung an Skripten oder Stilen `?v=` in `index.html` hochzählen.
+- **Start ohne Netz:** Einmal online geöffnet, startet xnotes auch offline (`sw.js`). Der Service Worker fragt immer zuerst das Netz, damit Updates sofort ankommen, und nimmt ohne Antwort nach 4 Sekunden die letzte vollständige Fassung vom Gerät. Neue Dateien, die `index.html` ohne `?v=` lädt, gehören in die Liste `EXTRA`. Wer angemeldet ist, bleibt es auch offline. xbu und der Abgleich brauchen Netz.
 
 ## Ladebildschirm
 
@@ -46,7 +47,7 @@ Aufgebaut wie bei Goodnotes:
 - **Tab-Leiste:** Haus (zur Bibliothek), die offenen Notizbücher als Tabs und **+** (Notizbuch öffnen, neues Notizbuch, Mit xbu gestalten, Datei importieren). Ein Tab wechselt das Notizbuch, das × schließt ihn (auch mittlere Maustaste). Der Pfeil am aktiven Tab öffnet sein Menü: Umbenennen, Farbe, Favoriten, Verschieben, Duplizieren, Exportieren, Papierkorb. Die Tabs bleiben nach dem Neuladen, aber nur auf diesem Gerät. Rechts zeigt der Punkt den Abgleich.
 - **Werkzeugzeile:** links Seitenleiste ein/aus, Suchen, Frag xbu und Gestalten (öffnen und schließen die rechte Leiste), in der Mitte Lasso, Stift, Textmarker, Radierer, Textfeld, Klebeband und Laserpointer, rechts Seite hinzufügen, Exportieren und Mehr.
 - **Schwebende Leisten über der Seite:** Rückgängig/Wiederholen links, in der Mitte die Optionen des Werkzeugs (Einstellungen, drei Stärken, fünf Farben), unten rechts Seite und Zoom. Wie bei Goodnotes: die gewählte Stärke noch einmal antippen öffnet einen Regler, die gewählte Farbe noch einmal antippen eine Palette mit eigener Farbe. Stärken und Farben merkt sich jedes Werkzeug.
-- Am Handy wandern Suchen, Gestalten, Seite hinzufügen und Exportieren ins Mehr-Menü.
+- Am Handy wandern Suchen, Gestalten, Seite hinzufügen und Exportieren ins Mehr-Menü. Wird es zu eng, lassen sich die Werkzeuge in der Mitte seitlich schieben.
 
 - **Dokumente:** Ordner und Notizbücher als Raster mit Cover, Name und Datum der letzten Änderung. Ordner lassen sich ineinander schachteln, der Pfad steht über dem Titel.
 - **Neu:** Notizbuch, Ordner, Mit xbu gestalten, Datei importieren, Markdown einfügen. Neues landet im Ordner, der gerade offen ist.
@@ -80,11 +81,11 @@ Aufgebaut wie bei Goodnotes:
   - **Lasso:** auswählen, verschieben, umfärben, kopieren, löschen
   - **Textfeld**
   - **Laserpointer**
-  - Farben, Rückgängig und Wiederholen, Zoom
+  - Farben, Rückgängig und Wiederholen, Zoom. Auch eine gelöschte Seite kommt mit Rückgängig samt Handschrift zurück, bis du neu lädst oder das Notizbuch wechselst
 - **Formerkennung:** Am Ende des Strichs kurz halten. Linie, Dreieck, Rechteck, Viereck und Ellipse werden gerade gezogen. Lässt sich im Menü am Stifttyp ausschalten.
 - **Apple Pencil:** Stift und Maus zeichnen, Finger scrollen. Das lässt sich umschalten.
 - **Abfrage vorbereiten:** legt Klebeband über alle markierten Fachbegriffe einer Seite.
-- **Suchen** im Notizbuch, **Karteikarten** aus den Merke-Kästen (unter Frag xbu).
+- **Suchen** im Notizbuch findet Titel, Inhalte, Textfelder und Quellen und springt zur Stelle. Handschrift findet sie nicht. **Karteikarten** aus den Merke-Kästen (unter Frag xbu).
 - **Ohne xbu:** „Anleitung kopieren“ liefert einen Prompt für Claude oder eine andere KI. Die Markdown-Antwort fügst du über „Markdown einfügen“ ein. Export und Import gehen als `.xnotes.json`.
 
 **Tastatur:**
@@ -111,10 +112,11 @@ Aufgebaut wie bei Goodnotes:
 | `library.js` | Bibliothek: Ordner, Notizbücher, Favoriten, Papierkorb, Wechsel ins Notizbuch |
 | `lib.js` | Reine Helfer: Formerkennung, Lasso, `.pptx` lesen, Seite als Markdown. Test: `node xnotes/lib.test.mjs` |
 | `xbu.js` | KI: Quellen, gestalten, verbessern, fragen, Mindmap, Quiz, Audio-Zusammenfassung |
-| `tests/*.browser.mjs` | Browser-Tests (WebKit) mit nachgestelltem Gemini: `quellen` (Quellen, Frag xbu), `studio` (Mindmap, Quiz), `audio` (Audio-Zusammenfassung), `stift` (Stifte, Stärken, Farben, Radierer). Aufruf steht oben in den Dateien |
+| `tests/*.browser.mjs` | Browser-Tests (WebKit) mit nachgestelltem Gemini: `quellen` (Quellen, Frag xbu), `studio` (Mindmap, Quiz), `audio` (Audio-Zusammenfassung), `stift` (Stifte, Stärken, Farben, Radierer). Ohne KI: `seiten` (Suche, Seite löschen, Leiste am Handy), `offline` (Start ohne Netz, mit eigenem Server). Aufruf steht oben in den Dateien |
 | `konto.js` | Anmeldung, Startseite, Cloud-Sync. Startet die App. |
 | `start.js` | Probierseite und Vorführung auf der Startseite |
-| `update.js` | Update-Hinweis: fragt nach einer neuen `index.html` |
+| `update.js` | Update-Hinweis: fragt nach einer neuen `index.html`; meldet `sw.js` an |
+| `sw.js` | Service Worker: startet die App ohne Netz |
 | `sample.js` | Beispiel-Notizbuch |
 | `brand/wortmarke.webp` | Logo im Stil von xbu: das x aus `xbubekir/brand/xbu-x.webp`, „notes“ in Arial kursiv |
 | `icons/` | App-Icon: Schriftzug „xnotes“ (x violett leuchtend wie bei xbu) mit umgeknickter Seitenecke oben rechts. Die Ecke ist so groß, dass sie ganz in der iPhone-Rundung liegt. Vorlage ist `icon-1024.png`; daraus 180 fürs iPhone, 192/512 für Android, `maskable-512` ohne Ecke für runde Masken, `favicon-64` nur mit dem x |

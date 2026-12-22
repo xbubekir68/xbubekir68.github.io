@@ -73,9 +73,11 @@ function segThumbs(root = document) {
 const SB_REF = 'ydasoikczdjjdtdarrpx', SB_URL = `https://${SB_REF}.supabase.co`, SB_KEY = 'sb_publishable_hsk2OROaXkk_cJAR0sxkhA_2EdjhIiN', SB_FN = SB_URL + '/functions/v1/gemini';
 const GUEST_KEY = 'xnotes:v1';
 const keyFor = id => id ? 'xnotes:u:' + id : GUEST_KEY;
-function peekUser() { // Anmeldung von xbu/xnotes (gleiche Adresse, gleicher Speicher), ohne Supabase zu laden
-  try { return JSON.parse(localStorage.getItem(`sb-${SB_REF}-auth-token`))?.user?.id || null; } catch (e) { return null; }
+const AUTH_KEY = `sb-${SB_REF}-auth-token`;
+function peekSession() { // Anmeldung von xbu/xnotes (gleiche Adresse, gleicher Speicher), ohne Supabase zu laden
+  try { const s = JSON.parse(localStorage.getItem(AUTH_KEY)); return s?.user?.id ? s : null; } catch (e) { return null; }
 }
+const peekUser = () => peekSession()?.user.id || null;
 let KEY = keyFor(peekUser());
 const COLORS = ['#1F1D24', '#1F4FBF', '#C62828', '#7c3aed', '#2E7D4F'];
 const MARKERS = ['#FFD640', '#7FE0A0', '#FF9EC4', '#8EC9FF', '#FFB36B'];
@@ -704,6 +706,7 @@ function commit(pid, before) {
 function applySnap(entry, which) {
   if (store.current !== entry.nb) { store.current = entry.nb; renderBook(); }
   const n = nb();
+  if (entry.cut) { if (which === 'before') putBack(n, entry.cut); else cutPage(n, entry.cut); return; }
   for (const e of entry.multi || [entry]) { // multi: mehrere Seiten auf einmal (z. B. Papier für alle Seiten)
     const i = n.pages.findIndex(p => p.id === e.pid);
     if (i < 0) continue;
@@ -712,6 +715,24 @@ function applySnap(entry, which) {
     renderPage(e.pid);
   }
   syncPageControls();
+  save(null);
+}
+/* Seite löschen und zurückholen. cut: { page, i, fill }; fill ist die leere Seite, die ein leer gewordenes Notizbuch bekommt.
+   Im Verlauf steht cut statt pid, damit ein Abgleich, der die gelöschte Seite meldet, den Schritt nicht verwirft (konto.js, applyRows). */
+function cutPage(n, cut) {
+  const i = n.pages.findIndex(p => p.id === cut.page.id);
+  if (i < 0) return;
+  [cut.page] = n.pages.splice(i, 1); // der Stand von jetzt: beim Wiederholen kann er neuer sein
+  cut.i = i;
+  if (!n.pages.length) n.pages.push(cut.fill ||= blankPage('', n.tpl));
+  if (n === nb()) { clearSel(); ui.currentPage = null; renderBook(); }
+  save(null);
+}
+function putBack(n, cut) {
+  if (n.pages.some(p => p.id === cut.page.id)) return; // schon wieder da, etwa von einem anderen Gerät
+  n.pages = n.pages.filter(p => p.id !== cut.fill?.id || !pageEmpty(p));
+  n.pages.splice(Math.min(cut.i, n.pages.length), 0, cut.page);
+  if (n === nb()) { clearSel(); renderBook(); requestAnimationFrame(() => scrollToPage(cut.page.id)); }
   save(null);
 }
 // Papier auf mehrere Seiten anwenden, als ein Schritt rückgängig zu machen. Die Ausrichtung wechseln nur Seiten ohne Inhalt,
@@ -1392,12 +1413,13 @@ function renderSide() {
 }
 function updateCrumb() { if (typeof renderTabs === 'function') renderTabs(); } // Titel und Farbe stehen im Tab (library.js)
 
-function scrollToPage(pid, blockId) {
+function scrollToPage(pid, blockId, textId) {
   const el = $(`.page[data-p="${CSS.escape(pid)}"]`, book);
   if (!el) return;
-  const target = blockId ? $(`.blk[data-b="${CSS.escape(blockId)}"]`, el) : el;
-  target.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: blockId ? 'center' : 'start' });
-  if (blockId) { target.classList.remove('flash'); void target.offsetWidth; target.classList.add('flash'); }
+  if (textId) renderOverlay(el); // Textfelder weit entfernter Seiten sind noch nicht gezeichnet
+  const target = (textId && $(`.tx[data-id="${CSS.escape(textId)}"]`, el)) || (blockId && $(`.blk[data-b="${CSS.escape(blockId)}"]`, el)) || el;
+  target.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: target === el ? 'start' : 'center' });
+  if (target !== el) { target.classList.remove('flash'); void target.offsetWidth; target.classList.add('flash'); }
   setCurrentPage(pid);
   closeDrawers();
 }
@@ -1406,17 +1428,21 @@ function search(q) {
   const out = $('#searchOut');
   q = q.trim().toLowerCase();
   if (q.length < 2) { out.innerHTML = ''; return; }
-  const hits = [];
-  nb().pages.forEach(p => {
-    if (hasTitle(p) && plain(p.title).toLowerCase().includes(q)) hits.push({ p, b: null, text: plain(p.title) });
-    p.blocks.forEach(b => { const t = plain(blockText(b)); if (t.toLowerCase().includes(q)) hits.push({ p, b: b.id, text: t }); });
+  const hits = [], srcs = [], n = nb();
+  const find = (list, name, to, raw) => { const text = plain(raw); if (text.toLowerCase().includes(q)) list.push({ name, to, text }); };
+  n.pages.forEach((p, i) => {
+    const name = pageName(p, i), to = `data-goto="${esc(p.id)}"`;
+    if (hasTitle(p)) find(hits, name, to, p.title);
+    p.blocks.forEach(b => find(hits, name, `${to} data-block="${esc(b.id)}"`, blockText(b)));
+    p.texts.forEach(t => find(hits, name, `${to} data-text="${esc(t.id)}"`, t.text));
   });
-  if (!hits.length) { out.innerHTML = '<p class="muted small">Nichts gefunden.</p>'; return; }
-  out.innerHTML = hits.slice(0, 30).map(h => {
+  n.sources.forEach(s => find(srcs, 'Quelle: ' + s.title, `data-src="${esc(s.id)}" data-q="${esc(q)}"`, s.text));
+  if (!hits.length && !srcs.length) { out.innerHTML = '<p class="muted small">Nichts gefunden.</p>'; return; }
+  out.innerHTML = [...hits.slice(0, 30), ...srcs].map(h => { // Quellen immer, auch wenn die Seiten viele Treffer haben
     const i = h.text.toLowerCase().indexOf(q);
     const s = Math.max(0, i - 40);
     const snip = (s ? '…' : '') + esc(h.text.slice(s, i)) + '<mark>' + esc(h.text.slice(i, i + q.length)) + '</mark>' + esc(h.text.slice(i + q.length, i + q.length + 60)) + '…';
-    return `<button data-goto="${esc(h.p.id)}" data-block="${esc(h.b || '')}"><b>${esc(plain(h.p.title))}</b><span>${snip}</span></button>`;
+    return `<button type="button" ${h.to}><b>${esc(h.name)}</b><span>${snip}</span></button>`;
   }).join('');
 }
 
@@ -1717,8 +1743,8 @@ document.addEventListener('click', e => {
   else if (t.dataset.color) pickColor(t);
   else if (t.dataset.wi) pickWidth(t);
   else if (t.dataset.showPanel) togglePanel(t.dataset.showPanel); // nicht data-open: das nutzen die Notizbücher in der Bibliothek
-  else if (t.dataset.goto) { e.preventDefault(); scrollToPage(t.dataset.goto, t.dataset.block || null); }
-  else if (t.dataset.src) openSource(t.dataset.src); // xbu.js
+  else if (t.dataset.goto) { e.preventDefault(); scrollToPage(t.dataset.goto, t.dataset.block, t.dataset.text); }
+  else if (t.dataset.src) openSource(t.dataset.src, t.dataset.q); // xbu.js
   else if (t.dataset.layout) setLayout(t.dataset.layout);
   else if (t.dataset.pen) { ui.pen = t.dataset.pen; syncPenSettings(); saveUI(); }
   else if (t.id === 'toolOpts') toolMenu();
@@ -1786,17 +1812,28 @@ $('#addBlank').onclick = () => {
   requestAnimationFrame(() => scrollToPage(p.id));
 };
 $('#delPage').onclick = () => {
+  if (editing) finishText();
   const n = nb();
   const p = pageById(ui.currentPage);
-  if (!p || !confirm(hasTitle(p) ? `Seite „${plain(p.title)}“ samt Handschrift löschen?` : `${pageName(p, n.pages.indexOf(p))} samt Handschrift löschen?`)) return;
-  n.pages = n.pages.filter(x => x.id !== p.id);
-  const empty = !n.pages.length;
-  if (empty) n.pages.push(blankPage('', n.tpl));
-  ui.currentPage = null;
-  undoStack.splice(0, undoStack.length, ...undoStack.filter(u => u.pid !== p.id));
+  if (!p) return;
+  const name = hasTitle(p) ? `Seite „${plain(p.title)}“` : pageName(p, n.pages.indexOf(p));
+  // Der Verlauf hält nur bis zum Neuladen, darum bei Seiten mit Inhalt weiter nachfragen
+  if (!pageEmpty(p) && !confirm(name + ' samt Handschrift löschen?')) return;
+  const e = { nb: n.id, cut: { page: p } };
+  cutPage(n, e.cut);
+  undoStack.push(e);
+  if (undoStack.length > 150) undoStack.shift();
   redoStack.length = 0; updateUndo();
-  renderBook(); save();
-  if (empty && confirm('Das Notizbuch ist jetzt leer. In den Papierkorb legen?')) trashItems([n]);
+  if (e.cut.fill && confirm('Das Notizbuch ist jetzt leer. In den Papierkorb legen?')) { trashItems([n]); return; }
+  toast(name + ' gelöscht.', false, {
+    label: 'Rückgängig', run: () => {
+      if (undoStack.at(-1) === e) { undo(); return; }
+      if (redoStack.includes(e) || !store.notebooks.includes(n)) return; // schon zurückgeholt oder Konto gewechselt
+      const k = undoStack.indexOf(e); // inzwischen weitergeschrieben oder ein anderes Notizbuch geöffnet
+      if (k >= 0) { undoStack.splice(k, 1); updateUndo(); }
+      putBack(n, e.cut);
+    }
+  });
 };
 $('#clearInk').onclick = () => {
   const p = pageById(ui.currentPage);

@@ -1,5 +1,6 @@
 /* xnotes – Update-Hinweis wie in xbu: Ist eine neue Version online, erscheint oben „Update verfügbar“ mit „Neu starten“.
-   xnotes hat keinen Service Worker. Stattdessen vergleicht die offene App index.html auf dem Server mit der, mit der sie gestartet ist.
+   Die offene App vergleicht index.html auf dem Server mit der, mit der sie gestartet ist. Der Service Worker (sw.js) ist nur für den
+   Start ohne Netz da und lässt diese Anfragen in Ruhe.
    Jede Änderung an Skripten und Stilen zählt dort ?v= hoch, also ändert sich index.html mit jeder neuen Version.
    Gefragt wird alle 2 Minuten, beim Zurückkehren und wenn das Netz wieder da ist. Meist antwortet der Server nur „unverändert“ (304).
    Braucht aus app.js: $, persist, editing, finishText; aus lib.js: XLib.hash. */
@@ -40,4 +41,5 @@
   addEventListener('online', () => check(true));
   setInterval(() => check(true), 2 * 60e3);
   setTimeout(() => check(true), 5000); // kurz nach dem Start einmal, ohne den Start zu bremsen
+  navigator.serviceWorker?.register('./sw.js').catch(() => {}); // ohne ihn läuft alles, nur der Start braucht dann Netz
 })();

@@ -24,6 +24,7 @@ async function xbuCall(model, token, body) {
 // Anfrage an Gemini mit Wiederholung bei Überlastung, dann das nächste Modell der Liste. Gibt die erste Antwort (candidate) zurück.
 // onWait(text) meldet, dass xbu wartet oder auf Flash-Lite wechselt. Fehler tragen den HTTP-Status (status).
 async function xbuRaw(models, body, onWait) {
+  if (session && !navigator.onLine) throw new Error('Keine Verbindung zu xbu. Bist du online?');
   const token = await accessToken(); // konto.js
   if (!token) { needAccount('xbu läuft über dein Konto. Melde dich an, dann kann xbu für dich gestalten und antworten.'); throw new Error(''); }
   let r;
@@ -232,7 +233,29 @@ function srcHTML(t) {
   flush();
   return out;
 }
-function openSource(id) {
+// Treffer der Suche im Text der Quelle markieren (höchstens 200) und den ersten zurückgeben. Ein Treffer kann über mehrere
+// Elemente gehen („==Fach==begriff“); Formeln bleiben, wie sie sind.
+function markHits(root, q) {
+  const nodes = [], walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, n => n.parentElement.closest('.tex, math') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT);
+  let text = '', first = null;
+  while (walk.nextNode()) { nodes.push([walk.currentNode, text.length]); text += walk.currentNode.data; }
+  const re = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s+'), 'gi');
+  const hits = [];
+  for (const m of text.matchAll(re)) { hits.push([m.index, m.index + m[0].length]); if (hits.length === 200) break; }
+  let k = nodes.length - 1;
+  for (const [a, b] of hits.reverse()) { // von hinten, dann stimmen die Stellen davor noch
+    while (nodes[k][1] >= b) k--;
+    for (; ; k--) {
+      const [node, at] = nodes[k], r = document.createRange();
+      r.setStart(node, Math.max(0, a - at)); r.setEnd(node, Math.min(node.data.length, b - at));
+      first = document.createElement('mark'); first.className = 'hit';
+      r.surroundContents(first);
+      if (at <= a) break;
+    }
+  }
+  return first;
+}
+function openSource(id, find) { // find: Suchbegriff, zu dem der Text springt
   const q = nb().sources.find(x => x.id === id);
   if (!q) { toast('Diese Quelle gibt es nicht mehr.', true); return; }
   srcOpen = q.id;
@@ -240,8 +263,10 @@ function openSource(id) {
   $('#srcTitle').textContent = q.title;
   $('#srcMeta').textContent = `${SOURCE_KINDS[q.kind]} · hinzugefügt am ${new Date(q.added).toLocaleDateString('de-DE')}`;
   $('#srcText').innerHTML = srcHTML(q.text);
+  const box = $('#srcText'), hit = find && markHits(box, find);
   openDlg($('#srcDlg'));
-  $('#srcText').scrollTop = 0;
+  box.scrollTop = 0;
+  if (hit) box.scrollTop = hit.getBoundingClientRect().top - box.getBoundingClientRect().top - box.clientHeight / 3;
 }
 // Lernseiten aus einer Quelle: derselbe Dialog wie beim Hochladen, mit ihrem Text als Datei
 function designFrom(id) {

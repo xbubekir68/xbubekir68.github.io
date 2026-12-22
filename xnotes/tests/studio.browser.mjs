@@ -7,7 +7,7 @@ const { webkit } = createRequire(process.env.PW_DIR ? process.env.PW_DIR + '/' :
 
 const OUT = process.argv[2] || '.';
 const browser = await webkit.launch();
-const page = await (await browser.newContext({ viewport: { width: 1180, height: 820 } })).newPage();
+const page = await (await browser.newContext({ viewport: { width: 1180, height: 820 }, serviceWorkers: 'block' })).newPage();
 const errors = [];
 page.on('pageerror', e => errors.push(String(e)));
 page.on('console', m => { if (m.type() === 'error' && !/supabase|Failed to load resource/i.test(m.text())) errors.push(m.text()); });

@@ -15,6 +15,9 @@ async function auth() {
     const { createClient } = await import('../xbubekir/vendor/supabase.js');
     sb = createClient(SB_URL, SB_KEY);
     sb.auth.onAuthStateChange((e, s) => {
+      // Ohne Netz lässt sich eine abgelaufene Anmeldung nicht erneuern. Supabase meldet dann „keine Sitzung“, behält sie aber im
+      // Speicher: Das ist keine Abmeldung, die Notizbücher des Kontos bleiben offen. Erneuert wird beim nächsten Abgleich.
+      if (!s && e !== 'SIGNED_OUT') s = peekSession();
       session = s;
       if (e === 'PASSWORD_RECOVERY') { recovery = true; setTimeout(() => openAuth('newpw')); }
       setTimeout(() => onSession(s)); // nicht im Rückruf auf Supabase warten, das blockiert die Anmeldung
@@ -184,8 +187,9 @@ function renderAcctPage() {
       `<div class="set-row"><span class="set-t">Sortieren nach</span><span class="set-seg" role="group" aria-label="Sortieren nach">${[['date', 'Datum'], ['name', 'Name']].map(([k, t]) => `<button type="button" data-sort="${k}" aria-pressed="${(ui.sort === 'name') === (k === 'name')}">${t}</button>`).join('')}</span></div>`
     ])
   ];
-  if (session) {
-    const left = Object.keys(store.sync.dirty).length, mail = session.user.email || '';
+  const who = session || peekSession(); // Supabase lädt vielleicht noch
+  if (who) {
+    const left = Object.keys(store.sync.dirty).length, mail = who.user.email || '';
     el.innerHTML = `<div class="set-who"><span class="set-av" aria-hidden="true">${esc((mail[0] || '?').toUpperCase())}</span><div><b>${esc(mail)}</b><span>Ein Konto für xnotes und xbu</span></div></div>`
       + setGroup('Konto', [
         `<div class="set-row"><span class="set-t">E-Mail-Adresse</span><span class="set-v">${esc(mail)}</span></div>`,
@@ -230,12 +234,13 @@ $('#libAcctPage').addEventListener('change', e => { // Schalter: gleich wie im S
 });
 async function signOut() {
   await sync(); // offene Änderungen noch hochladen
-  const left = Object.keys(store.sync.dirty).length, old = session.user.id;
+  const left = Object.keys(store.sync.dirty).length, old = (session || peekSession())?.user.id;
   if (left && !confirm(`${left} Änderungen sind noch nicht in der Cloud (keine Verbindung?). Trotzdem abmelden? Sie bleiben auf diesem Gerät und kommen beim nächsten Anmelden hoch.`)) return;
   localStorage.removeItem(GUEST_FLAG);
   switchStore(null);
   if (!left) { dropStore(keyFor(old)); indexedDB.deleteDatabase('xnotes-audio'); } // liegt in der Cloud, auf dem Gerät soll nichts vom Konto bleiben (auch kein Ton)
   await (await auth()).signOut({ scope: 'local' }).catch(() => {});
+  localStorage.removeItem(AUTH_KEY); // ohne Netz lässt Supabase eine abgelaufene Anmeldung liegen, sie käme beim Neuladen zurück
   session = null;
   setSync('guest');
   showStart();
@@ -304,7 +309,7 @@ async function deleteAccount() {
 }
 
 /* ---------- Abgleich mit der Cloud (Tabelle xnotes, eine Zeile je Notizbuch und je Seite) ---------- */
-let syncing = null, syncAgain = false, syncState = peekUser() ? 'busy' : 'guest', syncErr = '', lastSync = 0, syncTimer = 0;
+let syncing = null, syncAgain = false, syncState = !peekUser() ? 'guest' : navigator.onLine ? 'busy' : 'offline', syncErr = '', lastSync = 0, syncTimer = 0;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 function syncLabel() {
   const left = Object.keys(store.sync.dirty).length;
@@ -313,7 +318,7 @@ function syncLabel() {
 }
 function syncDetail(left) {
   if (syncState === 'locked') return 'Dein Konto ist noch nicht freigeschaltet. Bis dahin speichert xnotes nur auf diesem Gerät.';
-  if (syncState === 'offline') return `Keine Verbindung. ${left ? left + ' Änderungen warten' : 'Alles ist'} auf diesem Gerät gespeichert und geht hoch, sobald du online bist.`;
+  if (syncState === 'offline') return 'Keine Verbindung. ' + (left ? `${left === 1 ? '1 Änderung ist auf diesem Gerät gespeichert und geht' : left + ' Änderungen sind auf diesem Gerät gespeichert und gehen'} hoch, sobald du online bist.` : 'Alles ist auf diesem Gerät gespeichert.');
   if (syncState === 'error') return 'Der letzte Abgleich hat nicht geklappt: ' + syncErr;
   if (syncState === 'busy') return 'Gleicht gerade ab …';
   return left ? `${left} Änderungen warten auf den nächsten Abgleich.` : 'Alles ist abgeglichen' + (lastSync ? ', zuletzt um ' + new Date(lastSync).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) + ' Uhr.' : '.');
@@ -347,6 +352,7 @@ function sync() {
 }
 async function syncRun() {
   await auth();
+  if (!await accessToken()) throw new Error('Die Anmeldung ließ sich nicht erneuern.'); // sonst fragte Supabase ohne Konto an
   const uidNow = session.user.id, myKey = KEY, S = store.sync, t = () => sb.from('xnotes');
   if (savedEpoch !== saveEpoch) persist(true); // offene Änderungen als „geändert“ markieren
   // 1. Abholen. 30 s Puffer vor dem letzten Stand, falls ein Schreibvorgang mit früherer Serverzeit erst später fertig wurde
