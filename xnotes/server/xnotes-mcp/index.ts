@@ -4,13 +4,15 @@
 // Diese Tokens gelten nur hier: private.xb_allowed() lässt sie an keine Tabelle (xbubekir/server/chats.sql). Deshalb liest und schreibt
 // die Function mit dem Service-Schlüssel, und jede Abfrage geht über own() oder put(), also nur an die Zeilen des angemeldeten Kontos.
 // Löschen kann der Connector nichts. Protokoll: MCP über „Streamable HTTP“, ohne Sitzung, jede Antwort ist einfaches JSON.
-// Bereitstellen: Supabase-MCP-Werkzeug deploy_edge_function (verify_jwt aus, die Prüfung macht der Code selbst).
+// Bereitstellen: siehe README, Abschnitt „Connector“ (verify_jwt aus, die Prüfung macht der Code selbst).
 // lib.js kommt beim Bereitstellen von GitHub (von der Website lädt Supabase keinen Code): erst pushen, dann bereitstellen, auch wenn sich nur lib.js ändert.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import "https://raw.githubusercontent.com/xbubekir68/xbubekir68.github.io/main/xnotes/lib.js";
 const L = (globalThis as any).XLib;
 
 const BASE = Deno.env.get("SUPABASE_URL")!, SELF = BASE + "/functions/v1/xnotes-mcp", APP = "https://xbubekir68.github.io/xnotes/";
+// Claude zeigt dieses Logo noch nicht an, sondern das der Hauptdomain (supabase.co): github.com/anthropics/claude-ai-mcp/issues/152
+const ICONS = [64, 192, 512].map((n) => ({ src: APP + (n === 64 ? "icons/favicon-64.png" : `icons/icon-${n}.png`), mimeType: "image/png", sizes: [`${n}x${n}`] }));
 const META = "/.well-known/oauth-protected-resource";
 const VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26"]; // die neueste zuerst
 const MAX_OUT = 100_000, MAX_IN = 200_000; // Zeichen; Claude nimmt höchstens rund 150 000 je Antwort
@@ -189,7 +191,7 @@ Deno.serve(async (req) => {
     return done({
       protocolVersion: VERSIONS.includes(m.params?.protocolVersion) ? m.params.protocolVersion : VERSIONS[0],
       capabilities: { tools: {} },
-      serverInfo: { name: "xnotes", title: "xnotes", version: "1.0.0", websiteUrl: APP },
+      serverInfo: { name: "xnotes", title: "xnotes", version: "1.0.0", websiteUrl: APP, icons: ICONS },
       instructions: "xnotes ist ein Lernbuch: gestaltete Seiten, auf die der Nutzer mit dem Stift schreibt. Finde Seiten mit search oder list_notebooks und lies sie mit fetch. " +
         "Neue Lernseiten legst du mit add_pages an, replace_page gestaltet eine vorhandene neu. Mach aus Material zusammenhängende Erklärungen und erfinde nichts dazu, " +
         "am besten mit einem Merke-Kasten und einer Übung je Seite. Handschrift kannst du nicht lesen. Änderungen erscheinen in der offenen App innerhalb einer Minute.",

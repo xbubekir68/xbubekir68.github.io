@@ -1,7 +1,7 @@
 // Selbsttest für index.ts ohne Netz und ohne Deno: node xnotes/server/xnotes-mcp/test.mjs (Node 24)
 // Lädt die echte Function und die echte lib.js, ersetzt nur Supabase und Deno durch Attrappen.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { createRequire, stripTypeScriptTypes } from "node:module";
 createRequire(import.meta.url)("../../lib.js");
 
@@ -65,6 +65,8 @@ assert.equal((await handler(new Request(URL0, { headers: { authorization: "Beare
 /* Protokoll */
 assert.equal((await rpc("initialize", { protocolVersion: "2025-06-18" })).result.protocolVersion, "2025-06-18");
 assert.equal((await rpc("initialize", { protocolVersion: "2099-01-01" })).result.protocolVersion, "2025-11-25", "unbekannte Fassung: unsere neueste");
+const pics = (await rpc("initialize", {})).result.serverInfo.icons;
+for (const { src } of pics) assert.ok(existsSync(new URL("../../" + src.split("/xnotes/")[1], import.meta.url)), src + " gibt es nicht");
 assert.equal((await send({ jsonrpc: "2.0", id: 1, method: "tools/list" }, "ok", { "mcp-protocol-version": "2026-07-28" })).status, 400, "neue Clients weichen auf initialize aus");
 assert.equal((await send({ jsonrpc: "2.0", method: "notifications/initialized" })).status, 202);
 assert.equal((await rpc("gibt/es/nicht")).error.code, -32601);
