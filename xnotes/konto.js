@@ -46,6 +46,7 @@ function switchStore(id) {
   if (editing) finishText();
   clearSel();
   persist(true);
+  seen.clear();
   const guest = KEY === GUEST_KEY && id ? store : null;
   KEY = keyFor(id);
   store = load();
@@ -310,6 +311,9 @@ async function deleteAccount() {
 
 /* ---------- Abgleich mit der Cloud (Tabelle xnotes, eine Zeile je Notizbuch und je Seite) ---------- */
 let syncing = null, syncAgain = false, syncState = !peekUser() ? 'guest' : navigator.onLine ? 'busy' : 'offline', syncErr = '', lastSync = 0, syncTimer = 0;
+// Zeile → updated der Fassung, die hier schon steht (selbst hochgeladen oder übernommen). Das Abholen bringt sie durch den Puffer von
+// 30 s noch einmal mit; ohne diese Liste sähe die eigene Seite wie eine fremde Änderung aus und ihr Rückgängig-Verlauf wäre weg.
+const seen = new Map();
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 function syncLabel() {
   const left = Object.keys(store.sync.dirty).length;
@@ -382,7 +386,11 @@ async function syncRun() {
     const { error } = await t().upsert(batch, { onConflict: 'user_id,id' });
     if (error) throw error;
     if (KEY !== myKey) return;
-    for (const r of batch) if (S.dirty[r.id] === r.updated) delete S.dirty[r.id]; // inzwischen wieder geändert: bleibt für die nächste Runde
+    for (const r of batch) {
+      seen.set(r.id, r.updated);
+      if (r.id.startsWith('nb:') && r.data) S.order[r.id.slice(3)] = r.data.pages; // die Reihenfolge auf dem Server ist jetzt unsere
+      if (S.dirty[r.id] === r.updated) delete S.dirty[r.id]; // inzwischen wieder geändert: bleibt für die nächste Runde
+    }
     writeSync(); // nur der Stand des Abgleichs, nicht alle Notizbücher
     batch = []; size = 0;
   };
@@ -400,7 +408,8 @@ function applyRows(rows) {
   let touchedFd = false;
   S.order = S.order || {};
   for (const r of rows) {
-    if (S.dirty[r.id] && S.dirty[r.id] >= r.updated) continue;
+    if (S.dirty[r.id] ? S.dirty[r.id] >= r.updated : seen.get(r.id) === r.updated) continue; // hier neuer oder schon da
+    seen.set(r.id, r.updated);
     if (r.id.startsWith('fd:')) { // Ordner der Bibliothek
       const fid = r.id.slice(3), i = store.folders.findIndex(f => f.id === fid);
       if (r.deleted) { if (i >= 0) store.folders.splice(i, 1); }
@@ -462,8 +471,9 @@ function applyRows(rows) {
   for (const k of Object.keys(S.sig)) if (gone.has(k.slice(3).split(':')[0]) && !S.dirty[k]) delete S.sig[k];
   for (const k of Object.keys(S.order)) if (gone.has(k)) delete S.order[k];
   // Neu zeichnen, die Leseposition bleibt
-  undoStack.splice(0, undoStack.length, ...undoStack.filter(u => !changedPages.has(u.pid)));
-  redoStack.splice(0, redoStack.length, ...redoStack.filter(u => !changedPages.has(u.pid)));
+  const keep = u => !(u.multi || [u]).some(x => changedPages.has(x.pid)); // Rückgängig darf Fremdes nicht überschreiben
+  undoStack.splice(0, undoStack.length, ...undoStack.filter(keep));
+  redoStack.splice(0, redoStack.length, ...redoStack.filter(keep));
   const top = book.scrollTop, curNb = store.current;
   if (curNb && (touchedNb.has(curNb) || !store.notebooks.some(n => n.id === curNb && !n.trashed))) { renderAll(); book.scrollTop = top; }
   else { renderSide(); updateCrumb(); if (libOpen()) renderLib(); }
