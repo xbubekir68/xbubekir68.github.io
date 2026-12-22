@@ -31,6 +31,10 @@ const LEVEL={low:"LOW",medium:"MEDIUM",high:"HIGH"};
 // (fast ohne Nachdenken, von Google für schnellen Chat empfohlen), „Mittel“ ist „low“; „Hoch“ bleibt gründlich.
 const HELIUM_LEVEL={low:"MINIMAL",medium:"LOW",high:"HIGH"};
 const levelFor=(model,e)=>(model==="gemini-helium"?HELIUM_LEVEL:LEVEL)[e];
+// Gratis-Anfragen an Helium hängen bei Google oft in der Warteschlange (am 22.12.2026: 46 und 63 s bis zum ersten Zeichen).
+// Kommt so lange nichts, fragt askGemini zusätzlich Flash-Lite, auch gratis. Wer zuerst schreibt, antwortet.
+// Bei mehr Aufwand warten wir länger auf Helium, denn dann ist gründliches Nachdenken gewünscht.
+const SPARE={"gemini-helium":"gemini-3.5-flash-lite"},PATIENCE={low:5e3,medium:10e3,high:20e3};
 const eff=()=>V.live?"low":S.effort; // Sprachmodus: immer kurz nachdenken, damit die Antwort schnell zu hören ist
 const G_REFUSE=new Set(["SAFETY","RECITATION","BLOCKLIST","PROHIBITED_CONTENT","SPII","LANGUAGE"]);
 const NOTES={
@@ -241,7 +245,7 @@ function selfPrompt(p,model){
 
 Alle deine Gehirne:
 ${Object.entries(MODELS).map(brain).join("\n")}
-- Gemini kostet nichts, Google begrenzt aber die Nachrichten pro Minute und pro Tag. xbu und xbu.plus kosten meist unter 0,1 Cent pro Nachricht, eine Websuche etwa 0,5 Cent. xbu.plus ist etwa dreimal so teuer wie xbu.
+- Gemini kostet nichts, Google begrenzt aber die Nachrichten pro Minute und pro Tag. Hängt Helium in Googles Warteschlange oder ist es überlastet, antwortet Gemini 3.5 Flash-Lite an seiner Stelle, das steht dann unter der Antwort. xbu und xbu.plus kosten meist unter 0,1 Cent pro Nachricht, eine Websuche etwa 0,5 Cent. xbu.plus ist etwa dreimal so teuer wie xbu.
 
 Weitere Modelle, die in dir arbeiten:
 - Sprachmodus: In Gemini-Chats spricht Gemini Live (gemini-3.8-live) direkt mit der Person, sonst erkennt der Browser die Sprache. Vorgelesen wird mit einer Gemini-Stimme (Gemini 3.8 Flash-Lite TTS, Standardstimme „Sulafat“) oder der Stimme des Geräts.
@@ -307,10 +311,10 @@ function switchModel(c,id,quiet){ // quiet: nur hier umstellen, nicht speichern 
   return true;
 }
 const gemFmt=m=>Array.isArray(m.content)&&m.content.length>0&&!m.content.some(b=>b?.type); // Gemini-Teile haben kein type
-function histGemini(c){
+function histGemini(c,model=c.model){ // model: wer den Verlauf liest (askGemini fragt manchmal zusätzlich das Ersatz-Gehirn)
   return c.msgs.filter(m=>!m.skip).map(m=>m.role==="user"
     ?{role:"user",parts:[...(m.imgs||[]).map(u=>({inlineData:{mimeType:"image/jpeg",data:b64(u)}})),...(m.content?[{text:m.content}]:[])]}
-    :{role:"model",parts:gemFmt(m)&&byOf(c,m)===c.model?m.content:[{text:textOf(m)||"…"}]});
+    :{role:"model",parts:gemFmt(m)&&byOf(c,m)===model?m.content:[{text:textOf(m)||"…"}]});
 }
 function histOpen(c){
   const eyes=!!MODELS[c.model]?.img;
@@ -614,32 +618,62 @@ function addPart(parts,p){
 }
 const geminiBlocks=parts=>parts.filter(p=>p.text).map(p=>p.thought?{type:"thinking",thinking:p.text}:{type:"text",text:p.text});
 
+// Fragt das Gehirn des Chats. Hängt es (PATIENCE) oder ist es überlastet, fragt askGemini zusätzlich das Ersatz-Gehirn (SPARE):
+// Wer zuerst etwas schickt, schreibt die Antwort, die andere Anfrage wird abgebrochen. m.by hält fest, wer es war.
 async function askGemini(c,um,live){
-  const ai=await client("gemini"),ctl=new AbortController(),parts=[],start=c.msgs.indexOf(um);
-  let fin="",blocked="";
-  stopFn=()=>ctl.abort();
-  try{
-    const res=await ai.models.generateContentStream({model:c.model,
-      contents:histGemini(c),
-      config:{systemInstruction:sysOf(c),thinkingConfig:{includeThoughts:true,thinkingLevel:levelFor(c.model,eff())},abortSignal:ctl.signal}});
+  const ai=await client("gemini"),start=c.msgs.indexOf(um),spare=SPARE[c.model],runs=[];
+  let win=null,halt=false,timer=0;
+  const read=async r=>{
+    const own=r.model===c.model;
+    const res=await ai.models.generateContentStream({model:r.model,
+      contents:histGemini(c,r.model),
+      config:{systemInstruction:own?sysOf(c):systemPrompt("gemini",r.model,false,c.voice,c.created)+memBlock(c),
+        thinkingConfig:{includeThoughts:true,thinkingLevel:levelFor(r.model,eff())},abortSignal:r.ctl.signal}});
     for await(const ch of res){
-      if(ch.promptFeedback?.blockReason)blocked=ch.promptFeedback.blockReason;
+      if(halt||win&&win!==r)return;
+      if(ch.promptFeedback?.blockReason)r.blocked=ch.promptFeedback.blockReason;
       const cand=ch.candidates?.[0];
-      if(!cand)continue;
-      for(const p of cand.content?.parts||[])addPart(parts,p);
-      if(cand.finishReason)fin=cand.finishReason;
-      paint(live,geminiBlocks(parts));
+      for(const p of cand?.content?.parts||[])addPart(r.parts,p);
+      if(cand?.finishReason)r.fin=cand.finishReason;
+      if(!win&&(r.blocked||G_REFUSE.has(r.fin)||r.parts.some(p=>p.text))){
+        win=r;clearTimeout(timer);
+        for(const x of runs)if(x!==r)x.ctl.abort();
+      }
+      if(cand&&win)paint(live,geminiBlocks(r.parts));
     }
-  }catch(e){if(!ctl.signal.aborted)throw e}
-  if(ctl.signal.aborted){ // Stopp gedrückt: bisherigen Text behalten (ohne Gedanken)
-    const txt=parts.filter(p=>p.text&&!p.thought).map(p=>({text:p.text}));
-    if(txt.length)c.msgs.push({role:"assistant",content:txt,note:"stop"});
+    if(!r.blocked&&!G_REFUSE.has(r.fin)&&!r.parts.some(p=>p.text&&!p.thought))throw new Error("Gemini hat keine Antwort geschickt"+(r.fin?` (${r.fin})`:"")+".");
+  };
+  try{
+    await new Promise((ok,no)=>{
+      const go=model=>{
+        const r={model,ctl:new AbortController(),parts:[],fin:"",blocked:""};runs.push(r);
+        read(r).then(()=>{if(win===r)ok()},e=>{
+          r.err=e;
+          if(halt||win&&win!==r)return;
+          if(win===r)no(e);
+          else if(runs.length===1&&spare&&(e.status===404||e.status===429||e.status>=500))help(); // überlastet oder Limit erreicht: nicht erst warten
+          else if(runs.every(x=>x.err))no(runs[0].err);
+        });
+      };
+      const help=()=>{
+        clearTimeout(timer);
+        const t=`${MODELS[c.model].name.replace(/^Gemini /,"")} kommt gerade nicht durch, ${MODELS[spare].name.replace(/^Gemini [\d.]+ /,"")} springt ein …`;
+        live.innerHTML=`<p class="tool wait">${t}</p>`;say(t);
+        go(spare);
+      };
+      stopFn=()=>{halt=true;for(const r of runs)r.ctl.abort();ok()};
+      if(spare)timer=setTimeout(help,PATIENCE[eff()]);
+      go(c.model);
+    });
+  }finally{clearTimeout(timer)}
+  if(halt){ // Stopp gedrückt: bisherigen Text behalten (ohne Gedanken)
+    const txt=(win?.parts||[]).filter(p=>p.text&&!p.thought).map(p=>({text:p.text}));
+    if(txt.length)c.msgs.push({role:"assistant",content:txt,by:win.model,note:"stop"});
     else undo(c,um);
     return;
   }
-  if(blocked||G_REFUSE.has(fin)){refuse(c,um,start);return}
-  if(!parts.some(p=>p.text&&!p.thought))throw new Error("Gemini hat keine Antwort geschickt"+(fin?` (${fin})`:"")+".");
-  c.msgs.push({role:"assistant",content:JSON.parse(JSON.stringify(parts)),...(fin==="MAX_TOKENS"?{note:"cut"}:{})});
+  if(win.blocked||G_REFUSE.has(win.fin)){refuse(c,um,start);return}
+  c.msgs.push({role:"assistant",content:JSON.parse(JSON.stringify(win.parts)),by:win.model,...(win.fin==="MAX_TOKENS"?{note:"cut"}:{})});
 }
 
 // ---------- DeepSeek (Open Source) über den eigenen Server → OpenRouter ----------
@@ -692,7 +726,7 @@ function undo(c,um){
 }
 
 // Fehler in kurzen Worten. raw: Originalmeldung (hilft bei der Fehlersuche, steht eingeklappt darunter).
-// act: passender Knopf (limit: Flash-Lite, key: Schlüssel prüfen, acct: neu anmelden, brain: Gehirn wählen, new: neuer Chat)
+// act: passender Knopf (key: Schlüssel prüfen, acct: neu anmelden, brain: Gehirn wählen, new: neuer Chat)
 function errInfo(e,p){
   const s=e?.status,st=s?`${s}: `:"";
   if(p==="open"){
@@ -716,7 +750,7 @@ function errInfo(e,p){
     :s===400?"Google hat die Anfrage abgelehnt."
     :s>=500?"Gemini ist gerade überlastet. Versuch es gleich nochmal."
     :"Unerwarteter Fehler.";
-  return{t,raw:st+msg,act:s===429?"limit":s===401||s===403?(konto?"acct":"key"):s===404?"brain":""};
+  return{t,raw:st+msg,act:s===401||s===403?(konto?"acct":"key"):s===404?"brain":""};
 }
 // back: Nachricht liegt wieder im Eingabefeld (Knopf „Nochmal senden“); again: Frage steht noch im Chat (Knopf „Nochmal versuchen“)
 function showError(e,p,back,again){
@@ -724,7 +758,6 @@ function showError(e,p,back,again){
   const{t,raw,act}=errInfo(e,p);
   const b=(a,txt,alt=true)=>`<button class="btn${alt?" alt":""}" type="button" data-act="${a}">${txt}</button>`;
   const acts=(back?b("retry","Nochmal senden",false):"")+(again?b("again","Nochmal versuchen",false):"")
-    +(act==="limit"&&back&&cur?.model!=="gemini-3.5-flash-lite"?b("lite","Neuer Chat mit Flash-Lite"):"")
     +(act==="key"?b("set","Schlüssel prüfen"):"")+(act==="acct"?b("login","Neu anmelden"):"")
     +(act==="brain"?b("brain","Gehirn wählen"):"")+(act==="new"?b("new","Neuer Chat"):"");
   if(again)log.querySelector(".acts-a.end")?.remove(); // der Knopf in der Fehlermeldung reicht
@@ -735,7 +768,6 @@ async function errAct(a){
   if(busy)return;
   if(a==="retry")send();
   else if(a==="again")regen();
-  else if(a==="lite"){S.provider="gemini";S.model=S.models.gemini="gemini-3.5-flash-lite";saveS();cur=null;send()}
   else if(a==="set")openSettings();
   else if(a==="login"){await(await auth()).signOut().catch(()=>{});session=null;render()}
   else if(a==="brain")openBrain();
@@ -2369,7 +2401,7 @@ if(keyOf(S.provider)&&desk.matches)inp.focus();
 // Seite schon neu (der Worker holt sie immer erst aus dem Netz), dann stimmen die Versionen und es erscheint nichts.
 // Eine offene App lädt nie von selbst neu: Sie fragt alle 2 Minuten, beim Zurückkehren, wenn das Netz wieder da ist und beim Senden
 // (höchstens alle 30 s) nach einer neuen Version. Die Anfrage holt nur sw.js (wenige KB).
-const APPV="xb-v53"; // muss mit V in sw.js übereinstimmen (prüft tools/update-test.mjs)
+const APPV="xb-v54"; // muss mit V in sw.js übereinstimmen (prüft tools/update-test.mjs)
 if("serviceWorker" in navigator){
   const SW=navigator.serviceWorker;
   SW.addEventListener("message",e=>{if(e.data?.v&&e.data.v!==APPV)$("#upd").hidden=false});
