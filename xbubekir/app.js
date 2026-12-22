@@ -2380,9 +2380,10 @@ document.addEventListener("touchcancel",endSwipe,{passive:true});
 // Kein Zoomen am Handy. Safari am iPhone übergeht user-scalable=no, deshalb die Zwei-Finger-Geste hier selbst abfangen.
 for(const g of["gesturestart","gesturechange"])document.addEventListener(g,e=>e.preventDefault());
 document.addEventListener("touchmove",e=>{if(e.touches.length>1)e.preventDefault()},{passive:false});
-function hideSplash(){ // kurz stehen lassen (mindestens 0,6 s ab Start), damit es nicht nur aufblitzt, dann ausblenden
+function hideSplash(){ // erst die Logo-Animation ganz zeigen (bei weniger Bewegung mindestens 0,6 s ab Start), kurz stehen lassen, dann ausblenden
   const el=$("#splash");if(!el)return;
-  setTimeout(()=>{el.classList.add("out");setTimeout(()=>el.remove(),400)},Math.max(0,600-performance.now()));
+  const logo=el.getAnimations({subtree:true}).filter(a=>a.animationName==="spMove").map(a=>a.finished);
+  Promise.allSettled(logo).then(()=>setTimeout(()=>{el.classList.add("out");setTimeout(()=>el.remove(),480)},logo.length?200:Math.max(0,600-performance.now())));
 }
 
 setBusy(false);keyHint();segThumbs();
@@ -2401,7 +2402,7 @@ if(keyOf(S.provider)&&desk.matches)inp.focus();
 // Seite schon neu (der Worker holt sie immer erst aus dem Netz), dann stimmen die Versionen und es erscheint nichts.
 // Eine offene App lädt nie von selbst neu: Sie fragt alle 2 Minuten, beim Zurückkehren, wenn das Netz wieder da ist und beim Senden
 // (höchstens alle 30 s) nach einer neuen Version. Die Anfrage holt nur sw.js (wenige KB).
-const APPV="xb-v54"; // muss mit V in sw.js übereinstimmen (prüft tools/update-test.mjs)
+const APPV="xb-v55"; // muss mit V in sw.js übereinstimmen (prüft tools/update-test.mjs)
 if("serviceWorker" in navigator){
   const SW=navigator.serviceWorker;
   SW.addEventListener("message",e=>{if(e.data?.v&&e.data.v!==APPV)$("#upd").hidden=false});
