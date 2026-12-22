@@ -5,9 +5,9 @@
 // die Function mit dem Service-Schlüssel, und jede Abfrage geht über own() oder put(), also nur an die Zeilen des angemeldeten Kontos.
 // Löschen kann der Connector nichts. Protokoll: MCP über „Streamable HTTP“, ohne Sitzung, jede Antwort ist einfaches JSON.
 // Bereitstellen: Supabase-MCP-Werkzeug deploy_edge_function (verify_jwt aus, die Prüfung macht der Code selbst).
-// lib.js kommt beim Bereitstellen von der Website: erst pushen, dann bereitstellen, auch wenn sich nur lib.js ändert.
+// lib.js kommt beim Bereitstellen von GitHub (von der Website lädt Supabase keinen Code): erst pushen, dann bereitstellen, auch wenn sich nur lib.js ändert.
 import { createClient } from "npm:@supabase/supabase-js@2";
-import "https://xbubekir68.github.io/xnotes/lib.js";
+import "https://raw.githubusercontent.com/xbubekir68/xbubekir68.github.io/main/xnotes/lib.js";
 const L = (globalThis as any).XLib;
 
 const BASE = Deno.env.get("SUPABASE_URL")!, SELF = BASE + "/functions/v1/xnotes-mcp", APP = "https://xbubekir68.github.io/xnotes/";
