@@ -88,13 +88,104 @@ async function importFile(f) {
 
 /* ---------- Dialog „Mit xbu gestalten“ ---------- */
 let xbuFile = null, xbuTarget = 'new', xbuBusy = false;
+// Beispiele zur Auswahl: echte Seiten im jeweiligen Aussehen (XLib.STYLES), verkleinert
+const EXAMPLES = {
+  skript: ['wie ein gedrucktes Lehrbuch', `# 1 Kostenrechnung
+## 1 Kostenrechnung
+> **Lernziele:**
+> - fixe und variable Kosten unterscheiden
+> - den Deckungsbeitrag berechnen
+> - die Gewinnschwelle bestimmen
+### 1.1 Fixe und variable Kosten
+**Fixkosten.** Sie fallen immer an, auch wenn nichts produziert wird. Dazu zählen Miete, Gehälter und Abschreibungen.
+
+**Variable Kosten.** Sie steigen mit jedem Stück, etwa Material und Energie.
+> **Definition:** Der **Deckungsbeitrag** ist der Preis minus die variablen Kosten je Stück.
+### 1.2 Vergleich der Kostenarten
+| Kostenart | Beispiel | Verhalten |
+| --- | --- | --- |
+| fix | Miete | bleibt gleich |
+| variabel | Material | steigt mit der Menge |
+| gemischt | Strom | Grundpreis plus Verbrauch |
+
+Erst wenn alle Deckungsbeiträge zusammen die Fixkosten übersteigen, macht der Betrieb Gewinn.`],
+  notiz: ['links Inhalt, rechts Linien', `# Kostenrechnung
+## Fixe und variable Kosten
+**Fixkosten** fallen immer an:
+- Miete
+- Gehälter
+- Abschreibungen
+
+**Variable Kosten** steigen mit jedem Stück:
+- Material
+- Energie
+> **Merke:** Deckungsbeitrag = Preis minus variable Kosten je Stück.
+### Beispiel
+| Je Stück | Euro |
+| --- | --- |
+| Preis | 20 |
+| variable Kosten | 12 |
+| Deckungsbeitrag | 8 |`],
+  buch: ['bunt, kurz, mit Übung', `# Kostenrechnung
+## Fixe und variable Kosten
+==Fixkosten== fallen immer an, ==variable Kosten== steigen mit jedem Stück.
+> **Merke:** Deckungsbeitrag = Preis minus variable Kosten je Stück.
+
+| Kostenart | Beispiel |
+| --- | --- |
+| fix | Miete |
+| variabel | Material |
+
+Übung (5): Der Preis ist 20 €, die variablen Kosten sind 12 €. Wie hoch ist der Deckungsbeitrag?`]
+};
+let xbuStyle = 'skript';
+function setXbuStyle(s) { xbuStyle = s; $(`#xbuStyles [value="${s}"]`).checked = true; }
+function showStyles() {
+  if ($('#xbuStyles label')) return;
+  $('#xbuStyles').insertAdjacentHTML('beforeend', Object.entries(EXAMPLES).map(([k, [hint, md]]) => {
+    const p = normPage({ ...XLib.mdToPages(md)[0], layout: k });
+    return `<label><input class="sr" type="radio" name="xbuStyle" value="${k}"><span class="pgt-box" aria-hidden="true">${pageHTML(p, 0).replace(/ id="[^"]*"/, '')}</span><b>${XLib.STYLES[k].name}</b><small>${hint}</small></label>`;
+  }).join(''));
+  $('#xbuStyles').onchange = e => { xbuStyle = e.target.value; };
+}
+// Das gewählte Aussehen auf fertige Seiten legen. Was nicht auf eine Seite passt, kommt auf eine Fortsetzung.
+// shortcut: ein einzelner Block, der höher als eine Seite ist, wird weiter abgeschnitten; dann Tabellen und Listen teilen.
+function styled(res) {
+  const host = document.createElement('div');
+  host.style.cssText = 'position:fixed;left:-9999px;top:0;width:768px;container-type:inline-size;visibility:hidden';
+  document.body.append(host);
+  try {
+    for (let i = 0; i < res.pages.length; i++) {
+      const p = res.pages[i];
+      p.layout = xbuStyle;
+      host.innerHTML = pageHTML(p, 0);
+      const el = host.firstElementChild;
+      el.style.contentVisibility = 'visible';
+      const r = el.getBoundingClientRect(), end = r.top + r.width * 1.36; // A4 ist 1,414-mal so hoch wie breit, unten bleibt ein Rand
+      let cut = $$('.blk:not([data-b="_t"])', el).findIndex(b => b.getBoundingClientRect().bottom > end);
+      if (cut < 0 || p.blocks.length < 2) continue;
+      while (cut > 1 && p.blocks[cut - 1].type === 'heading') cut--; // eine Überschrift bleibt bei ihrem Text
+      const more = ' (Fortsetzung)';
+      res.pages.splice(i + 1, 0, normPage({ chapter: p.chapter, title: p.title.replace(more, '') + more, blocks: p.blocks.splice(Math.max(1, cut)) }));
+    }
+  } finally { host.remove(); }
+  return res;
+}
 function setXbuTarget(t) { xbuTarget = t; $$('[data-target]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.target === t))); }
 function openXbu(file) {
   closeDrawers(); closeMenu();
   const fromLib = libOpen(); // aus der Bibliothek entsteht immer ein neues Notizbuch
   $('#xbuForm [role="radiogroup"]').hidden = fromLib;
   if (fromLib) setXbuTarget('new');
+  const n = nb(), src = fromLib || file ? [] : n.sources; // ohne Datei: aus den Quellen, die schon im Notizbuch liegen
+  if (src.length) {
+    file = new File([src.map(q => `„${q.title}“\n\n${q.text}`).join('\n\n---\n\n')], src.length > 1 ? `Alle ${src.length} Quellen.txt` : src[0].title + '.txt', { type: 'text/plain' });
+    setXbuTarget('add');
+  }
   setXbuFile(file || null);
+  showStyles();
+  const now = !fromLib && n.pages.findLast(p => p.blocks.length)?.layout; // im selben Notizbuch zuerst das Aussehen, das es schon hat
+  setXbuStyle(EXAMPLES[now] ? now : xbuStyle);
   $('#xbuMsg').textContent = '';
   $('#xbuMsg').className = 'status-line';
   if (!session) xbuNote('Für xbu brauchst du dein Konto. Folien kann xnotes auch ohne xbu als einfache Seiten übernehmen.');
@@ -128,12 +219,13 @@ async function runXbu() {
   xbuBusy = true; go.disabled = true; go.textContent = 'xbu gestaltet …';
   xbuNote(xbuFile && extOf(xbuFile) === 'pdf' ? 'xbu liest das PDF. Bei langen Skripten dauert das bis zu einer Minute.' : 'xbu gestaltet deine Seiten …');
   try {
-    const md = await xbu(LAYOUT, await xbuParts(), 0.4, t => xbuNote(t));
+    const md = await xbu(`${LAYOUT}\n\n${XLib.STYLES[xbuStyle].prompt}`.trim(), await xbuParts(), 0.4, t => xbuNote(t));
     const title = xbuFile ? baseName(xbuFile) : 'Von xbu';
     const res = parseInput(unfence(md), title);
     if (!res || !res.pages.length) throw new Error('xbu hat keine Seiten im richtigen Format geschickt. Versuch es noch einmal.');
     closeDlg($('#xbuDlg'));
-    insertPages(res, xbuTarget === 'new', true);
+    res.title = res.title.replace(/^\d+(\.\d+)*[.:]?\s+(?=\D)/, ''); // „1 Kostenrechnung“ ist ein Kapitel, das Notizbuch heißt ohne Nummer
+    insertPages(styled(res), xbuTarget === 'new', true);
     $('#xbuText').value = ''; setXbuFile(null);
   } catch (e) {
     if (e.message) xbuNote(e.message, true);
@@ -146,7 +238,7 @@ async function localSlides() { // Folien ohne xbu: eine Seite je Folie
     const slides = await XLib.pptxSlides(await xbuFile.arrayBuffer());
     const res = parseInput(XLib.slidesToMd(slides, baseName(xbuFile)), baseName(xbuFile));
     closeDlg($('#xbuDlg'));
-    insertPages(res, xbuTarget === 'new', false);
+    insertPages(styled(res), xbuTarget === 'new', false);
     setXbuFile(null);
   } catch (e) { xbuNote('Die Folien ließen sich nicht lesen: ' + e.message, true); }
 }

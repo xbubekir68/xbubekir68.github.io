@@ -14,7 +14,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/favicon-64.png" type="image/png">
   <link rel="apple-touch-icon" href="icons/icon-180.png">
-  <link rel="stylesheet" href="./app.css?v=32">
+  <link rel="stylesheet" href="./app.css?v=33">
   <style id="splash-css">
   /* ===== XNOTES LADEBILDSCHIRM =====
      Das violette x von xbu erscheint allein in der Mitte, gleitet nach links und gibt dabei „notes“ frei.
@@ -342,8 +342,10 @@
         </div>
         <p class="muted small">Öffnet die KI mit deinem Auftrag. Dort abschicken, das Ergebnis erscheint hier. <button type="button" class="linkbtn small" id="aiConn">Verbindung einrichten</button></p>
         <h3>Diese Seite <span id="pageFor"></span></h3>
-        <div class="seg" role="group" aria-label="Layout">
-          <button data-layout="buch" aria-pressed="true">Lernbuch</button>
+        <div class="seg two" role="group" aria-label="Aussehen">
+          <button data-layout="skript" aria-pressed="false">Professionell</button>
+          <button data-layout="notiz" aria-pressed="false">Mit Notizplatz</button>
+          <button data-layout="buch" aria-pressed="true">Einfach</button>
           <button data-layout="zettel" aria-pressed="false">Lernzettel</button>
         </div>
         <div class="rows">
@@ -454,7 +456,8 @@
         <label class="chip file">Datei wählen<input type="file" id="xbuFile" accept=".pdf,.pptx,.md,.markdown,.txt,image/*,application/pdf,text/plain,text/markdown"></label>
         <button type="button" class="chip" id="xbuClear" hidden>Entfernen</button>
       </div>
-      <label class="field">Text oder Wünsche (freiwillig)<textarea id="xbuText" rows="6" placeholder="Skript einfügen oder sagen, worauf xbu achten soll, z. B. „nur Kapitel 3, mit vielen Beispielen“"></textarea></label>
+      <fieldset class="styles" id="xbuStyles"><legend>Wie soll es aussehen?</legend></fieldset>
+      <label class="field">Text oder Wünsche (freiwillig)<textarea id="xbuText" rows="3" placeholder="Skript einfügen oder sagen, worauf xbu achten soll, z. B. „nur Kapitel 3, mit vielen Beispielen“"></textarea></label>
       <div class="seg" role="radiogroup" aria-label="Ziel">
         <button type="button" data-target="new" aria-pressed="true">Neues Notizbuch</button>
         <button type="button" data-target="add" aria-pressed="false">In dieses Notizbuch</button>
@@ -619,12 +622,12 @@
   <div class="upd" id="upd" role="status" hidden><span>Update verfügbar</span><button type="button" id="bUpd">Neu starten</button></div>
 
   <script src="./sample.js?v=5"></script>
-  <script src="./lib.js?v=9"></script>
-  <script src="./app.js?v=25"></script>
+  <script src="./lib.js?v=10"></script>
+  <script src="./app.js?v=26"></script>
   <script src="./library.js?v=17"></script>
   <script src="./seiten.js?v=2"></script>
   <script src="./pdf.js?v=1"></script>
-  <script src="./xbu.js?v=17"></script>
+  <script src="./xbu.js?v=18"></script>
   <script src="./konto.js?v=22"></script>
   <script src="./start.js?v=2"></script>
   <script src="./update.js?v=2"></script>

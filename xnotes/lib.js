@@ -302,8 +302,9 @@
       if (/^\s*>/.test(l)) {
         flush(); const buf = [];
         while (i < L.length && /^\s*>/.test(L[i])) buf.push(L[i++].replace(/^\s*>\s?/, ''));
-        let text = buf.join(' ').trim(), title = 'Merke';
-        const t = text.match(/^\*\*([^*]+?):?\*\*:?\s*(.*)$/);
+        // Mit Stichpunkten im Kasten bleiben die Zeilen getrennt, sonst wird es ein Absatz
+        let text = buf.join(buf.some(x => /^\s*[-*+]\s/.test(x)) ? '\n' : ' ').trim(), title = 'Merke';
+        const t = text.match(/^\*\*([^*]+?):?\*\*:?\s*([\s\S]*)$/);
         if (t) { title = t[1].replace(/:$/, ''); text = t[2]; }
         push({ type: 'callout', title, text }); continue;
       }
@@ -338,7 +339,7 @@
     const out = [`## ${p.title}`];
     for (const b of p.blocks || []) {
       if (b.type === 'heading') out.push(`### ${b.text}`);
-      else if (b.type === 'callout') out.push(`> **${b.title}:** ${b.text}`);
+      else if (b.type === 'callout') out.push(`> **${b.title}:** ${b.text.replace(/\n/g, '\n> ')}`);
       else if (b.type === 'list') out.push(b.items.map((t, i) => (b.ordered ? `${i + 1}. ` : '- ') + t).join('\n'));
       else if (b.type === 'table') out.push([b.head, b.head.map(() => '---'), ...b.rows].map(r => '| ' + r.join(' | ') + ' |').join('\n'));
       else if (b.type === 'code') out.push('```\n' + b.text + '\n```');
@@ -353,13 +354,28 @@
   // Mindmap { t, c: [...] } als eingerückte Liste, für xbu und als Text für ältere App-Versionen
   const treeMd = (t, d = 0) => ['  '.repeat(d) + '- ' + t.t, ...(t.c || []).map(c => treeMd(c, d + 1))].join('\n');
 
+  /* Aussehen neuer Seiten (page.layout): Name für den Nutzer und was die KI dafür anders schreiben soll. Das Bild dazu steht in app.css */
+  const STYLES = {
+    skript: { name: 'Professionell', prompt: `Aussehen: professionelles Skriptum, wie ein gedrucktes Lehrbuch. Diese Punkte gehen den Regeln oben vor:
+- Kapitel und Abschnitte durchnummerieren: „# 1 Kapitelname“, „## 1.1 Seitentitel“, „### 1.1.1 Zwischenüberschrift“.
+- Die erste Seite jedes Kapitels heißt genau wie das Kapitel („# 1 Kapitelname“, darunter „## 1 Kapitelname“). Sie beginnt mit den Lernzielen als Kasten: „> **Lernziele:**“, darunter je Ziel eine Zeile „> - Ziel“. Danach eine kurze Einführung.
+- Zusammenhängender, sachlicher Fließtext in ganzen Sätzen, etwa 250 Wörter je Seite. Absätze zu einem Begriff beginnen mit ihm in Fett: „**Fixkosten.** Sie fallen immer an.“
+- Wichtige Definitionen als „> **Definition:** …“, durchgerechnete Beispiele als „> **Beispiel:** …“. Vergleiche, Zahlen und Zeitabläufe als Tabelle.
+- Keine Übung auf jeder Seite. Stattdessen endet jedes Kapitel mit den Seiten „Zusammenfassung“, „Übungsaufgaben“ und „Lösungen“, ebenfalls nummeriert.` },
+    notiz: { name: 'Mit Notizplatz', prompt: `Aussehen: Mitschrift für die Vorlesung. Der Text steht links in einer schmalen Spalte, rechts ist linierter Platz für Notizen. Diese Punkte gehen den Regeln oben vor:
+- Höchstens etwa 120 Wörter je Seite, dafür mehr Seiten. Folge der Reihenfolge des Materials.
+- Kurze Absätze und Stichpunkte, nur schmale Tabellen mit höchstens drei Spalten.
+- Keine Übung auf jeder Seite, nur dort, wo das Material eine Aufgabe enthält.` },
+    buch: { name: 'Einfach', prompt: '' }
+  };
+
   function hash(s) { // FNV-1a, reicht zum Erkennen geänderter Seiten
     let h = 0x811c9dc5;
     for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); }
     return (h >>> 0).toString(36) + s.length.toString(36);
   }
 
-  const api = { recognize, inPoly, scribble, isLoop, unzip, pptxSlides, slidesToMd, uid, plain, defPaper, paperOf, MATH, blockText, replacePage, mdToPages, pageToMd, treeMd, hash, box, rdp, penWidths, strokeOutline, eraseSplit };
+  const api = { recognize, inPoly, scribble, isLoop, unzip, pptxSlides, slidesToMd, uid, plain, defPaper, paperOf, MATH, blockText, replacePage, mdToPages, pageToMd, treeMd, STYLES, hash, box, rdp, penWidths, strokeOutline, eraseSplit };
   root.XLib = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

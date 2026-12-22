@@ -133,7 +133,9 @@ const TOOLS = [
     inputSchema: { type: "object", properties: { id: str("ID aus list_notebooks, search oder dem Verzeichnis eines Notizbuchs") }, required: ["id"] } },
   { name: "add_pages", title: "Seiten hinzufügen", annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     description: "Legt gestaltete Lernseiten an: hinten in einem vorhandenen Notizbuch (notebook_id) oder ohne notebook_id in einem neuen. Ändert keine vorhandene Seite.",
-    inputSchema: { type: "object", properties: { markdown: str(FORMAT), notebook_id: str("Notizbuch (nb:…). Weglassen legt ein neues an."), title: str("Titel des neuen Notizbuchs") }, required: ["markdown"] } },
+    inputSchema: { type: "object", properties: { markdown: str(FORMAT), notebook_id: str("Notizbuch (nb:…). Weglassen legt ein neues an."), title: str("Titel des neuen Notizbuchs"),
+      style: { type: "string", enum: Object.keys(L.STYLES), description: "Aussehen der Seiten. Hat der Nutzer keines genannt, frag ihn, bevor du ein neues Notizbuch schreibst. Weglassen nimmt das Aussehen des Notizbuchs. " +
+        Object.entries<any>(L.STYLES).map(([k, s]) => `${k} („${s.name}“): ${s.prompt || "Kurze Lernseiten mit bunten Merke-Kästen und einer Übung je Seite."}`).join("\n\n") } }, required: ["markdown"] } },
   { name: "replace_page", title: "Seite neu gestalten", annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     description: "Ersetzt den Inhalt einer Seite. Handschrift, Klebeband, eigene Notizen und Papier bleiben. Lies die Seite vorher mit fetch und lass nichts weg, was der Nutzer behalten will. " +
       "Zeilen „(Eigene Notiz: …)“ nicht übernehmen, sie bleiben von selbst. Die Antwort enthält die alte Fassung, falls der Nutzer sie zurückhaben will.",
@@ -192,9 +194,12 @@ const RUN: Record<string, (uid: string, a: Record<string, string>) => Promise<un
     return { id, title, text, url: APP, metadata: { notebook_id: n.id, notebook: n.data.title }, images };
   },
 
-  async add_pages(uid, { markdown, notebook_id, title }) {
+  async add_pages(uid, { markdown, notebook_id, title, style }) {
+    if (style && !Object.hasOwn(L.STYLES, style)) throw new Nope(`Dieses Aussehen gibt es nicht. Möglich sind: ${Object.keys(L.STYLES).join(", ")}.`);
     const old = notebook_id ? await notebook(uid, notebook_id) : null;
-    const pages = pagesFrom(markdown, title);
+    const pages = pagesFrom(markdown, title), end = old?.data.pages?.at(-1);
+    const layout = style || end && (await rows(own(uid, "id,layout:data->>layout").eq("id", `pg:${old!.id.slice(3)}:${end}`)))[0]?.layout;
+    if (layout) for (const p of pages) p.layout = layout;
     const name = old?.data.title ?? (title || markdown.match(/^#\s+(.+)/m)?.[1].trim() || pages[0].title), id = old?.id ?? "nb:" + L.uid();
     const pid = (p: any) => `pg:${id.slice(3)}:${p.id}`;
     // Notizbuch und Seiten in einem Schreibvorgang: entweder kommt alles an oder nichts

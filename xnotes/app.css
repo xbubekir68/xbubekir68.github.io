@@ -212,6 +212,7 @@ body.in-lib :is(.tab-add, .tabbar .status) { display: none; } /* „Neu“ und d
 .seg button { flex: 1; border: 0; border-radius: 9px; padding: 8px 6px; background: transparent; color: var(--soft); font-weight: 500; transition: color var(--t1); }
 .seg button:hover { color: var(--ink); }
 .seg button[aria-pressed="true"] { background: var(--raise2); box-shadow: 0 1px 2px rgba(0,0,0,.3); color: var(--ink); font-weight: 600; }
+.seg.two { display: grid; grid-template-columns: 1fr 1fr; }
 /* Die Markierung (app.js: segThumb) gleitet zur gedrückten Taste; die Taste selbst bleibt dann durchsichtig */
 .seg > .thumb, .tg-tools > .thumb { position: absolute; left: 0; top: 0; pointer-events: none; transition: transform var(--t3) var(--ease-out), width var(--t3) var(--ease-out), height var(--t3) var(--ease-out), opacity var(--t1); }
 .seg > .thumb { border-radius: 9px; background: var(--raise2); box-shadow: 0 1px 2px rgba(0,0,0,.3); }
@@ -259,7 +260,7 @@ body.in-lib :is(.tab-add, .tabbar .status) { display: none; } /* „Neu“ und d
 .stage { position: relative; min-height: 0; overflow: hidden; }
 .book { position: absolute; inset: 0; overflow: auto; padding: 76px 20px 96px; scroll-padding: 66px 0 70px; /* Sprung zur Seite endet unter der schwebenden Leiste */ display: flex; flex-direction: column; align-items: center; gap: 26px; container-type: inline-size; overscroll-behavior: contain; }
 /* Seiten bleiben helles Papier, damit Tinte und Textmarker (multiply) stimmen */
-.page { --ink: #1F1D24; --muted: #6B6775; --line: #E4E1E8; --desk: #F4F2EF; --acc: #7c3aed; --acc-soft: #F3EFFE; --paper: #fff; --rule: #e3dfe8; --rule2: #cdc7d6; --rule-acc: #F2B8B8; color-scheme: light; color: var(--ink); position: relative; width: min(100cqw - 8px, calc(760px * var(--zoom))); aspect-ratio: 1 / 1.414; background: var(--paper); border-radius: 4px; box-shadow: 0 1px 2px rgba(0,0,0,.3), 0 12px 32px rgba(0,0,0,.35); container-type: inline-size; flex: none; touch-action: pan-x pan-y pinch-zoom; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.page { --ink: #1F1D24; --muted: #6B6775; --line: #E4E1E8; --desk: #F4F2EF; --acc: #7c3aed; --acc-soft: #F3EFFE; --paper: #fff; --rule: #e3dfe8; --rule2: #cdc7d6; --rule-acc: #F2B8B8; --head: #5B2A6E; --def: #E8F0F7; --def-line: #1F6391; color-scheme: light; color: var(--ink); position: relative; width: min(100cqw - 8px, calc(760px * var(--zoom))); aspect-ratio: 1 / 1.414; background: var(--paper); border-radius: 4px; box-shadow: 0 1px 2px rgba(0,0,0,.3), 0 12px 32px rgba(0,0,0,.35); container-type: inline-size; flex: none; touch-action: pan-x pan-y pinch-zoom; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 /* Ferne Seiten überspringt der Browser bei Stil, Layout und Malen; die Größe steht durch Breite und Seitenverhältnis trotzdem fest,
    also springt beim Scrollen nichts. Nebenwirkung: Was über den Seitenrand hinausragt, wird abgeschnitten wie auf Papier.
    Während Auswahl oder Textfeld offen sind (.hot), darf deren Leiste über den Rand. */
@@ -310,7 +311,7 @@ math.tml-display { display: block; width: 100%; }
 .sheet-mini .pz span { font-size: calc(var(--mm) * 4.2); letter-spacing: 0; }
 /* Papierfarben */
 .tint-gelb { --paper: #FBF6E4; --rule: #E6D9B6; --rule2: #D2C29A; --desk: #F3ECD6; --acc-soft: #F4ECDB; }
-.tint-dunkel { --paper: #29282E; --ink: #ECEAF0; --muted: #A6A2B0; --line: #423F49; --desk: #34333A; --acc: #B794F6; --acc-soft: #372F46; --rule: #3F3D46; --rule2: #57535F; --rule-acc: #7A4650; color-scheme: dark; }
+.tint-dunkel { --paper: #29282E; --ink: #ECEAF0; --muted: #A6A2B0; --line: #423F49; --desk: #34333A; --acc: #B794F6; --acc-soft: #372F46; --rule: #3F3D46; --rule2: #57535F; --rule-acc: #7A4650; --head: #C9A6DB; --def: #26333D; --def-line: #6FB1DC; color-scheme: dark; }
 .page.tint-dunkel .ink .mk { mix-blend-mode: screen; }
 .page.tint-dunkel .tx-edit { background: rgba(41,40,46,.94); color-scheme: dark; }
 .page.tint-dunkel .page-body mark { background: #ffd64040; }
@@ -363,6 +364,33 @@ math.tml-display { display: block; width: 100%; }
 .page-body.zettel { font-size: 14px; font-size: 1.8cqw; column-count: 2; column-gap: 2em; padding: 2.4em 2.6em 3em; }
 .page-body.zettel > * { break-inside: avoid; }
 .page-body.zettel > .pchap, .page-body.zettel > h1 { column-span: all; }
+/* Professionell: gesetzt wie ein gedrucktes Skriptum */
+.page-body.skript { padding: 3.6em 6em 4em; font: 1.85cqw/1.46 Charter, "Bitstream Charter", Cambria, "Noto Serif", Georgia, serif; }
+.page.quer .page-body.skript, .page.quer .page-body.notiz { font-size: 1.31cqw; }
+.page-body.skript > * + * { margin-top: .65em; }
+.skript .pchap { font-family: var(--sans); text-align: right; border-color: var(--muted); }
+.page-body.skript h1 { margin: 1.5em 0 .7em; font: 700 1.4em/1.2 var(--sans); letter-spacing: -.01em; color: var(--head); }
+.page-body.skript.opener h1 { margin: 1.6em 0 .9em; font-size: 2.1em; }
+.page-body.skript .h { margin-top: 1.5em; font: 700 1.14em/1.25 var(--sans); color: var(--head); }
+.page-body.skript mark { padding: 0; background: none; font-weight: 700; } /* Fachbegriffe fett; „Abfrage“ findet sie weiterhin */
+.skript .callout { padding: .7em 1em; border-left: .28em solid var(--def-line); border-radius: .15em; background: var(--def); }
+.skript .callout .ct { font: 700 .82em/1.4 var(--sans); color: var(--def-line); }
+.skript .callout ul { margin: 0; }
+.skript .callout[data-kind^="lernziel"] { border: 1px solid var(--head); border-left-width: .28em; background: none; }
+.skript .callout[data-kind^="lernziel"] .ct { color: var(--head); }
+.skript .callout[data-kind^="beispiel"] { border-color: var(--muted); background: var(--desk); }
+.skript .callout[data-kind^="beispiel"] .ct { color: var(--muted); }
+.page-body.skript table { margin-top: 1em; border-top: 1.5px solid; border-bottom: 1.5px solid; }
+.page-body.skript th { padding: .4em .5em; border-bottom: 1px solid; font-weight: 600; }
+.page-body.skript td { padding: .28em .5em; border: 0; vertical-align: top; }
+.skript .ex-q b { color: var(--head); }
+/* Mit Notizplatz: Inhalt links, linierte Spalte rechts bis zum Seitenende */
+.page-body.notiz { min-height: 141.4cqw; padding: 3em 46% 3em 2.6em; font-size: 1.85cqw; line-height: 1.5; }
+.page.quer .page-body.notiz { min-height: 70.7cqw; }
+.page-body.notiz .pchap { width: calc(100cqw - 5.2em / .75); } /* über beide Spalten; .75em ist seine Schriftgröße */
+.page-body.notiz h1 { font-size: 1.5em; }
+.notiz::before { content: "Notizen"; position: absolute; right: 3.25em; top: 6.4em; width: 39%; font: 600 .8em/1 var(--sans); color: var(--muted); }
+.notiz::after { content: ""; position: absolute; right: 2.6em; top: 6.4em; bottom: 3.4em; width: 39%; background: repeating-linear-gradient(to bottom, transparent 0 calc(2.1em - 1px), var(--rule2) calc(2.1em - 1px) 2.1em); }
 .blk.flash, .tx.flash { animation: flash 1.2s ease; }
 @keyframes flash { 0%, 40% { box-shadow: 0 0 0 .4em #ffd64099; border-radius: .3em; } 100% { box-shadow: 0 0 0 .4em #ffd64000; } }
 .pnum { position: absolute; right: 1.6cqw; bottom: 1.2cqw; font-size: 1.5cqw; color: #8a8493; pointer-events: none; }
@@ -688,6 +716,16 @@ a.chip { display: inline-flex; align-items: center; color: var(--ink); text-deco
 .dlg-btns.left { justify-content: flex-start; margin-bottom: 6px; }
 .sync-line { display: flex; align-items: center; gap: 9px; margin: 4px 0 12px; font-size: 14px; }
 .drop { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 4px 0 10px; padding: 12px; border: 1px dashed var(--line-strong); border-radius: 12px; }
+/* Beispiele zur Auswahl des Aussehens */
+.styles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 0 0 10px; padding: 0; border: 0; }
+.styles legend { padding: 0; margin-bottom: 8px; font-weight: 600; }
+.styles label { position: relative; display: grid; align-content: start; padding: 8px; border: 1px solid var(--line); border-radius: 12px; cursor: pointer; transition: border-color var(--t1), box-shadow var(--t1); }
+.styles label:hover { border-color: var(--line-strong); }
+.styles label:has(:checked) { border-color: var(--acc2); box-shadow: 0 0 0 1px var(--acc2); background: var(--acc-soft); }
+.styles label:has(:focus-visible) { outline: 2px solid var(--acc2); outline-offset: 2px; }
+.styles label > b { margin-top: 8px; font-weight: 600; line-height: 1.3; }
+.styles label > small { color: var(--soft); line-height: 1.35; }
+@media (max-width: 520px) { .styles { gap: 6px; } .styles label { padding: 5px; } .styles label > b { font-size: 12.5px; } .styles label > small { font-size: 11.5px; } }
 .drop.over { border-color: var(--acc2); background: var(--acc-soft); }
 .drop span { flex: 1; min-width: 150px; font-size: 13px; color: var(--soft); }
 .xbu-btn { border-style: solid; border-color: rgba(167,139,250,.35); background: var(--acc-soft); color: var(--ink); font-weight: 600; }

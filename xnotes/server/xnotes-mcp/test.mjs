@@ -101,6 +101,11 @@ const fresh = await get("add_pages", { markdown: "# Chemie\n## Säuren\nSauer." 
 assert.equal(fresh.notebook, "Chemie"); assert.equal(at(fresh.notebook_id).user_id, "u1");
 await fails(/gibt es nicht/, "add_pages", { notebook_id: "nb:n1", markdown: "## X\nY" }, "fremd");
 await fails(/keine Seite/, "add_pages", { markdown: "---" });
+/* Aussehen: gewählt beim Anlegen, danach übernimmt es das Notizbuch von selbst */
+const prof = await get("add_pages", { markdown: "# 1 Kosten\n## 1 Kosten\n> **Lernziele:**\n> - fix\n> - variabel", style: "skript" });
+const go = await get("add_pages", { notebook_id: prof.notebook_id, markdown: "## 1.1 Fix\nMiete." });
+assert.deepEqual([...prof.added, ...go.added].map((p) => db.find((r) => r.id === p.id).data.layout), ["skript", "skript"]);
+await fails(/Möglich sind: skript, notiz, buch/, "add_pages", { markdown: "## X\nY", style: "toString" });
 
 /* Seite neu gestalten: Handschrift, Notizen, Papier und Kapitel bleiben, auch wenn die Uhr des Geräts vorgeht */
 const neu = await get("replace_page", { id: "pg:n1:a", markdown: "## Bäume\n> **Merke:** Kein Kreis.\n\nEin ==Baum== hat keinen Kreis und hängt zusammen." });

@@ -63,6 +63,10 @@ assert.deepEqual(slides[1].lines, ['Huffman', 'Häufige Zeichen & kurze Codes'])
 assert.match(L.slidesToMd(slides, 'Vorlesung'), /^# Vorlesung\n\n## Start\n\n\n\n## Huffman\n\n- Häufige Zeichen & kurze Codes/);
 
 // Seite als Markdown
+// Stichpunkte in einem Kasten (Lernziele) überstehen Lesen und Schreiben
+const goals = '## T\n\n> **Lernziele:** \n> - eins\n> - zwei';
+assert.equal(L.mdToPages(goals)[0].blocks[0].text, '- eins\n- zwei');
+assert.deepEqual(L.mdToPages(L.pageToMd(L.mdToPages(goals)[0]))[0].blocks[0].text, '- eins\n- zwei');
 const md = L.pageToMd({ title: 'T', blocks: [{ type: 'callout', title: 'Merke', text: 'x' }, { type: 'exercise', text: 'Rechne', lines: 5 }, { type: 'table', head: ['a', 'b'], rows: [['1', '2']] }] });
 assert.equal(md, '## T\n\n> **Merke:** x\n\nÜbung (5): Rechne\n\n| a | b |\n| --- | --- |\n| 1 | 2 |');
 

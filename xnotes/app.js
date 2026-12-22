@@ -79,6 +79,8 @@ function peekSession() { // Anmeldung von xbu/xnotes (gleiche Adresse, gleicher 
 }
 const peekUser = () => peekSession()?.user.id || null;
 let KEY = keyFor(peekUser());
+// Aussehen einer Seite: Klasse an .page-body und der Hinweis nach dem Umschalten
+const LAYOUTS = { buch: 'Als einfache Lernseite gestaltet.', skript: 'Als professionelles Skriptum gestaltet.', notiz: 'Mit Notizplatz gestaltet.', zettel: 'Als Lernzettel gestaltet.' };
 const COLORS = ['#1F1D24', '#1F4FBF', '#C62828', '#7c3aed', '#2E7D4F'];
 const MARKERS = ['#FFD640', '#7FE0A0', '#FF9EC4', '#8EC9FF', '#FFB36B'];
 // Auswahl, wenn man eine Farbe der Leiste noch einmal antippt (wie bei Goodnotes), dazu eine eigene Farbe
@@ -371,7 +373,7 @@ function normPage(p) {
     id: cleanId(p.id),
     chapter: String(p.chapter || ''),
     title: String(p.title || ''),
-    layout: p.layout === 'zettel' ? 'zettel' : 'buch',
+    layout: LAYOUTS[p.layout] ? p.layout : 'buch',
     blank: !!p.blank || !blocks.length,
     blocks,
     ink: (Array.isArray(p.ink) ? p.ink : []).filter(s => s && Array.isArray(s.pts) && s.pts.length),
@@ -445,7 +447,10 @@ function blockHTML(b) {
   const a = `class="blk %" data-b="${esc(b.id)}"`;
   switch (b.type) {
     case 'heading': return `<div ${a.replace('%', 'h h' + b.level)} role="heading" aria-level="${b.level}">${inline(b.text)}</div>`;
-    case 'callout': return `<div ${a.replace('%', 'callout')}><div class="ct">${inline(b.title)}</div><div>${inline(b.text)}</div></div>`;
+    case 'callout': {
+      const pts = b.text.split('\n').filter(l => /^\s*[-*+]\s/.test(l)), text = pts.length ? b.text.split('\n').filter(l => !pts.includes(l)).join(' ') : b.text;
+      return `<div ${a.replace('%', 'callout')} data-kind="${esc(b.title.toLowerCase())}"><div class="ct">${inline(b.title)}</div>${text.trim() || !pts.length ? `<div>${inline(text)}</div>` : ''}${pts.length ? `<ul>${pts.map(l => `<li>${inline(l.replace(/^\s*[-*+]\s+/, ''))}</li>`).join('')}</ul>` : ''}</div>`;
+    }
     case 'list': {
       const tag = b.ordered ? 'ol' : 'ul';
       return `<${tag} ${a.replace('%', 'lst')}>${b.items.map(i => `<li>${inline(i)}</li>`).join('')}</${tag}>`;
@@ -467,10 +472,11 @@ const hasTitle = p => !p.blank && !!p.title;
 const pageName = (p, i) => hasTitle(p) ? plain(p.title) : 'Seite ' + (i + 1); // für Inhaltsverzeichnis und Rückfragen
 function pageHTML(p, i) {
   // Überschrift nur auf Inhaltsseiten; leere Seiten zeigen auch alte Titel wie „Erste Seite“ nicht mehr
-  const head = p.blank ? '' : `${p.chapter ? `<div class="pchap">${inline(p.chapter)}</div>` : ''}${p.title ? `<h1 class="blk" data-b="_t">${inline(p.title)}</h1>` : ''}`;
+  const open = p.layout === 'skript' && !p.blank && !!p.title && p.title === p.chapter; // Kapitelanfang im Skriptum: großer Titel statt Kopfzeile
+  const head = p.blank ? '' : `${p.chapter && !open ? `<div class="pchap">${inline(p.chapter)}</div>` : ''}${p.title ? `<h1 class="blk" data-b="_t">${inline(p.title)}</h1>` : ''}`;
   return `<section class="page${p.landscape ? ' quer' : ''}${p.tint ? ' tint-' + p.tint : ''}" data-p="${esc(p.id)}" id="page-${esc(p.id)}" aria-label="${esc(hasTitle(p) ? `Seite ${i + 1}: ${plain(p.title)}` : `Seite ${i + 1}`)}">
     ${paperHTML(paperOf(p), p.landscape)}
-    <div class="page-body ${p.layout}">${head}${p.blocks.map(blockHTML).join('')}</div>
+    <div class="page-body ${p.layout}${open ? ' opener' : ''}">${head}${p.blocks.map(blockHTML).join('')}</div>
     <div class="tapes"></div>
     <svg class="ink" aria-hidden="true"><g class="mk"></g><g class="pn"></g></svg>
     <svg class="ink ink-live" aria-hidden="true"><g class="lv"></g></svg>
@@ -1273,7 +1279,7 @@ function setLayout(layout) {
   renderPage(p.id);
   commit(p.id, before);
   syncPageControls();
-  toast(layout === 'zettel' ? 'Als Lernzettel gestaltet. Deine Notizen sind mitgewandert.' : 'Als Lernbuch gestaltet.');
+  toast(LAYOUTS[layout] + ' Deine Notizen sind mitgewandert.');
 }
 
 function autoTape() {
@@ -1351,17 +1357,20 @@ function insertPages(res, asNew, replaceSame) {
     return;
   }
   const n = nb();
-  let added = 0, replaced = 0, firstId = null;
+  let added = 0, replaced = 0, firstId = null, last = null;
+  const placed = new Set(); // zwei neue Seiten mit gleichem Titel dürfen einander nicht ersetzen
   // Eine leere Startseite ohne Notizen wird ersetzt statt stehen zu bleiben
   if (n.pages.length === 1 && n.pages[0].blank && !n.pages[0].ink.length) n.pages = [];
   for (const np of res.pages) {
-    const idx = replaceSame ? n.pages.findIndex(p => plain(p.title).toLowerCase() === plain(np.title).toLowerCase()) : -1;
+    const idx = replaceSame ? n.pages.findIndex(p => !placed.has(p) && plain(p.title).toLowerCase() === plain(np.title).toLowerCase()) : -1;
     if (idx >= 0) {
       const before = JSON.stringify(n.pages[idx]);
       n.pages[idx] = replacePage(n.pages[idx], np);
       undoStack.push({ nb: n.id, pid: n.pages[idx].id, before, after: JSON.stringify(n.pages[idx]) });
       replaced++; firstId = firstId || n.pages[idx].id;
-    } else { n.pages.push(np); added++; firstId = firstId || np.id; }
+      last = n.pages[idx];
+    } else { n.pages.splice(last ? n.pages.indexOf(last) + 1 : n.pages.length, 0, np); added++; firstId = firstId || np.id; last = np; } // eine Fortsetzung folgt auf ihre Seite
+    placed.add(last);
   }
   redoStack.length = 0; updateUndo();
   renderBook(); save();
