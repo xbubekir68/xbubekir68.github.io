@@ -478,7 +478,7 @@ function newMenu() {
     { sep: true },
     { label: 'Mit xbu gestalten …', run: () => openXbu() },
     { label: 'Datei importieren …', run: () => $('#libFile').click() },
-    { label: 'Markdown einfügen …', run: openPaste }
+    { label: 'Mit Claude/ChatGPT verbinden …', run: () => openConnect() }
   ], null, 'new');
 }
 function sortMenu() {

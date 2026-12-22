@@ -16,9 +16,12 @@ create index if not exists chats_user_synced on public.chats (user_id, synced_at
 
 -- allowed_users ist für Konten nicht lesbar, deshalb die Prüfung als security definer (Schema „private“ ist nicht über die API erreichbar).
 create schema if not exists private;
+-- Tokens mit „client_id“ stellt der OAuth-Server für Claude und ChatGPT aus (Connector xnotes-mcp). Sie dürften sonst alles, was das Konto darf,
+-- auch Chats und Gedächtnis lesen. Hier kommen sie an keine Tabelle, sie gelten nur bei der Function xnotes-mcp (Migration „connector_tokens“).
 create or replace function private.xb_allowed()
 returns boolean language sql stable security definer set search_path = '' as $$
-  select exists (select 1 from public.allowed_users where user_id = (select auth.uid()));
+  select (select auth.jwt()) ->> 'client_id' is null
+    and exists (select 1 from public.allowed_users where user_id = (select auth.uid()));
 $$;
 revoke all on function private.xb_allowed() from public, anon;
 grant usage on schema private to authenticated;

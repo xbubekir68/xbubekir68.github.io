@@ -173,7 +173,10 @@ assert.equal(await page.evaluate(() => nb().tpl.paper), 'liniert-schmal', 'das P
 await page.waitForFunction(() => document.querySelector('#pageFor').textContent === 'S. 4');
 await page.click('#moreBtn'); await page.click('#menu .danger:has-text("Seite löschen")');
 assert.equal(await page.evaluate(() => nb().pages.length), 3);
-await page.click('#moreBtn'); await page.click('#menu button:has-text("Markdown einfügen")');
+await page.click('#moreBtn'); await page.click('#menu button:has-text("Mit Claude/ChatGPT verbinden")');
+await page.waitForSelector('#connDlg[open]');
+assert.deepEqual([await page.isVisible('#connUrl'), await page.isVisible('#connLogin')], [false, true], 'im Gastmodus erst anmelden');
+await page.click('#connPaste');
 await page.waitForSelector('#pasteDlg[open]');
 await page.evaluate(() => { Object.defineProperty(navigator, 'clipboard', { value: { writeText: async t => { window.copied = t; } }, configurable: true }); });
 await page.click('#copyPrompt');

@@ -12,7 +12,7 @@ as $$
 declare
   me uuid := auth.uid();
 begin
-  if me is null then
+  if me is null or auth.jwt() ->> 'client_id' is not null then -- auch nicht mit dem Token von Claude oder ChatGPT (Connector)
     raise exception 'Nicht angemeldet' using errcode = '28000';
   end if;
   delete from auth.users where id = me;

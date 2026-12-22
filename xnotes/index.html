@@ -14,7 +14,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/favicon-64.png" type="image/png">
   <link rel="apple-touch-icon" href="icons/icon-180.png">
-  <link rel="stylesheet" href="./app.css?v=26">
+  <link rel="stylesheet" href="./app.css?v=27">
   <style id="splash-css">
   /* ===== XNOTES LADEBILDSCHIRM =====
      Der Stift schreibt das Logo: das violette x von xbu leuchtet auf, eine Stiftspitze schreibt „notes“,
@@ -251,7 +251,7 @@
             <input type="file" id="fileIn" accept=".pdf,.pptx,.md,.markdown,.txt,.json,image/*,application/pdf,text/markdown,text/plain,application/json">
           </label>
           <button class="row-btn xbu-row" id="xbuBtn" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4.5" y="3.5" width="15" height="17" rx="2"/><path d="M8 8h8M8 11.5h5"/><rect x="8" y="14.5" width="8" height="2.5" rx="1"/></svg><span>Mit xbu gestalten</span></button>
-          <button class="row-btn" id="pasteBtn" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4.5" width="14" height="16" rx="2"/><path d="M9 4.5V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v.5M8.5 10h7M8.5 13.5h7M8.5 17h4"/></svg><span>Markdown einfügen</span></button>
+          <button class="row-btn" id="connBtn" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3A4 4 0 0 0 13 5.3l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3A4 4 0 0 0 11 18.7l1-1"/></svg><span>Mit Claude/ChatGPT verbinden</span></button>
         </div>
       </section>
       <section>
@@ -354,6 +354,52 @@
   </div>
 
   <div class="scrim" id="scrim"></div>
+
+  <dialog id="connDlg" aria-labelledby="connTitle">
+    <div class="dlg">
+      <h2 id="connTitle">Mit Claude/ChatGPT verbinden</h2>
+      <p class="muted small">Die KI kann dann deine Notizbücher lesen, Lernseiten hineinschreiben und Seiten neu gestalten. Deine Handschrift bleibt, löschen kann sie nichts.</p>
+      <div id="connOn">
+        <label class="field">Adresse für den Connector<input id="connUrl" readonly></label>
+        <button type="button" class="linkbtn small" id="connCopy" aria-live="polite">Adresse kopieren</button>
+        <div class="seg" role="group" aria-label="KI">
+          <button type="button" data-ai="claude" aria-pressed="true">Claude</button>
+          <button type="button" data-ai="chatgpt" aria-pressed="false">ChatGPT</button>
+        </div>
+        <ol data-steps="claude">
+          <li>Öffne die <a href="https://claude.ai/customize/connectors" target="_blank" rel="noopener">Connectors in Claude</a>.</li>
+          <li>Tippe auf „Add“, dann auf „Add custom connector“, und füge die Adresse ein.</li>
+          <li>Tippe auf „Connect“. Danach fragt xnotes, ob Claude zugreifen darf.</li>
+        </ol>
+        <ol data-steps="chatgpt" hidden>
+          <li>Öffne im Browser die <a href="https://chatgpt.com/plugins" target="_blank" rel="noopener">Plugins in ChatGPT</a>.</li>
+          <li>Tippe auf das Plus, dann auf „Add custom MCP server“. Füge die Adresse ein und wähle „OAuth“.</li>
+          <li>Tippe auf „Create as a plugin“ und installiere es. Danach fragt xnotes, ob ChatGPT zugreifen darf.</li>
+        </ol>
+        <div id="connList"></div>
+      </div>
+      <p id="connOff" hidden>Dafür brauchst du ein Konto, denn die KI liest deine Notizbücher aus der Cloud.</p>
+      <button type="button" class="linkbtn small" id="connPaste">Ohne Verbindung: Markdown einfügen</button>
+      <div class="dlg-btns">
+        <button type="button" class="chip" id="connClose">Schließen</button>
+        <button type="button" class="chip primary" id="connLogin" hidden>Anmelden</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Freigabe: Hierher schickt der OAuth-Server, wenn jemand xnotes in Claude oder ChatGPT hinzufügt (konto.js, askGrant) -->
+  <dialog id="grantDlg" aria-labelledby="grantTitle">
+    <div class="dlg">
+      <h2 id="grantTitle"></h2>
+      <p id="grantText"></p>
+      <p class="muted small" id="grantWho"></p>
+      <p class="status-line bad" id="grantErr" role="alert"></p>
+      <div class="dlg-btns">
+        <button type="button" class="chip" id="grantNo">Ablehnen</button>
+        <button type="button" class="chip primary" id="grantYes">Erlauben</button>
+      </div>
+    </div>
+  </dialog>
 
   <dialog id="pasteDlg" aria-labelledby="pasteTitle">
     <form method="dialog" class="dlg">
@@ -532,11 +578,11 @@
   <div class="upd" id="upd" role="status" hidden><span>Update verfügbar</span><button type="button" id="bUpd">Neu starten</button></div>
 
   <script src="./sample.js?v=5"></script>
-  <script src="./lib.js?v=7"></script>
-  <script src="./app.js?v=21"></script>
-  <script src="./library.js?v=12"></script>
+  <script src="./lib.js?v=8"></script>
+  <script src="./app.js?v=22"></script>
+  <script src="./library.js?v=13"></script>
   <script src="./xbu.js?v=17"></script>
-  <script src="./konto.js?v=17"></script>
+  <script src="./konto.js?v=18"></script>
   <script src="./start.js?v=2"></script>
   <script src="./update.js?v=2"></script>
 </body>

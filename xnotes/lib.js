@@ -1,5 +1,6 @@
 /* xnotes – reine Hilfsfunktionen ohne Seite (DOM), damit sie sich mit Node prüfen lassen: node xnotes/lib.test.mjs
-   Formerkennung, Stiftbreite und Radierer, Punkt im Lasso, ZIP lesen (Folien), Folien als Text, Seite als Markdown, Prüfsumme. */
+   Formerkennung, Stiftbreite und Radierer, Punkt im Lasso, ZIP lesen (Folien), Folien als Text, Markdown zu Seiten und zurück, Seite ersetzen, Prüfsumme.
+   Auch der Connector für Claude und ChatGPT lädt diese Datei (server/xnotes-mcp). */
 (function (root) {
   'use strict';
   const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
@@ -196,6 +197,109 @@
     return `# ${title}\n\n` + slides.map(s => `## ${s.lines[0] || 'Folie ' + s.n}\n\n` + s.lines.slice(1).map(l => '- ' + l).join('\n')).join('\n\n');
   }
 
+  const uid = () => Math.random().toString(36).slice(2, 10);
+  const plain = s => String(s).replace(/[`*=]/g, '').replace(/\s+/g, ' ').trim();
+  const defPaper = p => p.blank ? 'liniert-schmal' : 'leer'; // so sahen leere Seiten und Inhaltsseiten schon immer aus
+  const paperOf = p => p.paper || defPaper(p);
+  // Formeln: $$…$$ und \[…\] abgesetzt, \(…\) und $…$ im Satz (siehe app.js, Formeln)
+  const MATH = /\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\\\((.+?)\\\)|(?<![\\$])\$(?=[^\s$])([^$\n]*?[^\s\\$])\$(?!\d)/g;
+  function blockText(b) {
+    if (!b) return '';
+    if (b.type === 'list') return b.items.join(' ');
+    if (b.type === 'table') return [b.head, ...b.rows].flat().join(' ');
+    if (b.type === 'callout') return b.title + ' ' + b.text;
+    if (b.type === 'mindmap') return b.text.replace(/^\s*- /gm, ''); // die Beschriftungen, eine je Zeile
+    return b.text || '';
+  }
+
+  /* Ersetzt eine Seite durch eine neu gestaltete Fassung. Striche und Klebeband wandern zum ähnlichsten neuen Block. */
+  function replacePage(oldP, newP) {
+    const map = {};
+    oldP.blocks.forEach((ob, oi) => {
+      let best = '_t', score = -1;
+      newP.blocks.forEach((nbk, ni) => {
+        const a = plain(blockText(ob)).toLowerCase(), c = plain(blockText(nbk)).toLowerCase();
+        let s = 1 / (1 + Math.abs(oi - ni));
+        if (ob.type === nbk.type) s += 2;
+        if (a && c && a.slice(0, 40) === c.slice(0, 40)) s += 4;
+        else if (a && c && (c.includes(a.slice(0, 24)) || a.includes(c.slice(0, 24)))) s += 2;
+        if (s > score) { score = s; best = nbk.id; }
+      });
+      map[ob.id] = best;
+    });
+    const move = o => ({ ...o, b: o.b === '_t' || o.b === '_page' ? o.b : (map[o.b] || '_t') });
+    newP.id = oldP.id;
+    newP.ink = [...(oldP.ink || []).map(move), ...newP.ink];
+    newP.tapes = [...(oldP.tapes || []).map(move), ...newP.tapes];
+    newP.texts = [...(oldP.texts || []).map(move), ...(newP.texts || [])];
+    newP.blank = !newP.blocks.length;
+    return Object.assign(newP, { paper: paperOf(oldP), tint: oldP.tint, landscape: oldP.landscape }); // Papier der alten Seite bleibt
+  }
+
+  /* ---------- Markdown → Seiten ---------- */
+  function mdToPages(md, fallbackTitle) {
+    const L = md.replace(/\r\n?/g, '\n').split('\n');
+    const pages = [];
+    let page = null, chapter = '';
+    const para = [];
+    // Inhalt vor der ersten ##-Überschrift bekommt eine eigene Seite mit dem Kapitel als Titel
+    const ensure = () => { if (!page) { page = { id: uid(), chapter: '', title: chapter || fallbackTitle || 'Ohne Titel', layout: 'buch', blocks: [], ink: [], tapes: [], texts: [] }; pages.push(page); } };
+    const push = b => { ensure(); b.id = uid(); page.blocks.push(b); };
+    const flush = () => { if (para.length) { push({ type: 'text', text: para.join(' ') }); para.length = 0; } };
+    let i = 0, m;
+    while (i < L.length) {
+      const l = L[i];
+      if (/^\s*$/.test(l)) { flush(); i++; continue; }
+      if ((m = l.match(/^#\s+(.+)/))) { flush(); chapter = m[1].trim(); page = null; i++; continue; }
+      if ((m = l.match(/^##\s+(.+)/))) { flush(); page = { id: uid(), chapter, title: m[1].trim(), layout: 'buch', blocks: [], ink: [], tapes: [], texts: [] }; pages.push(page); i++; continue; }
+      if ((m = l.match(/^#{3,6}\s+(.+)/))) { flush(); push({ type: 'heading', level: 3, text: m[1].trim() }); i++; continue; }
+      if (/^\s*```/.test(l)) {
+        flush(); const buf = []; i++;
+        while (i < L.length && !/^\s*```/.test(L[i])) buf.push(L[i++]);
+        i++; push({ type: 'code', text: buf.join('\n') }); continue;
+      }
+      // Abgesetzte Formel ($$…$$ oder \[…\]) wird ein eigener Absatz, auch wenn sie über mehrere Zeilen geht
+      if ((m = l.match(/^\s*(\$\$|\\\[)/))) {
+        flush(); const end = m[1] === '$$' ? '$$' : '\\]', buf = [l.trim()];
+        let rest = l.slice(l.indexOf(m[1]) + 2);
+        i++;
+        while (!rest.includes(end) && i < L.length && !/^\s*$/.test(L[i])) { rest = L[i]; buf.push(L[i++].trim()); }
+        push({ type: 'text', text: buf.join(' ') }); continue;
+      }
+      if (/^\s*>/.test(l)) {
+        flush(); const buf = [];
+        while (i < L.length && /^\s*>/.test(L[i])) buf.push(L[i++].replace(/^\s*>\s?/, ''));
+        let text = buf.join(' ').trim(), title = 'Merke';
+        const t = text.match(/^\*\*([^*]+?):?\*\*:?\s*(.*)$/);
+        if (t) { title = t[1].replace(/:$/, ''); text = t[2]; }
+        push({ type: 'callout', title, text }); continue;
+      }
+      if (/^\s*\|/.test(l)) {
+        flush(); const rows = [];
+        while (i < L.length && /^\s*\|/.test(L[i])) {
+          const keep = []; // | in einer Formel ($|x|$) trennt keine Zellen
+          const row = L[i++].trim().replace(/^\||\|$/g, '').replace(MATH, f => `\u0000${keep.push(f) - 1}\u0000`)
+            .split('|').map(c => c.replace(/\u0000(\d+)\u0000/g, (_, k) => keep[k]).trim());
+          if (row.every(c => /^:?-{2,}:?$/.test(c))) continue;
+          rows.push(row);
+        }
+        push({ type: 'table', head: rows.shift() || [], rows }); continue;
+      }
+      if (/^\s*([-*+]|\d+[.)])\s+/.test(l)) {
+        flush(); const items = []; const ordered = /^\s*\d/.test(l);
+        while (i < L.length && /^\s*([-*+]|\d+[.)])\s+/.test(L[i])) items.push(L[i++].replace(/^\s*([-*+]|\d+[.)])\s+/, ''));
+        push({ type: 'list', ordered, items }); continue;
+      }
+      if ((m = l.match(/^\s*(Übung|Aufgabe)\s*(?:\((\d+)\))?\s*:\s*(.+)/i))) {
+        flush(); push({ type: 'exercise', text: m[3].trim(), lines: m[2] ? +m[2] : 4 }); i++; continue;
+      }
+      if (/^\s*(-{3,}|\*{3,})\s*$/.test(l)) { flush(); i++; continue; }
+      para.push(l.trim()); i++;
+    }
+    flush();
+    return pages;
+  }
+
   /* Seite im xnotes-Markdown, so wie mdToPages sie wieder einliest (für xbu und Export) */
   function pageToMd(p) {
     const out = [`## ${p.title}`];
@@ -222,7 +326,7 @@
     return (h >>> 0).toString(36) + s.length.toString(36);
   }
 
-  const api = { recognize, inPoly, unzip, pptxSlides, slidesToMd, pageToMd, treeMd, hash, box, rdp, penWidths, strokeOutline, eraseSplit };
+  const api = { recognize, inPoly, unzip, pptxSlides, slidesToMd, uid, plain, defPaper, paperOf, MATH, blockText, replacePage, mdToPages, pageToMd, treeMd, hash, box, rdp, penWidths, strokeOutline, eraseSplit };
   root.XLib = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

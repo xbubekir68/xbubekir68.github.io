@@ -48,12 +48,12 @@ Aufgebaut wie bei Goodnotes:
 - **Werkzeugzeile:** links Seitenleiste ein/aus, Suchen, Frag xbu und Gestalten (öffnen und schließen die rechte Leiste), in der Mitte Lasso, Stift, Textmarker, Radierer, Textfeld, Klebeband und Laserpointer, rechts Seite hinzufügen, Exportieren und Mehr.
 - **Seite hinzufügen** öffnet die Papierliste unter dem Knopf (am Handy über den ganzen Bildschirm): Farbe und Ausrichtung wählen, Papier antippen, und die Seite kommt hinter die aktuelle. Umrandet ist das Papier der aktuellen leeren Seite, sonst das des Notizbuchs.
 - **Schwebende Leisten über der Seite:** Rückgängig/Wiederholen links, in der Mitte die Optionen des Werkzeugs (Einstellungen, drei Stärken, fünf Farben), unten rechts Seite und Zoom. Wie bei Goodnotes: die gewählte Stärke noch einmal antippen öffnet einen Regler, die gewählte Farbe noch einmal antippen eine Palette mit eigener Farbe. Stärken und Farben merkt sich jedes Werkzeug.
-- **Gestalten** (rechte Leiste) hat drei Gruppen: was xbu macht, diese Seite (Lernbuch oder Lernzettel, Papier, Merke-Kasten, Abfrage) und das Notizbuch. Was es schon an einem festen Platz gibt, steht dort nicht noch einmal: Seite hinzufügen und Exportieren oben rechts, „Seite löschen“ und „Markdown einfügen“ unter Mehr, Importieren am Plus neben den Tabs.
+- **Gestalten** (rechte Leiste) hat drei Gruppen: was xbu macht, diese Seite (Lernbuch oder Lernzettel, Papier, Merke-Kasten, Abfrage) und das Notizbuch. Was es schon an einem festen Platz gibt, steht dort nicht noch einmal: Seite hinzufügen und Exportieren oben rechts, „Seite löschen“ unter Mehr, Importieren am Plus neben den Tabs.
 - **Frag xbu** (rechte Leiste) ist genauso aufgebaut: oben die Frage und die Antworten zu diesem Notizbuch, darunter „Lernen mit xbu“ (Mindmap, Quiz, Audio-Zusammenfassung mit Player), dann die Karteikarten.
 - Am Handy wandern Suchen, Gestalten, Seite hinzufügen und Exportieren ins Mehr-Menü. Wird es zu eng, lassen sich die Werkzeuge in der Mitte seitlich schieben.
 
 - **Dokumente:** Ordner und Notizbücher als Raster mit Cover, Name und Datum der letzten Änderung. Ordner lassen sich ineinander schachteln, der Pfad steht über dem Titel.
-- **Neu:** Notizbuch, Ordner, Mit xbu gestalten, Datei importieren, Markdown einfügen. Neues landet im Ordner, der gerade offen ist.
+- **Neu:** Notizbuch, Ordner, Mit xbu gestalten, Datei importieren, Mit Claude/ChatGPT verbinden. Neues landet im Ordner, der gerade offen ist.
 - **Neues Notizbuch** wie in Goodnotes: Titel, Umschlag (Etikett, Einfach, Gummiband, Leinen, neun Farben) und Papier. Papier heißt Vorlage, Papierfarbe (Weiß, Gelb, Dunkel) und Hoch- oder Querformat. Vorlagen: Leer, Gepunktet, Liniert schmal, Liniert breit, Kariert, Millimeterpapier, Cornell, Notizblock, Zwei Spalten, Notenlinien, To-do-Liste, Wochenplan, Stundenplan. Das nächste Notizbuch beginnt mit dem zuletzt gewählten Papier.
 - **Menü am Namen** (auch Rechtsklick oder lange drücken): Öffnen, Umbenennen, Umschlag und Papier, Farbe, Zu Favoriten, Verschieben, Duplizieren, Exportieren, In den Papierkorb.
 - **Sortieren** nach Datum oder Name, Ordner stehen vorne. **Suchen** findet Notizbücher und Ordner in allen Ordnern.
@@ -89,7 +89,8 @@ Aufgebaut wie bei Goodnotes:
 - **Apple Pencil:** Stift und Maus zeichnen, Finger scrollen. Das lässt sich umschalten.
 - **Abfrage** (Schalter unter Gestalten): legt Klebeband über alle markierten Fachbegriffe einer Seite und nimmt es wieder weg.
 - **Suchen** im Notizbuch findet Titel, Inhalte, Textfelder und Quellen und springt zur Stelle. Handschrift findet sie nicht. **Karteikarten** aus den Merke-Kästen (unter Frag xbu).
-- **Ohne xbu:** Unter „Markdown einfügen“ kopierst du eine Anleitung für Claude oder eine andere KI und fügst danach die Markdown-Antwort ein. Export und Import gehen als `.xnotes.json`.
+- **Mit Claude/ChatGPT verbinden** (Quellen, Mehr-Menü, Neu-Menü): xnotes als Connector eintragen, dann liest die KI deine Notizbücher und legt Lernseiten an, siehe „Connector für Claude und ChatGPT“.
+- **Ohne Verbindung:** Im selben Fenster führt „Markdown einfügen“ zum alten Weg: Anleitung für eine KI kopieren und danach die Markdown-Antwort einfügen. Export und Import gehen als `.xnotes.json`.
 
 **Tastatur:**
 
@@ -113,9 +114,9 @@ Aufgebaut wie bei Goodnotes:
 | `app.css` | Stile in den Farben und mit den Bewegungs-Tokens von xbu (`--ease-out`, `--t1` bis `--t3`, siehe `xbubekir/DESIGN.md`, Abschnitt Motion) |
 | `app.js` | Seiten, Zeichnen, Werkzeuge, Speichern. Oben die gemeinsamen Bausteine: `play`/`rise` (Bewegung), `openDlg`/`closeDlg` (Fenster mit Ausblenden; immer diese statt `showModal`/`close` nehmen), `segThumb` (gleitende Markierung) |
 | `library.js` | Bibliothek: Ordner, Notizbücher, Favoriten, Papierkorb, Wechsel ins Notizbuch |
-| `lib.js` | Reine Helfer: Formerkennung, Lasso, `.pptx` lesen, Seite als Markdown. Test: `node xnotes/lib.test.mjs` |
+| `lib.js` | Reine Helfer: Formerkennung, Lasso, `.pptx` lesen, Markdown zu Seiten und zurück. Auch der Connector lädt sie. Test: `node xnotes/lib.test.mjs` |
 | `xbu.js` | KI: Quellen, gestalten, verbessern, fragen, Mindmap, Quiz, Audio-Zusammenfassung |
-| `tests/*.browser.mjs` | Browser-Tests (WebKit) mit nachgestelltem Gemini: `quellen` (Quellen, Frag xbu), `studio` (Mindmap, Quiz), `audio` (Audio-Zusammenfassung), `stift` (Stifte, Stärken, Farben, Radierer). Ohne KI: `seiten` (Suche, Seite hinzufügen und löschen, Gestalten, Karteikarten, Leiste am Handy), `abgleich` (Cloud-Sync mit nachgestellter Tabelle), `offline` (Start ohne Netz, mit eigenem Server). Aufruf steht oben in den Dateien |
+| `tests/*.browser.mjs` | Browser-Tests (WebKit) mit nachgestelltem Gemini: `quellen` (Quellen, Frag xbu), `studio` (Mindmap, Quiz), `audio` (Audio-Zusammenfassung), `stift` (Stifte, Stärken, Farben, Radierer). Ohne KI: `seiten` (Suche, Seite hinzufügen und löschen, Gestalten, Karteikarten, Leiste am Handy), `abgleich` (Cloud-Sync mit nachgestellter Tabelle), `verbinden` (Connector: Fenster und Freigabe), `offline` (Start ohne Netz, mit eigenem Server). Aufruf steht oben in den Dateien |
 | `konto.js` | Anmeldung, Startseite, Cloud-Sync. Startet die App. |
 | `start.js` | Probierseite und Vorführung auf der Startseite |
 | `update.js` | Update-Hinweis: fragt nach einer neuen `index.html`; meldet `sw.js` an |
@@ -125,6 +126,7 @@ Aufgebaut wie bei Goodnotes:
 | `icons/` | App-Icon: Schriftzug „xnotes“ (x violett leuchtend wie bei xbu) mit umgeknickter Seitenecke oben rechts. Die Ecke ist so groß, dass sie ganz in der iPhone-Rundung liegt. Vorlage ist `icon-1024.png`; daraus 180 fürs iPhone, 192/512 für Android, `maskable-512` ohne Ecke für runde Masken, `favicon-64` nur mit dem x |
 | `manifest.webmanifest` | Name, Farben und Icons zum Installieren auf dem Home-Bildschirm |
 | `server/xnotes.sql` | Tabelle und Rechte in Supabase |
+| `server/xnotes-mcp/` | Connector für Claude und ChatGPT (MCP-Server als Supabase Edge Function). Test: `node xnotes/server/xnotes-mcp/test.mjs` |
 
 ## Markdown-Format
 
@@ -161,6 +163,25 @@ Ordner: `{ id, title, color, parent, fav, changed }`. `folder` und `parent` sind
 
 `x`, `y`, `w`, `h` und `fs` beziehen sich auf die linke obere Ecke des Blocks und sind in Blockbreiten gemessen. `_t` steht für den Seitentitel, `_page` für die ganze Seite (leere Seiten).
 
+## Connector für Claude und ChatGPT
+
+Adresse: `https://ydasoikczdjjdtdarrpx.supabase.co/functions/v1/xnotes-mcp`
+
+| Werkzeug | Was es tut |
+| --- | --- |
+| `list_notebooks` | alle Notizbücher, ohne Papierkorb |
+| `search` | Seiten und Quellen, in denen alle Suchwörter vorkommen |
+| `fetch` | Notizbuch (`nb:…`), Seite (`pg:…`) oder Quelle (`sq:…`) als Markdown |
+| `add_pages` | neue Seiten hinten in ein Notizbuch oder in ein neues |
+| `replace_page` | eine Seite neu gestalten; Handschrift, Klebeband, eigene Notizen und Papier bleiben, die alte Fassung steht in der Antwort |
+
+Löschen kann der Connector nichts. Was er schreibt, kommt über den normalen Abgleich in die App (offen: innerhalb einer Minute).
+
+- **Anmeldung:** Der OAuth-Server von Supabase stellt die Tokens aus. Er leitet auf `xbubekir/verbinden/` (Site URL des Projekts plus Pfad), das führt zu xnotes, und dort fragt `askGrant` in `konto.js`. Erlauben lassen sich nur Claude und ChatGPT (`AI_ORIGINS`), eine weitere KI braucht dort eine Zeile.
+- **Rechte:** Ein solches Token kommt an keine Tabelle, also auch nicht an die Chats oder das Gedächtnis von xbu (`private.xb_allowed()` in `xbubekir/server/chats.sql`). Es gilt nur bei der Function, und die prüft es bei jeder Anfrage. „Trennen“ im Fenster nimmt den Zugriff zurück.
+- **Einrichtung in Supabase:** Authentication → OAuth Server einschalten, „Authorization Path“ auf `/verbinden/` setzen, „Dynamic Client Registration“ erlauben (so tragen sich Claude und ChatGPT selbst ein).
+- **Bereitstellen:** `lib.js` holt sich die Function beim Bereitstellen von der Website. Also erst pushen, dann `xnotes-mcp` neu bereitstellen, auch wenn sich nur der Markdown-Leser in `lib.js` geändert hat.
+
 ## Flüssig bleiben
 
 Große Notizbücher sind schnell einige MB. Diese Regeln halten Schreiben, Scrollen, Zoomen und das Ein- und Ausblenden der Leisten flüssig:
@@ -176,5 +197,4 @@ Große Notizbücher sind schnell einige MB. Diese Regeln halten Schreiben, Scrol
 
 ## Noch nicht drin
 
-- MCP-Server für Claude: Notizbuch lesen, Seiten anlegen und ersetzen.
 - Einrichtung in Supabase: In Supabase unter Auth → URL Configuration muss `https://xbubekir68.github.io/xnotes/` bei den Redirect URLs stehen. Sonst führen die Links in Bestätigungs- und Passwort-Mails zu xbu.

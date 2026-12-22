@@ -4,6 +4,7 @@
 'use strict';
 
 let sb = null, session = null;
+let grantId = new URLSearchParams(location.search).get('authorization_id'); // Claude oder ChatGPT bittet um Zugriff (askGrant)
 // Rückkehr aus einer Mail (Bestätigung oder „Passwort vergessen“): vor dem Laden von Supabase merken, Supabase räumt die Adresse auf
 const H0 = new URLSearchParams(location.hash.slice(1));
 let recovery = H0.get('type') === 'recovery';
@@ -36,7 +37,7 @@ function onSession(s) {
   if (s) {
     $('#start').hidden = true;
     if ($('#authDlg').open && authMode !== 'newpw') closeDlg($('#authDlg'));
-    sync();
+    sync(); askGrant();
   } else if (!localStorage.getItem(GUEST_FLAG)) showStart();
   setSync(s ? syncState === 'guest' ? 'idle' : syncState : 'guest');
 }
@@ -309,6 +310,76 @@ async function deleteAccount() {
   } finally { leaving = false; }
 }
 
+/* ---------- Mit Claude und ChatGPT verbinden (Connector, Server: server/xnotes-mcp) ----------
+   Ablauf: Die KI bekommt die Adresse MCP_URL, findet dort den OAuth-Server von Supabase und schickt den Nutzer zur Freigabe.
+   Supabase leitet auf ../xbubekir/verbinden/?authorization_id=… (hängt an der Site URL des Projekts), von dort geht es hierher. */
+const MCP_URL = SB_URL + '/functions/v1/xnotes-mcp';
+// Beim OAuth-Server kann sich jeder als „Claude“ eintragen. Erlauben lässt sich nur, was wirklich zu diesen Adressen zurückführt.
+const AI_ORIGINS = { 'https://claude.ai': 'Claude', 'https://claude.com': 'Claude', 'https://chatgpt.com': 'ChatGPT' };
+function openConnect() {
+  closeDrawers(); closeMenu();
+  const on = !!(session || peekSession());
+  $('#connOn').hidden = !on;
+  $('#connOff').hidden = $('#connLogin').hidden = on;
+  $('#connUrl').value = MCP_URL;
+  $('#connCopy').textContent = 'Adresse kopieren';
+  $('#connList').innerHTML = '';
+  openDlg($('#connDlg'));
+  if (on) listGrants();
+}
+async function listGrants() { // was schon verbunden ist; ohne Netz bleibt die Liste leer
+  const { data } = await auth().then(a => a.oauth.listGrants()).catch(() => ({}));
+  $('#connList').innerHTML = (data || []).map(g => `<div class="set-row"><span class="set-t">${esc(g.client.name)}<small>verbunden seit ${new Date(g.granted_at).toLocaleDateString('de-DE')}</small></span><button type="button" class="chip" data-revoke="${esc(g.client.id)}">Trennen</button></div>`).join('');
+}
+$('#connCopy').onclick = async e => {
+  const b = e.currentTarget;
+  try { await navigator.clipboard.writeText(MCP_URL); b.textContent = 'Kopiert'; }
+  catch (x) { $('#connUrl').select(); b.textContent = 'Kopieren nicht erlaubt. Die Adresse ist markiert.'; }
+};
+$$('[data-ai]').forEach(b => b.onclick = () => {
+  $$('[data-ai]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+  $$('[data-steps]').forEach(o => { o.hidden = o.dataset.steps !== b.dataset.ai; });
+});
+$('#connList').onclick = async e => {
+  const b = e.target.closest('[data-revoke]');
+  if (!b) return;
+  b.disabled = true;
+  const { error } = await sb.auth.oauth.revokeGrant({ clientId: b.dataset.revoke });
+  if (!error) { listGrants(); return; }
+  b.disabled = false; b.textContent = 'Nicht getrennt, noch einmal';
+};
+$('#connClose').onclick = () => closeDlg($('#connDlg'));
+$('#connPaste').onclick = () => { closeDlg($('#connDlg')); openPaste(); };
+$('#connLogin').onclick = () => { closeDlg($('#connDlg')); openAuth('in'); };
+
+async function askGrant() {
+  if (!grantId) return;
+  const id = grantId, o = sb.auth.oauth;
+  grantId = null;
+  history.replaceState(history.state, '', location.pathname); // Neuladen fragt nicht noch einmal
+  const { data, error } = await o.getAuthorizationDetails(id);
+  if (error) { toast('Diese Anfrage gilt nicht mehr. Starte das Verbinden in Claude oder ChatGPT noch einmal.', true); return; }
+  if (data.redirect_url) { location.assign(data.redirect_url); return; } // schon früher erlaubt
+  const to = new URL(data.redirect_uri), ai = AI_ORIGINS[to.origin];
+  $('#grantTitle').textContent = ai ? `${ai} mit xnotes verbinden?` : 'Unbekannte App';
+  $('#grantText').textContent = ai
+    ? `${ai} kann dann alle deine Notizbücher und Quellen lesen, Seiten anlegen und Seiten neu gestalten. Löschen kann ${ai} nichts, und deine Chats mit xbu bleiben verborgen.`
+    : `„${data.client.name}“ möchte auf deine Notizbücher zugreifen und führt zu ${to.host}. xnotes lässt nur Claude und ChatGPT zu.`;
+  $('#grantWho').textContent = `Konto: ${data.user.email}. Danach geht es zurück zu ${to.host}. Trennen kannst du die Verbindung jederzeit in xnotes.`;
+  $('#grantWho').hidden = $('#grantYes').hidden = !ai;
+  $('#grantErr').textContent = ''; $('#grantYes').disabled = $('#grantNo').disabled = false;
+  const decide = async run => { // bei Erfolg leitet Supabase selbst zurück zur KI
+    $('#grantYes').disabled = $('#grantNo').disabled = true;
+    const { error } = await run;
+    if (!error) return;
+    $('#grantYes').disabled = $('#grantNo').disabled = false;
+    $('#grantErr').textContent = 'Das hat nicht geklappt. Starte das Verbinden in der KI noch einmal.';
+  };
+  $('#grantYes').onclick = () => decide(o.approveAuthorization(id));
+  $('#grantNo').onclick = () => { if (ai) decide(o.denyAuthorization(id)); else closeDlg($('#grantDlg')); };
+  openDlg($('#grantDlg'));
+}
+
 /* ---------- Abgleich mit der Cloud (Tabelle xnotes, eine Zeile je Notizbuch und je Seite) ---------- */
 let syncing = null, syncAgain = false, syncState = !peekUser() ? 'guest' : navigator.onLine ? 'busy' : 'offline', syncErr = '', lastSync = 0, syncTimer = 0;
 // Zeile → updated der Fassung, die hier schon steht (selbst hochgeladen oder übernommen). Das Abholen bringt sie durch den Puffer von
@@ -497,7 +568,8 @@ if (history.state?.xnotes === 'nb') history.replaceState(null, ''); // nach dem 
 setSync(syncState);
 document.fonts && document.fonts.ready.then(inkAll); // Schrift geladen: Blöcke können sich verschoben haben
 requestAnimationFrame(() => window.xnSplash?.hide()); // Ladebildschirm aus, sobald die Bibliothek oder die Startseite gezeichnet ist
-if (peekUser() || recovery || linkErr || /access_token|type=/.test(location.hash)) {
+if (peekUser() || recovery || linkErr || grantId ||/access_token|type=/.test(location.hash)) {
   auth().catch(e => { console.warn('xnotes: Anmeldung', e); setSync('error'); syncErr = 'Die Anmeldung ließ sich nicht laden.'; });
 } else if (!localStorage.getItem(GUEST_FLAG)) showStart();
+if (grantId && !peekUser()) openAuth('in', authNote); // nach dem Anmelden kommt die Freigabe
 if (linkErr) openAuth('in', 'Der Link aus der E-Mail funktioniert nicht mehr (abgelaufen oder schon benutzt). Fordere unter „Passwort vergessen?“ einen neuen an.');

@@ -625,6 +625,13 @@ a.chip { display: inline-flex; align-items: center; color: var(--ink); text-deco
 .drop span { flex: 1; min-width: 150px; font-size: 13px; color: var(--soft); }
 .xbu-btn { border-style: solid; border-color: rgba(167,139,250,.35); background: var(--acc-soft); color: var(--ink); font-weight: 600; }
 #copyPrompt { margin: 0 0 14px; }
+/* Mit Claude/ChatGPT verbinden */
+#connDlg, #grantDlg { width: min(480px, 94vw); }
+#connCopy { margin-bottom: 16px; }
+#connOn ol { margin: 0 0 14px; padding-left: 22px; font-size: 14px; line-height: 1.5; }
+#connOn li + li { margin-top: 6px; }
+#connOn a { color: var(--acc2); }
+#connList .set-row { padding: 8px 0; }
 #xbuText { font: 14px/1.5 var(--sans); }
 
 /* Frag dein Notizbuch: Eingabe wie in xbu, Frage als Blase, Antwort als ruhiger Text */

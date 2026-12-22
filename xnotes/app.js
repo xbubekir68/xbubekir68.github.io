@@ -9,7 +9,7 @@
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
-const uid = () => Math.random().toString(36).slice(2, 10);
+const { uid, plain, blockText, defPaper, paperOf } = XLib;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const clone = o => JSON.parse(JSON.stringify(o));
 
@@ -107,8 +107,6 @@ const PAPERS = [
 const TINTS = [['weiss', 'Weiß'], ['gelb', 'Gelb'], ['dunkel', 'Dunkel']];
 const paperName = id => (PAPERS.find(x => x[0] === id) || PAPERS[0])[1];
 const tintName = id => (TINTS.find(x => x[0] === id) || TINTS[0])[1];
-const defPaper = p => p.blank ? 'liniert-schmal' : 'leer'; // so sahen leere Seiten und Inhaltsseiten schon immer aus
-const paperOf = p => p.paper || defPaper(p);
 // Papier einer Seite setzen. Gespeichert wird nur, was vom Standard abweicht: alte Seiten bleiben Zeichen für Zeichen gleich
 function setPaper(p, t) {
   delete p.paper; delete p.tint; delete p.landscape;
@@ -415,7 +413,7 @@ function blankPage(title = '', tpl) {
 let TM = null;
 import('../xbubekir/vendor/temml.js').then(m => { TM = m.default; $$('.tex[data-tex]').forEach(upgradeTex); }, () => {});
 // $$…$$ und \[…\] abgesetzt, \(…\) und $…$ im Satz; $5 und $10 bleibt Geld (kein Leerzeichen innen am Rand, keine Ziffer nach dem schließenden $)
-const MATH = /\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\\\((.+?)\\\)|(?<![\\$])\$(?=[^\s$])([^$\n]*?[^\s\\$])\$(?!\d)/g;
+const MATH = XLib.MATH;
 function tex(t, block) {
   try {
     const h = TM.renderToString(t, { displayMode: block, throwOnError: true });
@@ -1176,39 +1174,8 @@ function eraseAt(gs, [x, y]) {
 }
 
 /* ---------- Gestalten: Seite umbauen, Handschrift bleibt ---------- */
-function blockText(b) {
-  if (!b) return '';
-  if (b.type === 'list') return b.items.join(' ');
-  if (b.type === 'table') return [b.head, ...b.rows].flat().join(' ');
-  if (b.type === 'callout') return b.title + ' ' + b.text;
-  if (b.type === 'mindmap') return b.text.replace(/^\s*- /gm, ''); // die Beschriftungen, eine je Zeile
-  return b.text || '';
-}
-const plain = s => String(s).replace(/[`*=]/g, '').replace(/\s+/g, ' ').trim();
-
-/* Ersetzt eine Seite durch eine neu gestaltete Fassung. Striche und Klebeband wandern zum ähnlichsten neuen Block. */
-function replacePage(oldP, newP) {
-  const map = {};
-  oldP.blocks.forEach((ob, oi) => {
-    let best = '_t', score = -1;
-    newP.blocks.forEach((nbk, ni) => {
-      const a = plain(blockText(ob)).toLowerCase(), c = plain(blockText(nbk)).toLowerCase();
-      let s = 1 / (1 + Math.abs(oi - ni));
-      if (ob.type === nbk.type) s += 2;
-      if (a && c && a.slice(0, 40) === c.slice(0, 40)) s += 4;
-      else if (a && c && (c.includes(a.slice(0, 24)) || a.includes(c.slice(0, 24)))) s += 2;
-      if (s > score) { score = s; best = nbk.id; }
-    });
-    map[ob.id] = best;
-  });
-  const move = o => ({ ...o, b: o.b === '_t' || o.b === '_page' ? o.b : (map[o.b] || '_t') });
-  newP.id = oldP.id;
-  newP.ink = [...oldP.ink.map(move), ...newP.ink];
-  newP.tapes = [...oldP.tapes.map(move), ...newP.tapes];
-  newP.texts = [...(oldP.texts || []).map(move), ...(newP.texts || [])];
-  newP.blank = !newP.blocks.length;
-  return setPaper(newP, paperTpl(oldP)); // Papier der alten Seite bleibt
-}
+// Seite neu gestalten (lib.js), das Papier der alten Seite bleibt
+const replacePage = (oldP, newP) => setPaper(XLib.replacePage(oldP, newP), paperTpl(oldP));
 
 function setLayout(layout) {
   const p = pageById(ui.currentPage);
@@ -1266,69 +1233,8 @@ function addBox() {
   toast('Kasten eingefügt. Die Notizen darunter sind mitgerückt.');
 }
 
-/* ---------- Markdown → Seiten ---------- */
-function mdToPages(md, fallbackTitle) {
-  const L = md.replace(/\r\n?/g, '\n').split('\n');
-  const pages = [];
-  let page = null, chapter = '';
-  const para = [];
-  // Inhalt vor der ersten ##-Überschrift bekommt eine eigene Seite mit dem Kapitel als Titel
-  const ensure = () => { if (!page) { page = { id: uid(), chapter: '', title: chapter || fallbackTitle || 'Ohne Titel', layout: 'buch', blocks: [], ink: [], tapes: [] }; pages.push(page); } };
-  const push = b => { ensure(); b.id = uid(); page.blocks.push(b); };
-  const flush = () => { if (para.length) { push({ type: 'text', text: para.join(' ') }); para.length = 0; } };
-  let i = 0, m;
-  while (i < L.length) {
-    const l = L[i];
-    if (/^\s*$/.test(l)) { flush(); i++; continue; }
-    if ((m = l.match(/^#\s+(.+)/))) { flush(); chapter = m[1].trim(); page = null; i++; continue; }
-    if ((m = l.match(/^##\s+(.+)/))) { flush(); page = { id: uid(), chapter, title: m[1].trim(), layout: 'buch', blocks: [], ink: [], tapes: [] }; pages.push(page); i++; continue; }
-    if ((m = l.match(/^#{3,6}\s+(.+)/))) { flush(); push({ type: 'heading', level: 3, text: m[1].trim() }); i++; continue; }
-    if (/^\s*```/.test(l)) {
-      flush(); const buf = []; i++;
-      while (i < L.length && !/^\s*```/.test(L[i])) buf.push(L[i++]);
-      i++; push({ type: 'code', text: buf.join('\n') }); continue;
-    }
-    // Abgesetzte Formel ($$…$$ oder \[…\]) wird ein eigener Absatz, auch wenn sie über mehrere Zeilen geht
-    if ((m = l.match(/^\s*(\$\$|\\\[)/))) {
-      flush(); const end = m[1] === '$$' ? '$$' : '\\]', buf = [l.trim()];
-      let rest = l.slice(l.indexOf(m[1]) + 2);
-      i++;
-      while (!rest.includes(end) && i < L.length && !/^\s*$/.test(L[i])) { rest = L[i]; buf.push(L[i++].trim()); }
-      push({ type: 'text', text: buf.join(' ') }); continue;
-    }
-    if (/^\s*>/.test(l)) {
-      flush(); const buf = [];
-      while (i < L.length && /^\s*>/.test(L[i])) buf.push(L[i++].replace(/^\s*>\s?/, ''));
-      let text = buf.join(' ').trim(), title = 'Merke';
-      const t = text.match(/^\*\*([^*]+?):?\*\*:?\s*(.*)$/);
-      if (t) { title = t[1].replace(/:$/, ''); text = t[2]; }
-      push({ type: 'callout', title, text }); continue;
-    }
-    if (/^\s*\|/.test(l)) {
-      flush(); const rows = [];
-      while (i < L.length && /^\s*\|/.test(L[i])) {
-        const keep = []; // | in einer Formel ($|x|$) trennt keine Zellen
-        const row = L[i++].trim().replace(/^\||\|$/g, '').replace(MATH, f => `\u0000${keep.push(f) - 1}\u0000`)
-          .split('|').map(c => c.replace(/\u0000(\d+)\u0000/g, (_, k) => keep[k]).trim());
-        if (row.every(c => /^:?-{2,}:?$/.test(c))) continue;
-        rows.push(row);
-      }
-      push({ type: 'table', head: rows.shift() || [], rows }); continue;
-    }
-    if (/^\s*([-*+]|\d+[.)])\s+/.test(l)) {
-      flush(); const items = []; const ordered = /^\s*\d/.test(l);
-      while (i < L.length && /^\s*([-*+]|\d+[.)])\s+/.test(L[i])) items.push(L[i++].replace(/^\s*([-*+]|\d+[.)])\s+/, ''));
-      push({ type: 'list', ordered, items }); continue;
-    }
-    if ((m = l.match(/^\s*(Übung|Aufgabe)\s*(?:\((\d+)\))?\s*:\s*(.+)/i))) {
-      flush(); push({ type: 'exercise', text: m[3].trim(), lines: m[2] ? +m[2] : 4 }); i++; continue;
-    }
-    if (/^\s*(-{3,}|\*{3,})\s*$/.test(l)) { flush(); i++; continue; }
-    para.push(l.trim()); i++;
-  }
-  flush();
-  return pages.map(normPage);
-}
+/* ---------- Markdown → Seiten (lib.js) ---------- */
+const mdToPages = (md, fallbackTitle) => XLib.mdToPages(md, fallbackTitle).map(normPage);
 
 function parseInput(text, name) {
   const t = text.trim();
@@ -1693,7 +1599,7 @@ function moreMenu() {
       { sep: true }
     ] : []),
     { label: 'Stift und Werkzeuge erklärt', run: () => showPanel('schreiben') },
-    { label: 'Markdown einfügen …', run: openPaste },
+    { label: 'Mit Claude/ChatGPT verbinden …', run: () => openConnect() }, // konto.js
     { label: 'Handschrift dieser Seite löschen', run: () => $('#clearInk').click() },
     { sep: true },
     { label: 'Konto und Einstellungen', run: () => openAccount() },
@@ -1771,7 +1677,7 @@ $('#penOnly').onchange = e => { ui.penOnly = e.target.checked; applyTouchMode();
 $('#searchIn').oninput = e => search(e.target.value);
 $('#autoTape').onchange = () => { autoTape(); syncPageControls(); }; // ohne Fachbegriffe springt der Schalter zurück
 $('#addBox').onclick = addBox;
-$('#pasteBtn').onclick = openPaste;
+$('#connBtn').onclick = () => openConnect(); // konto.js
 $('#copyPrompt').onclick = async e => { // Rückmeldung im Knopf: Ein Hinweis läge hinter dem Fenster
   const b = e.currentTarget, t = $('#pasteText');
   try { await navigator.clipboard.writeText(CLAUDE_PROMPT); b.textContent = 'Kopiert. Jetzt in deine KI einfügen und das Skript anhängen.'; }

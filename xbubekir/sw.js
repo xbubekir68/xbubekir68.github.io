@@ -11,7 +11,7 @@ self.addEventListener("activate",e=>{
 });
 self.addEventListener("fetch",e=>{
   const r=e.request,u=new URL(r.url);
-  if(r.method!=="GET"||u.origin!==location.origin)return; // eigener Server und Google-API bleiben unberührt
+  if(r.method!=="GET"||u.origin!==location.origin||u.pathname.endsWith("/verbinden/"))return; // eigener Server und Google-API bleiben unberührt, ebenso die Weiterleitung zu xnotes (käme sonst als index.html in den Cache)
   const key=r.mode==="navigate"?"index.html":r; // erst Netz (immer revalidiert, damit Updates sofort ankommen), offline aus dem Cache
   e.respondWith(fetch(r,{cache:"no-cache"}).then(res=>{if(res.ok){const cp=res.clone();caches.open(V).then(c=>c.put(key,cp))}return res}).catch(()=>caches.match(key).then(m=>m||caches.match("./"))));
 });
