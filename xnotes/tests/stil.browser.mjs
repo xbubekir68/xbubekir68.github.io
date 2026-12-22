@@ -55,7 +55,8 @@ const res = await page.evaluate(() => nb().pages.map(p => ({ t: p.title, l: p.la
 assert.ok(res.every(p => p.l === 'skript'));
 assert.deepEqual([res[0].t, res[1].t, res[2].t, res.at(-1).t], ['1 Kostenrechnung', '1.1 Kostenarten', '1.1 Kostenarten (Fortsetzung)', '1.2 Zusammenfassung']);
 assert.equal(res.slice(1, -1).reduce((s, p) => s + p.n, 0), 30);
-assert.equal(res.length, 5, 'zwei Fortsetzungen');
+const fill = await page.evaluate(() => $$('.page', book).map(p => { p.style.contentVisibility = 'visible'; const r = p.getBoundingClientRect(); return (Math.max(...$$('.blk', p).map(b => b.getBoundingClientRect().bottom)) - r.top) / r.width; }));
+assert.ok(fill.slice(1, -2).every(x => x > 1.15), 'volle Seiten vor der letzten Fortsetzung: ' + fill);
 await page.waitForTimeout(700);
 assert.ok(await page.evaluate(() => $$('.page', book).every(p => {
   p.style.contentVisibility = 'visible';
@@ -81,7 +82,42 @@ assert.ok(await page.$('#book .page-body.notiz'));
 await page.waitForTimeout(500);
 await page.screenshot({ path: OUT + '/stil-notiz.png' });
 
-// 5. Jedes Aussehen übersteht Speichern und Laden, Unbekanntes wird einfach
+// 5. Ganzes Notizbuch umstellen: alle vier Aussehen, kein Text und keine Notiz geht verloren, ein Schritt im Verlauf
+await page.evaluate(() => {
+  const p = nb().pages[2]; // die erste Fortsetzung bekommt eine Notiz an ihrem letzten Block
+  p.texts.push({ ...clone(normPage({ blocks: [{ id: 'q', type: 'text', text: 'x' }], texts: [{ b: 'q', text: 'meine Notiz' }] }).texts[0]), b: p.blocks.at(-1).id });
+  nb().pages.push(normPage({ id: 'frei', blank: true, title: '' }));
+  renderBook(); undoStack.length = 0;
+});
+const state = () => page.evaluate(() => ({
+  looks: [...new Set(nb().pages.filter(p => p.blocks.length).map(p => p.layout))], text: nb().pages.flatMap(p => p.blocks.map(b => b.text)).join('|'),
+  note: nb().pages.flatMap(p => p.texts.filter(t => p.blocks.some(b => b.id === t.b)).map(t => t.text)), json: JSON.stringify(nb().pages), n: nb().pages.length, last: nb().pages.at(-1).id }));
+const start = await state();
+assert.deepEqual(start.note, ['meine Notiz']);
+await page.click('[data-scope="all"]');
+assert.equal(await page.$$eval('[data-layout][aria-pressed="true"]', b => b.length), 0, 'gemischt: nichts ausgewählt');
+for (const [i, look] of ['notiz', 'buch', 'zettel', 'skript'].entries()) {
+  await page.click(`[data-layout="${look}"]`);
+  const s = await state();
+  assert.deepEqual([s.looks, s.text, s.note, s.last], [[look], start.text, start.note, 'frei'], look);
+  assert.equal(await page.getAttribute(`[data-layout="${look}"]`, 'aria-pressed'), 'true');
+  assert.equal(await page.evaluate(() => undoStack.length), i + 1);
+  assert.ok(await page.evaluate(() => $$('.page', book).every(p => { p.style.contentVisibility = 'visible'; const r = p.getBoundingClientRect(); return r.height <= r.width * 1.414 + 2; })), look + ': jede Seite bleibt A4');
+  if (look === 'notiz') { await page.waitForTimeout(500); await page.screenshot({ path: OUT + '/stil-alle.png' }); }
+}
+const end = await state();
+await page.evaluate(() => { for (let i = 0; i < 4; i++) undo(); });
+assert.equal((await state()).json, start.json, 'Rückgängig stellt alles genau wieder her');
+await page.evaluate(() => { for (let i = 0; i < 4; i++) redo(); });
+assert.equal((await state()).json, end.json, 'Wiederholen ebenso');
+
+// Nur „Diese Seite“: die anderen bleiben, wie sie sind
+await page.click('[data-scope="page"]');
+await page.evaluate(() => { ui.currentPage = nb().pages[0].id; syncPageControls(); });
+await page.evaluate(() => setLayout('buch'));
+assert.deepEqual((await state()).looks, ['buch', 'skript']);
+
+// 6. Jedes Aussehen übersteht Speichern und Laden, Unbekanntes wird einfach
 assert.deepEqual(await page.evaluate(() => ['skript', 'notiz', 'buch', 'zettel', 'quatsch'].map(layout => normPage({ layout, blocks: [{ type: 'text', text: 'x' }] }).layout)), ['skript', 'notiz', 'buch', 'zettel', 'buch']);
 assert.deepEqual(errors, []);
 await browser.close();

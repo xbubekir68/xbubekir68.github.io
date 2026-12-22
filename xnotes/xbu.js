@@ -148,29 +148,7 @@ function showStyles() {
   }).join(''));
   $('#xbuStyles').onchange = e => { xbuStyle = e.target.value; };
 }
-// Das gewählte Aussehen auf fertige Seiten legen. Was nicht auf eine Seite passt, kommt auf eine Fortsetzung.
-// shortcut: ein einzelner Block, der höher als eine Seite ist, wird weiter abgeschnitten; dann Tabellen und Listen teilen.
-function styled(res) {
-  const host = document.createElement('div');
-  host.style.cssText = 'position:fixed;left:-9999px;top:0;width:768px;container-type:inline-size;visibility:hidden';
-  document.body.append(host);
-  try {
-    for (let i = 0; i < res.pages.length; i++) {
-      const p = res.pages[i];
-      p.layout = xbuStyle;
-      host.innerHTML = pageHTML(p, 0);
-      const el = host.firstElementChild;
-      el.style.contentVisibility = 'visible';
-      const r = el.getBoundingClientRect(), end = r.top + r.width * 1.36; // A4 ist 1,414-mal so hoch wie breit, unten bleibt ein Rand
-      let cut = $$('.blk:not([data-b="_t"])', el).findIndex(b => b.getBoundingClientRect().bottom > end);
-      if (cut < 0 || p.blocks.length < 2) continue;
-      while (cut > 1 && p.blocks[cut - 1].type === 'heading') cut--; // eine Überschrift bleibt bei ihrem Text
-      const more = ' (Fortsetzung)';
-      res.pages.splice(i + 1, 0, normPage({ chapter: p.chapter, title: p.title.replace(more, '') + more, blocks: p.blocks.splice(Math.max(1, cut)) }));
-    }
-  } finally { host.remove(); }
-  return res;
-}
+const styled = res => ({ ...res, pages: layPages(res.pages, xbuStyle) }); // app.js
 function setXbuTarget(t) { xbuTarget = t; $$('[data-target]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.target === t))); }
 function openXbu(file) {
   closeDrawers(); closeMenu();

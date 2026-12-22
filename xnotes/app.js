@@ -715,14 +715,14 @@ function commit(pid, before) {
 function applySnap(entry, which) {
   if (store.current !== entry.nb) { store.current = entry.nb; renderBook(); }
   const n = nb();
-  if (entry.lists) { runPages(entry, which === 'before'); return; }
-  for (const e of entry.multi || [entry]) { // multi: mehrere Seiten auf einmal (z. B. Papier für alle Seiten)
+  for (const e of entry.multi || (entry.lists ? [] : [entry])) { // multi: mehrere Seiten auf einmal (z. B. Papier für alle Seiten)
     const i = n.pages.findIndex(p => p.id === e.pid);
     if (i < 0) continue;
     n.pages[i] = JSON.parse(e[which]);
     pjc.set(n.pages[i], { t: e[which], h: null }); // JSON.stringify ergibt wieder genau diesen Text
-    renderPage(e.pid);
+    if (!entry.lists) renderPage(e.pid);
   }
+  if (entry.lists) { runPages(entry, which === 'before'); return; } // zeichnet das ganze Notizbuch neu
   syncPageControls();
   save(null);
 }
@@ -779,7 +779,7 @@ function runPages(e, back) {
     if (!pageById(ui.currentPage)) ui.currentPage = null;
     renderBook(); syncPageControls();
     if (ui.currentPage && y != null) book.scrollTop += at() - y; // die Seite, die man liest, bleibt im Blick
-    if (fresh) requestAnimationFrame(() => pagesOpen() ? tileOf(fresh)?.scrollIntoView({ block: 'nearest' }) : scrollToPage(fresh));
+    if (fresh && !e.multi) requestAnimationFrame(() => pagesOpen() ? tileOf(fresh)?.scrollIntoView({ block: 'nearest' }) : scrollToPage(fresh));
   }
   save(null);
 }
@@ -1271,15 +1271,69 @@ function eraseAt(gs, [x, y]) {
 // Seite neu gestalten (lib.js), das Papier der alten Seite bleibt
 const replacePage = (oldP, newP) => setPaper(XLib.replacePage(oldP, newP), paperTpl(oldP));
 
+const MORE = ' (Fortsetzung)';
+const styleable = p => p.blocks.some(b => b.type !== 'mindmap'); // leere Seiten und Mindmaps haben kein Aussehen
+// Fortsetzung von a, auf der nichts frei auf der Seite klebt: lässt sich ohne Verlust wieder anhängen
+const follows = (a, b) => b.chapter === a.chapter && b.title === a.title.replace(MORE, '') + MORE && [...b.ink, ...b.texts, ...b.tapes].every(x => b.blocks.some(k => k.id === x.b));
+// Aussehen auf Seiten legen. Was nicht auf eine Seite passt, kommt auf eine Fortsetzung, Handschrift und Klebeband gehen mit ihrem Block mit.
+// shortcut: ein einzelner Block, der höher als eine Seite ist, macht die Seite länger; stört das, Tabellen und Listen teilen.
+function layPages(pages, layout) {
+  const host = document.createElement('div'), out = [...pages];
+  host.style.cssText = 'position:fixed;left:-9999px;top:0;width:1100px;container-type:inline-size;visibility:hidden';
+  document.body.append(host);
+  try {
+    for (let i = 0; i < out.length; i++) {
+      const p = out[i];
+      if (!styleable(p)) continue;
+      p.layout = layout;
+      host.innerHTML = pageHTML(p, 0);
+      const el = host.firstElementChild, els = $$('.blk:not([data-b="_t"])', el);
+      el.style.contentVisibility = 'visible';
+      const tall = () => { const r = el.getBoundingClientRect(); return r.height > r.width * (p.landscape ? .7072 : 1.414) + 1; }; // eine zu volle Seite wächst
+      let cut = els.length;
+      while (cut > 1 && tall()) els[--cut].style.display = 'none';
+      if (cut === els.length) continue;
+      while (cut > 1 && p.blocks[cut - 1].type === 'heading') cut--; // eine Überschrift bleibt bei ihrem Text
+      const blocks = p.blocks.splice(cut), ids = new Set(blocks.map(b => b.id)), rest = { chapter: p.chapter, title: p.title.replace(MORE, '') + MORE, layout, blocks };
+      for (const k of ['ink', 'texts', 'tapes']) { rest[k] = p[k].filter(x => ids.has(x.b)); p[k] = p[k].filter(x => !ids.has(x.b)); }
+      out.splice(i + 1, 0, setPaper(normPage(rest), paperTpl(p)));
+    }
+  } finally { host.remove(); }
+  return out;
+}
+let layoutAll = false; // Aussehen für das ganze Notizbuch statt nur für diese Seite
 function setLayout(layout) {
-  const p = pageById(ui.currentPage);
-  if (!p || p.layout === layout) return;
-  const before = snapshot(p.id);
-  p.layout = layout;
-  renderPage(p.id);
-  commit(p.id, before);
-  syncPageControls();
-  toast(LAYOUTS[layout] + ' Deine Notizen sind mitgewandert.');
+  const n = nb(), at = n.pages.findIndex(p => p.id === ui.currentPage);
+  if (at < 0) return;
+  let end = at + 1;
+  while (end < n.pages.length && follows(n.pages[at], n.pages[end])) end++; // eine Seite wird mit ihren Fortsetzungen umgestellt
+  const todo = new Set((layoutAll ? n.pages : n.pages.slice(at, end)).filter(styleable));
+  if (!todo.size) { toast(layoutAll ? 'In diesem Notizbuch gibt es noch keine Lernseiten.' : 'Auf dieser Seite steht noch kein Text zum Gestalten.'); return; }
+  if ([...todo].every(p => p.layout === layout)) return;
+  const was = new Map(n.pages.map(p => [p.id, JSON.stringify(p)])), next = [];
+  let prev = null;
+  for (const p of n.pages) {
+    if (todo.has(p) && prev && follows(prev, p)) { // Fortsetzung zuerst wieder anhängen, neu verteilt wird danach
+      for (const k of ['blocks', 'ink', 'texts', 'tapes']) prev[k].push(...clone(p[k]));
+      if (ui.currentPage === p.id) ui.currentPage = prev.id;
+      continue;
+    }
+    prev = todo.has(p) ? JSON.parse(was.get(p.id)) : null;
+    next.push(prev || p);
+  }
+  const pages = next.flatMap(p => n.pages.includes(p) ? [p] : layPages([p], layout)), ids = list => list.map(p => p.id);
+  const fresh = pages.filter(p => !was.has(p.id));
+  const multi = pages.filter(p => was.has(p.id)).map(p => ({ pid: p.id, before: was.get(p.id), after: JSON.stringify(p) })).filter(m => m.before !== m.after);
+  const e = { nb: n.id, multi }; // ein Schritt im Verlauf; mit lists, wenn Fortsetzungen dazukommen oder wegfallen (pageStep)
+  if (ids(pages).join() !== ids(n.pages).join()) {
+    Object.assign(e, { home: n, fill: false, pages: new Map(fresh.map(p => [p.id, p])), added: new Map(fresh.map(p => [p.id, JSON.stringify(p)])), lists: [{ id: n.id, made: null, from: ids(n.pages), to: ids(pages) }] });
+  }
+  clearSel();
+  applySnap(e, 'after');
+  undoStack.push(e);
+  if (undoStack.length > 150) undoStack.shift();
+  redoStack.length = 0; updateUndo();
+  toast(LAYOUTS[layout] + (layoutAll ? ' Das gilt für das ganze Notizbuch.' : ' Deine Notizen sind mitgewandert.'), false, { label: 'Rückgängig', run: undo });
 }
 
 function autoTape() {
@@ -1491,7 +1545,8 @@ function syncPageControls() {
   const p = pageById(ui.currentPage);
   const pages = nb().pages;
   $('#pageNo').textContent = p ? `S. ${pages.indexOf(p) + 1} / ${pages.length}` : '–';
-  $$('[data-layout]').forEach(b => b.setAttribute('aria-pressed', String(!!p && p.layout === b.dataset.layout)));
+  const looks = (layoutAll ? pages : p ? [p] : []).filter(styleable);
+  $$('[data-layout]').forEach(b => b.setAttribute('aria-pressed', String(looks.length > 0 && looks.every(x => x.layout === b.dataset.layout))));
   $('#pageFor').textContent = p ? `S. ${pages.indexOf(p) + 1}` : '';
   $('#paperNow').textContent = p ? 'Jetzt: ' + paperLabel(paperTpl(p)) : '';
   $('#autoTape').checked = !!p && p.tapes.some(t => t.auto);
@@ -1759,6 +1814,7 @@ document.addEventListener('click', e => {
   else if (t.dataset.goto) { e.preventDefault(); scrollToPage(t.dataset.goto, t.dataset.block, t.dataset.text); }
   else if (t.dataset.src) openSource(t.dataset.src, t.dataset.q); // xbu.js
   else if (t.dataset.layout) setLayout(t.dataset.layout);
+  else if (t.dataset.scope) { layoutAll = t.dataset.scope === 'all'; $$('[data-scope]').forEach(b => b.setAttribute('aria-pressed', String(b === t))); syncPageControls(); }
   else if (t.dataset.pen) { ui.pen = t.dataset.pen; syncPenSettings(); saveUI(); }
   else if (t.id === 'toolOpts') toolMenu();
   else if (t.dataset.card) {
