@@ -1780,7 +1780,6 @@ $('#penOnly').onchange = e => { ui.penOnly = e.target.checked; applyTouchMode();
 $('#searchIn').oninput = e => search(e.target.value);
 $('#autoTape').onchange = () => { autoTape(); syncPageControls(); }; // ohne Fachbegriffe springt der Schalter zurück
 $('#addBox').onclick = addBox;
-$('#connBtn').onclick = () => openConnect(); // konto.js
 $('#copyPrompt').onclick = async e => { // Rückmeldung im Knopf: Ein Hinweis läge hinter dem Fenster
   const b = e.currentTarget, t = $('#pasteText');
   try { await navigator.clipboard.writeText(CLAUDE_PROMPT); b.textContent = 'Kopiert. Jetzt in deine KI einfügen und das Skript anhängen.'; }

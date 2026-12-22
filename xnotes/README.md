@@ -95,7 +95,7 @@ Aufgebaut wie bei Goodnotes:
 - **Apple Pencil:** Stift und Maus zeichnen, Finger scrollen. Das lässt sich umschalten.
 - **Abfrage** (Schalter unter Gestalten): legt Klebeband über alle markierten Fachbegriffe einer Seite und nimmt es wieder weg.
 - **Suchen** im Notizbuch findet Titel, Inhalte, Textfelder und Quellen und springt zur Stelle. Handschrift findet sie nicht. **Karteikarten** aus den Merke-Kästen (unter Frag xbu).
-- **Mit Claude/ChatGPT verbinden** (Quellen, Mehr-Menü, Neu-Menü): xnotes als Connector eintragen, dann liest die KI deine Notizbücher und legt Lernseiten an, siehe „Connector für Claude und ChatGPT“.
+- **Mit Claude/ChatGPT verbinden** („Verbindung einrichten“ in der Leiste „Gestalten“, Mehr-Menü, Neu-Menü): xnotes als Connector eintragen, dann liest die KI deine Notizbücher und legt Lernseiten an, siehe „Connector für Claude und ChatGPT“.
 - **Mit Claude/ChatGPT gestalten** (Leiste „Gestalten“): Auftrag eintippen, „An Claude“ oder „An ChatGPT“ öffnet die KI mit dem Auftrag und den IDs von Notizbuch und Seite. Abschicken muss man dort selbst (die KI läuft über das eigene Abo), das Ergebnis kommt über Connector und Abgleich zurück.
 - **Ohne Verbindung:** Im selben Fenster führt „Markdown einfügen“ zum alten Weg: Anleitung für eine KI kopieren und danach die Markdown-Antwort einfügen. Export und Import gehen als `.xnotes.json`.
 

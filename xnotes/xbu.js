@@ -566,7 +566,6 @@ $('#quizNext').onclick = () => {
   $('#quizOpts button, #quizNext:not(:disabled)')?.focus(); // „Weiter“ ist jetzt gesperrt: Fokus auf die erste Antwort
   rise($('#quizQ'), 220);
 };
-$('#xbuBtn').onclick = () => openXbu();
 $('#xbuBtn2').onclick = () => openXbu();
 $('#improveBtn').onclick = improvePage;
 $('#xbuFile').onchange = e => { setXbuFile(e.target.files[0] || null); e.target.value = ''; };
