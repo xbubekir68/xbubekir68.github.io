@@ -179,7 +179,7 @@ Adresse: `https://ydasoikczdjjdtdarrpx.supabase.co/functions/v1/xnotes-mcp`
 | --- | --- |
 | `list_notebooks` | alle Notizbücher, ohne Papierkorb |
 | `search` | Seiten und Quellen, in denen alle Suchwörter vorkommen |
-| `fetch` | Notizbuch (`nb:…`), Seite (`pg:…`) oder Quelle (`sq:…`) als Markdown |
+| `fetch` | Notizbuch (`nb:…`), Seite (`pg:…`) oder Quelle (`sq:…`) als Markdown. Handschrift einer Seite kommt als Bild mit, je Block eines (die Function zeichnet die Striche selbst) |
 | `add_pages` | neue Seiten hinten in ein Notizbuch oder in ein neues |
 | `replace_page` | eine Seite neu gestalten; Handschrift, Klebeband, eigene Notizen und Papier bleiben, die alte Fassung steht in der Antwort |
 

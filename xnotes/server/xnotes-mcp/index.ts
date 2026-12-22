@@ -41,9 +41,78 @@ async function notebook(uid: string, id: string) {
   if (!r) throw new Nope("Dieses Notizbuch gibt es nicht (oder es liegt im Papierkorb). list_notebooks zeigt alle.");
   return r;
 }
-// Seite ohne Handschrift: die ist groß und für die KI nicht lesbar
+// Seite ohne Handschrift: die ist groß, und die KI bekommt sie nur als Bild (inkImages)
 const PAGE = "id,title:data->>title,chapter:data->>chapter,blocks:data->blocks,texts:data->texts,text:data->>text";
 const pageMd = (p: any) => (p.chapter ? `# ${p.chapter}\n\n` : "") + L.pageToMd(p);
+
+/* ---------- Handschrift als Bild ----------
+   Striche hängen an einem Block (b), gemessen in Blockbreiten. Wo der Block auf der Seite steht, weiß nur der Browser.
+   Deshalb gibt es je Block ein Bild, mit seinem Text als Beschriftung. PNG mit Farbtabelle, damit es schnell und klein bleibt. */
+const SCALE = 1200, MAX_SIDE = 1500, MAX_PICS = 10; // Bildpunkte je Blockbreite, längste Bildkante, Bilder je Seite
+const crcTable = Uint32Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1; return n; });
+function chunk(type: string, data: Uint8Array) {
+  const o = new Uint8Array(data.length + 12), v = new DataView(o.buffer);
+  v.setUint32(0, data.length); o.set(new TextEncoder().encode(type), 4); o.set(data, 8);
+  let c = 0xffffffff;
+  for (let i = 4; i < data.length + 8; i++) c = crcTable[(c ^ o[i]) & 255] ^ (c >>> 8);
+  v.setUint32(data.length + 8, ~c);
+  return o;
+}
+async function png(w: number, h: number, rows: Uint8Array, palette: number[][]) {
+  const head = new Uint8Array(13), v = new DataView(head.buffer);
+  v.setUint32(0, w); v.setUint32(4, h); head[8] = 8; head[9] = 3;
+  const z = new Uint8Array(await new Response(new Blob([rows]).stream().pipeThrough(new CompressionStream("deflate"))).arrayBuffer());
+  let s = "";
+  for (const part of [Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10), chunk("IHDR", head), chunk("PLTE", Uint8Array.from(palette.flat())), chunk("IDAT", z), chunk("IEND", new Uint8Array())]) {
+    for (let i = 0; i < part.length; i += 8192) s += String.fromCharCode(...part.subarray(i, i + 8192));
+  }
+  return btoa(s);
+}
+function drawInk(ink: any[]) {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const s of ink) for (const [x, y] of s.pts) { x0 = Math.min(x0, x - s.w); y0 = Math.min(y0, y - s.w); x1 = Math.max(x1, x + s.w); y1 = Math.max(y1, y + s.w); }
+  const k = Math.min(SCALE, MAX_SIDE / Math.max(x1 - x0, y1 - y0)), pad = 16;
+  const w = Math.ceil((x1 - x0) * k) + 2 * pad, h = Math.ceil((y1 - y0) * k) + 2 * pad;
+  const rows = new Uint8Array((w + 1) * h), palette = [[255, 255, 255]], known = new Map<string, number>(); // jede Zeile beginnt mit einem Filter-Byte (0)
+  const colorOf = (s: any) => {
+    const key = s.color + s.tool;
+    if (!known.has(key)) {
+      let c = /^#[0-9a-f]{6}$/i.test(s.color) ? [1, 3, 5].map((i) => parseInt(s.color.slice(i, i + 2), 16)) : [31, 29, 36];
+      if (s.tool === "marker") c = c.map((v) => Math.round(255 - (255 - v) * .45));
+      else if (Math.min(...c) > 170) c = [31, 29, 36]; // helle Tinte von dunklem Papier wäre auf Weiß unsichtbar
+      known.set(key, palette.length < 256 ? palette.push(c) - 1 : 1);
+    }
+    return known.get(key)!;
+  };
+  for (const s of [...ink].sort((a, b) => Number(b.tool === "marker") - Number(a.tool === "marker"))) { // Textmarker nach unten
+    const P = s.pts.map(([x, y, p]: number[]) => [(x - x0) * k + pad, (y - y0) * k + pad, p]), c = colorOf(s);
+    const W = s.pen === "fueller" || s.pen === "pinsel" ? L.penWidths(P, s.w * k, s) : P.map(() => s.w * k);
+    for (let i = 0; i < P.length; i++) {
+      const a = P[Math.max(0, i - 1)], b = P[i], ra = W[Math.max(0, i - 1)] / 2, rb = W[i] / 2;
+      const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / Math.max(1, Math.min(ra, rb) / 2)));
+      for (let j = 1; j <= n; j++) { // Kreise dicht an dicht entlang des Strichs
+        const t = j / n, x = a[0] + (b[0] - a[0]) * t, y = a[1] + (b[1] - a[1]) * t, r = Math.max(1.3, ra + (rb - ra) * t);
+        for (let py = Math.max(0, Math.ceil(y - r)); py <= Math.min(h - 1, y + r); py++) {
+          const half = Math.sqrt(r * r - (py - y) ** 2), from = Math.max(0, Math.ceil(x - half)), to = Math.min(w - 1, Math.floor(x + half));
+          if (from <= to) rows.fill(c, py * (w + 1) + 1 + from, py * (w + 1) + 2 + to);
+        }
+      }
+    }
+  }
+  return png(w, h, rows, palette);
+}
+async function inkImages(p: any) {
+  const blocks = p.blocks ?? [], ids = ["_t", ...blocks.map((b: any) => b.id), "_page"], by = new Map<string, any[]>(ids.map((id) => [id, []]));
+  for (const s of p.ink ?? []) if (s?.pts?.length && s.w > 0) (by.get(s.b) ?? by.get("_t")!).push(s);
+  const groups = [...by].filter(([, ink]) => ink.length), out: unknown[] = [];
+  for (const [id, ink] of groups.slice(0, MAX_PICS)) {
+    const b = blocks.find((x: any) => x.id === id), near = b ? L.plain(L.blockText(b)).trim().slice(0, 80) : "";
+    const where = id === "_page" ? "auf der Seite" : id === "_t" ? "beim Seitentitel" : near ? `bei „${near}“` : "bei einem Block ohne Text";
+    out.push({ type: "text", text: `Handschrift ${where}:` }, { type: "image", mimeType: "image/png", data: await drawInk(ink) });
+  }
+  if (groups.length > MAX_PICS) out.push({ type: "text", text: `Auf dieser Seite ist an ${groups.length - MAX_PICS} weiteren Stellen Handschrift, die hier fehlt. Sag das dem Nutzer.` });
+  return out;
+}
 
 /* ---------- Werkzeuge ---------- */
 const FORMAT = "xnotes-Markdown: „# Kapitel“, „## Seitentitel“ (jede ## beginnt eine neue Seite, etwa eine A4-Seite Inhalt), „### Zwischenüberschrift“, " +
@@ -59,7 +128,8 @@ const TOOLS = [
     description: "Sucht in allen Notizbüchern nach Seiten und Quellen, in denen jedes Wort der Anfrage vorkommt. Nimm wenige, kennzeichnende Wörter. Den Inhalt liefert danach fetch.",
     inputSchema: { type: "object", properties: { query: str("Suchwörter") }, required: ["query"] } },
   { name: "fetch", title: "Lesen", annotations: read,
-    description: "Liest ein Notizbuch (nb:…, mit Verzeichnis aller Seiten und Quellen), eine Seite (pg:…) oder eine Quelle (sq:…) als Markdown.",
+    description: "Liest ein Notizbuch (nb:…, mit Verzeichnis aller Seiten und Quellen), eine Seite (pg:…) oder eine Quelle (sq:…) als Markdown. " +
+      "Handschrift kommt bei einer einzelnen Seite als Bild mit, je Block eines. Im Verzeichnis eines Notizbuchs steht, auf welchen Seiten welche ist.",
     inputSchema: { type: "object", properties: { id: str("ID aus list_notebooks, search oder dem Verzeichnis eines Notizbuchs") }, required: ["id"] } },
   { name: "add_pages", title: "Seiten hinzufügen", annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     description: "Legt gestaltete Lernseiten an: hinten in einem vorhandenen Notizbuch (notebook_id) oder ohne notebook_id in einem neuen. Ändert keine vorhandene Seite.",
@@ -103,22 +173,23 @@ const RUN: Record<string, (uid: string, a: Record<string, string>) => Promise<un
 
   async fetch(uid, { id }) {
     const [kind, nbId] = id.split(":"), n = await notebook(uid, "nb:" + nbId);
-    let title = n.data.title, text: string;
+    let title = n.data.title, text: string, images: unknown[] | undefined;
     if (kind === "nb") {
       // shortcut: höchstens 1000 Seiten je Notizbuch (so viele Zeilen gibt Supabase auf einmal zurück)
-      const all = (await rows(own(uid, PAGE).like("id", `%:${nbId}:%`))).filter((r) => r.id.slice(3).startsWith(nbId + ":"));
+      const all = (await rows(own(uid, PAGE + ",ink:data->ink->0->>id").like("id", `%:${nbId}:%`))).filter((r) => r.id.slice(3).startsWith(nbId + ":"));
       const pos = new Map((n.data.pages ?? []).map((p: string, i: number) => [`pg:${nbId}:${p}`, i]));
       const pages = all.filter((r) => r.id.startsWith("pg:")).sort((a, b) => Number(pos.get(a.id) ?? 1e9) - Number(pos.get(b.id) ?? 1e9));
-      const list = (h: string, rs: any[]) => rs.length ? `${h}:\n${rs.map((r, i) => `- ${r.id} ${r.title || "Seite " + (i + 1)}`).join("\n")}\n\n` : "";
+      const list = (h: string, rs: any[]) => rs.length ? `${h}:\n${rs.map((r, i) => `- ${r.id} ${r.title || "Seite " + (i + 1)}${r.ink ? " (mit Handschrift)" : ""}`).join("\n")}\n\n` : "";
       text = list("Seiten", pages) + list("Quellen", all.filter((r) => r.id.startsWith("sq:"))) + pages.map(pageMd).join("\n\n");
     } else {
-      const [r] = await rows(own(uid, PAGE).eq("id", id));
+      const [r] = await rows(own(uid, PAGE + ",ink:data->ink").eq("id", id));
       if (!r) throw new Nope("Diese Seite oder Quelle gibt es nicht (mehr).");
       title = r.title || "Seite ohne Titel";
       text = r.text ?? pageMd(r);
+      if (r.ink?.length) { images = await inkImages(r); text += "\n\n[Auf dieser Seite ist Handschrift. Sie folgt als Bild.]"; }
     }
     if (text.length > MAX_OUT) text = text.slice(0, MAX_OUT) + "\n\n[Hier abgeschnitten, weil es zu lang ist. Lies die übrigen Seiten einzeln mit ihrer ID.]";
-    return { id, title, text, url: APP, metadata: { notebook_id: n.id, notebook: n.data.title } };
+    return { id, title, text, url: APP, metadata: { notebook_id: n.id, notebook: n.data.title }, images };
   },
 
   async add_pages(uid, { markdown, notebook_id, title }) {
@@ -158,7 +229,11 @@ async function call(uid: string, name: string, args: any) {
     else if (v != null && typeof v !== "string") return no(`„${k}“ muss Text sein.`);
     else if (schema.required?.includes(k)) return no(`„${k}“ fehlt.`);
   }
-  try { return answer(await RUN[name](uid, a)); } catch (e) {
+  try {
+    const { images, ...o } = await RUN[name](uid, a) as Record<string, unknown>;
+    // mit Bildern ohne structuredContent: Manche Programme zeigen der KI sonst nur das und lassen die Bilder weg
+    return Array.isArray(images) ? { content: [...answer(o).content, ...images] } : answer(o);
+  } catch (e) {
     if (e instanceof Nope) return no(e.message);
     console.error(name, e);
     return no("Auf dem Server von xnotes ging etwas schief. Versuch es noch einmal.");
@@ -194,7 +269,7 @@ Deno.serve(async (req) => {
       serverInfo: { name: "xnotes", title: "xnotes", version: "1.0.0", websiteUrl: APP, icons: ICONS },
       instructions: "xnotes ist ein Lernbuch: gestaltete Seiten, auf die der Nutzer mit dem Stift schreibt. Finde Seiten mit search oder list_notebooks und lies sie mit fetch. " +
         "Neue Lernseiten legst du mit add_pages an, replace_page gestaltet eine vorhandene neu. Mach aus Material zusammenhängende Erklärungen und erfinde nichts dazu, " +
-        "am besten mit einem Merke-Kasten und einer Übung je Seite. Handschrift kannst du nicht lesen. Änderungen erscheinen in der offenen App innerhalb einer Minute.",
+        "am besten mit einem Merke-Kasten und einer Übung je Seite. Was der Nutzer mit der Hand geschrieben hat, liefert fetch bei einer einzelnen Seite (pg:…) als Bild: Lies es von dort ab, und sag dazu, wenn etwas unleserlich ist. search findet Handschrift nicht. Änderungen erscheinen in der offenen App innerhalb einer Minute.",
     });
   }
   if (m.method === "ping") return done({});

@@ -2,12 +2,13 @@
 // Lädt die echte Function und die echte lib.js, ersetzt nur Supabase und Deno durch Attrappen.
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
+import { crc32, inflateSync } from "node:zlib";
 import { createRequire, stripTypeScriptTypes } from "node:module";
 createRequire(import.meta.url)("../../lib.js");
 
 /* Tabelle xnotes im Speicher; versteht genau die Filter, die index.ts benutzt */
 const db = [], users = { ok: "u1", fremd: "u2", gesperrt: "u3" };
-const col = (r, c) => { const [, k] = c.match(/^data->>?(\w+)$/) ?? []; if (!k) return r[c]; const v = r.data?.[k]; return c.includes("->>") && v != null && typeof v !== "string" ? JSON.stringify(v) : v; };
+const col = (r, c) => { if (c === "data->ink->0->>id") return r.data?.ink?.[0]?.id; const [, k] = c.match(/^data->>?(\w+)$/) ?? []; if (!k) return r[c]; const v = r.data?.[k]; return c.includes("->>") && v != null && typeof v !== "string" ? JSON.stringify(v) : v; };
 const like = (v, p) => v != null && new RegExp("^" + p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/%/g, ".*").replace(/_/g, ".") + "$", "is").test(v);
 const table = (name) => {
   const tests = []; let cols = "*", max = 1e9;
@@ -37,7 +38,7 @@ const URL0 = "https://x.supabase.co/functions/v1/xnotes-mcp";
 const send = (body, jwt = "ok", headers = {}) => handler(new Request(URL0, { method: "POST", headers: { "content-type": "application/json", ...(jwt && { authorization: "Bearer " + jwt }), ...headers }, body: JSON.stringify(body) }));
 const rpc = async (method, params, jwt) => (await (await send({ jsonrpc: "2.0", id: 1, method, params }, jwt)).json());
 const tool = async (name, args, jwt) => (await rpc("tools/call", { name, arguments: args }, jwt)).result;
-const get = async (...a) => { const r = await tool(...a); assert.ok(!r.isError, r.content[0].text); assert.deepEqual(JSON.parse(r.content[0].text), r.structuredContent); return r.structuredContent; };
+const get = async (...a) => { const r = await tool(...a); assert.ok(!r.isError, r.content[0].text); if (r.structuredContent) assert.deepEqual(JSON.parse(r.content[0].text), r.structuredContent); return JSON.parse(r.content[0].text); };
 const fails = async (re, ...a) => { const r = await tool(...a); assert.ok(r.isError); assert.match(r.content[0].text, re); };
 
 const stroke = { id: "s1", b: "b1", tool: "pen", color: "#000", w: 1, pts: [[0, 0, .5], [1, 1, .5]] };
@@ -114,4 +115,20 @@ await fails(/genau eine/, "replace_page", { id: "pg:n1:a", markdown: "## A\nx\n#
 await fails(/ID einer Seite/, "replace_page", { id: "sq:n1:q", markdown: "## A\nx" });
 await fails(/gibt es nicht/, "replace_page", { id: "pg:n1:a", markdown: "## A\nx" }, "fremd");
 assert.equal(at("nb:n9").updated, 5, "Fremdes bleibt unberührt");
+row("nb:h", { id: "h", title: "Mitschrift", pages: ["l"], trashed: 0, changed: 1 });
+row("pg:h:l", { id: "l", title: "", chapter: "", blank: true, blocks: [], tapes: [], texts: [], ink: [
+  { id: "i1", b: "_page", tool: "pen", pen: "fueller", color: "#c62828", w: .01, pts: [[.1, .1, .5], [.5, .1, .5]] },
+  { id: "i2", b: "_page", tool: "marker", color: "#ffff00", w: .04, pts: [[.1, .3, .5], [.5, .3, .5]] }] });
+/* Handschrift kommt als Bild, das man wirklich öffnen kann, mit den Farben der Striche */
+assert.match((await get("fetch", { id: "nb:h" })).text, /pg:h:l Seite 1 \(mit Handschrift\)/);
+const hand = await tool("fetch", { id: "pg:h:l" });
+assert.equal(hand.structuredContent, undefined);
+assert.deepEqual(hand.content.map((c) => c.type), ["text", "text", "image"]);
+const pic = Buffer.from(hand.content[2].data, "base64"), parts = {};
+for (let i = 8; i < pic.length;) { const n = pic.readUInt32BE(i), body = pic.subarray(i + 4, i + 8 + n); assert.equal(crc32(body), pic.readUInt32BE(i + 8 + n)); parts[body.toString("latin1", 0, 4)] = body.subarray(4); i += n + 12; }
+const wide = parts.IHDR.readUInt32BE(0), high = parts.IHDR.readUInt32BE(4), px = inflateSync(parts.IDAT);
+assert.equal(px.length, (wide + 1) * high);
+const seen = new Set([...Array(high)].map((_, y) => [...parts.PLTE.subarray(3 * px[y * (wide + 1) + 1 + (wide >> 1)]).subarray(0, 3)].join())); // Spalte in der Mitte
+assert.deepEqual([...seen].sort(), ["198,40,40", "255,255,140", "255,255,255"], "roter Strich, gelber Marker, weißer Grund");
+
 console.log("xnotes-mcp: alle Prüfungen bestanden");

@@ -394,7 +394,7 @@ async function askGrant() {
   const to = new URL(data.redirect_uri), ai = AI_ORIGINS[to.origin];
   $('#grantTitle').textContent = ai ? `${ai} mit xnotes verbinden?` : 'Unbekannte App';
   $('#grantText').textContent = ai
-    ? `${ai} kann dann alle deine Notizbücher und Quellen lesen, Seiten anlegen und Seiten neu gestalten. Löschen kann ${ai} nichts, und deine Chats mit xbu bleiben verborgen.`
+    ? `${ai} kann dann alle deine Notizbücher samt Handschrift und deine Quellen lesen, Seiten anlegen und Seiten neu gestalten. Löschen kann ${ai} nichts, und deine Chats mit xbu bleiben verborgen.`
     : `„${data.client.name}“ möchte auf deine Notizbücher zugreifen und führt zu ${to.host}. xnotes lässt nur Claude und ChatGPT zu.`;
   $('#grantWho').textContent = `Konto: ${data.user.email}. Danach geht es zurück zu ${to.host}. Trennen kannst du die Verbindung jederzeit in xnotes.`;
   $('#grantWho').hidden = $('#grantYes').hidden = !ai;
