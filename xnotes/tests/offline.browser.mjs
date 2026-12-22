@@ -37,12 +37,14 @@ await ctx.addInitScript(() => {
 const net = async (on, p) => { mode = on ? 'an' : 'aus'; await p.evaluate(o => o ? localStorage.removeItem('test:aus') : localStorage.setItem('test:aus', '1'), on); };
 const open = async () => { const p = await ctx.newPage(); p.on('pageerror', e => errors.push(String(e))); await p.goto(URL0); return p; };
 const shell = p => p.evaluate(async () => (await (await caches.open('xnotes-shell')).keys()).map(r => r.url.replace(location.origin, '')).sort());
+// waitForFunction wartet bei async-Funktionen nicht auf das Ergebnis, darum selbst nachsehen
+const until = async (f, what) => { for (let i = 0; i < 50; i++) { if (await f()) return; await new Promise(ok => setTimeout(ok, 200)); } assert.fail(what); };
 
 /* Gast: einmal online öffnen, dann ohne Netz */
 let p = await open();
 await p.evaluate(() => localStorage.setItem('xnotes:guest', '1'));
 await p.evaluate(() => navigator.serviceWorker.ready);
-await p.waitForFunction(async () => !!(await (await caches.open('xnotes-shell')).match('./')));
+await until(async () => (await shell(p)).includes('/xnotes/'), 'index.html liegt im Speicher');
 const v1 = await shell(p);
 assert.ok(v1.some(u => /\/xnotes\/app\.js\?v=/.test(u)) && v1.includes('/xbubekir/vendor/supabase.js') && v1.includes('/xnotes/'), v1.join());
 await net(false, p); await p.close();
@@ -59,7 +61,7 @@ await net(true, p); await p.close();
 patch = s => s.replace(/\.\/sample\.js\?v=\w+/, './sample.js?v=neu');
 p = await open();
 assert.ok(await p.evaluate(() => !!document.querySelector('script[src="./sample.js?v=neu"]')));
-await p.waitForFunction(async () => { const k = (await (await caches.open('xnotes-shell')).keys()).map(r => r.url).filter(u => u.includes('sample.js')); return k.length === 1 && k[0].endsWith('v=neu'); });
+await until(async () => (await shell(p)).filter(u => u.includes('sample.js')).join() === '/xnotes/sample.js?v=neu', 'neue Fassung im Speicher, alte weg');
 await p.close();
 
 /* Netz da, aber der Server antwortet nicht: nach wenigen Sekunden die Fassung vom Gerät */
@@ -69,6 +71,7 @@ p = await ctx.newPage(); await p.goto(URL0, { waitUntil: 'commit', timeout: 1500
 await p.waitForSelector('#lib:not([hidden])', { timeout: 15000 });
 t = Date.now() - t;
 assert.ok(t > 3500 && t < 14000, `lahmes Netz: ${t} ms`);
+assert.ok(await p.evaluate(() => !!document.querySelector('script[src="./sample.js?v=neu"]')), 'die neue Fassung, nicht die alte');
 await p.close();
 
 /* Mit Konto: abgelaufene Anmeldung, kein Netz. Die Notizbücher des Kontos bleiben offen */
