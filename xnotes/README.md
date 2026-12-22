@@ -189,7 +189,7 @@ Löschen kann der Connector nichts. Was er schreibt, kommt über den normalen Ab
 - **Rechte:** Ein solches Token kommt an keine Tabelle, also auch nicht an die Chats oder das Gedächtnis von xbu (`private.xb_allowed()` in `xbubekir/server/chats.sql`). Es gilt nur bei der Function, und die prüft es bei jeder Anfrage. „Trennen“ im Fenster nimmt den Zugriff zurück.
 - **Einrichtung in Supabase:** Authentication → OAuth Server einschalten, „Authorization Path“ auf `/verbinden/` setzen, „Dynamic Client Registration“ erlauben (so tragen sich Claude und ChatGPT selbst ein).
 - **Bereitstellen:** `lib.js` holt sich die Function beim Bereitstellen aus diesem Repo auf GitHub. Also erst pushen, dann `xnotes-mcp` neu bereitstellen, auch wenn sich nur der Markdown-Leser in `lib.js` geändert hat. Die bereitgestellte Datei ist eine Zeile, die den Stand eines Commits lädt: `import "https://raw.githubusercontent.com/xbubekir68/xbubekir68.github.io/<Commit>/xnotes/server/xnotes-mcp/index.ts";` (`verify_jwt` aus).
-- **Name und Logo in Claude:** Den Namen trägt man beim Hinzufügen ein (`xnotes`). Das Logo nimmt Claude von der Hauptdomain der Adresse, also das von Supabase. Das Logo aus `serverInfo.icons` beachtet Claude noch nicht; bis dahin hilft nur eine eigene Domain.
+- **Name und Logo in Claude:** Der Link im Fenster gibt Claude Name und Adresse mit (`modal=add-custom-connector`). Sonst leitet Claude den Namen aus der Adresse ab. Das Logo nimmt Claude von der Hauptdomain der Adresse, also das von Supabase. Das Logo aus `serverInfo.icons` beachtet Claude noch nicht; bis dahin hilft nur eine eigene Domain.
 
 ## Flüssig bleiben
 

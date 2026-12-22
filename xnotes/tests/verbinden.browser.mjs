@@ -63,6 +63,8 @@ assert.match(await page.inputValue('#connUrl'), /^https:\/\/\w+\.supabase\.co\/f
 await page.waitForSelector('[data-revoke]');
 assert.match(await page.innerText('#connList'), /Claude <b>/, 'der Name der KI wird nicht als HTML gelesen');
 await page.waitForTimeout(500); await page.screenshot({ path: OUT + '/verbinden.png' });
+const add = new URL(await page.getAttribute('#connClaude', 'href')).searchParams;
+assert.deepEqual([add.get('connectorName'), add.get('connectorUrl')], ['xnotes', await page.inputValue('#connUrl')], 'Claude bekommt Name und Adresse mit');
 await page.click('[data-ai="chatgpt"]');
 assert.deepEqual([await page.isVisible('[data-steps="claude"]'), await page.isVisible('[data-steps="chatgpt"]')], [false, true]);
 await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(300); await page.screenshot({ path: OUT + '/verbinden-handy.png' });

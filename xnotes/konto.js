@@ -322,6 +322,7 @@ function openConnect() {
   $('#connOn').hidden = !on;
   $('#connOff').hidden = $('#connLogin').hidden = on;
   $('#connUrl').value = MCP_URL;
+  $('#connClaude').href = 'https://claude.ai/customize/connectors?' + new URLSearchParams({ modal: 'add-custom-connector', connectorName: 'xnotes', connectorUrl: MCP_URL });
   $('#connCopy').textContent = 'Adresse kopieren';
   $('#connList').innerHTML = '';
   openDlg($('#connDlg'));
