@@ -1099,7 +1099,7 @@ label.set-row { cursor: pointer; }
 }
 @media (prefers-reduced-motion: reduce) { .art > *, .thumb, .lib-nav button, .lib-new, .lib-pill { transition: none; } }
 
-/* Bibliothek ↔ Notizbuch (library.js: morphView): Das Cover wächst zur Seite, der Rest blendet über */
+/* Bibliothek → Notizbuch (library.js: morphView): Das Cover wächst zur Seite, der Rest blendet über */
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: .3s; animation-timing-function: var(--ease-out); }
 ::view-transition-group(nb-zoom) { animation-duration: .46s; animation-timing-function: var(--ease-out); }
 ::view-transition-old(nb-zoom), ::view-transition-new(nb-zoom) { height: 100%; animation-duration: .3s; animation-timing-function: var(--ease-out); }

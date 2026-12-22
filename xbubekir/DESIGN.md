@@ -311,7 +311,7 @@ Regeln:
 - **Gehen ist schneller als Kommen.** Fenster erscheinen in `t2` (8px Anhebung, Maßstab ,98) und gehen in 0,16s; der Schleier folgt in 0,18s. Geschlossen wird über eine Klasse `out`, erst danach `close()` (xbu: `shut`, xnotes: `closeDlg`).
 - **Druck antwortet sofort:** Flächenknöpfe werden auf `sel` gesetzt (ohne Übergang), runde und kleine Knöpfe schrumpfen auf ,9 bis ,97.
 - **Auswahl gleitet:** In Segment-Schaltern (und in xnotes der Werkzeugleiste) wandert eine Markierung zur gedrückten Taste (`segThumb`), statt dass die Taste umspringt.
-- **Orte bleiben erhalten:** In xbu gleitet die Eingabekarte zwischen Startbild und Chat an ihren neuen Platz, und die gesendete Frage steigt in den Verlauf. In xnotes wächst das Cover zur Seite und beim Zurückgehen wieder zum Cover (View Transitions; ohne sie ein kurzes Überblenden).
+- **Orte bleiben erhalten:** In xbu gleitet die Eingabekarte zwischen Startbild und Chat an ihren neuen Platz, und die gesendete Frage steigt in den Verlauf. In xnotes wächst das Cover beim Öffnen zur Seite (View Transitions; ohne sie ein kurzes Überblenden). Zurück zum Haus-Tab wechselt die Ansicht sofort, wie zwischen zwei Tabs.
 - **Streamen ohne Flackern:** Antworten werden nicht pro Bild neu gebaut, sondern abgeglichen (`morph`): Nur der Teil, der sich ändert, wird angefasst; aufgeklappte Gedankengänge bleiben offen.
 - **Warten ist ruhig:** Ein Lichtstreif läuft über den Wartetext, statt dass etwas pulsiert.
 - **Hinweise** steigen unten in der Mitte auf und verdecken keinen Inhalt.

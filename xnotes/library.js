@@ -171,9 +171,8 @@ function openNotebook(id, fromHistory) {
   if (!fromHistory) history[history.state?.xnotes === 'nb' ? 'replaceState' : 'pushState']({ xnotes: 'nb', id }, '');
   saveUI(); // nur die Ansicht: kein Notizbuch hat sich geändert
 }
-/* Bibliothek ↔ Notizbuch: Das Cover wächst zur Seite und beim Zurückgehen wieder zum Cover (View Transitions, nur das,
-   was sich bewegt, bekommt einen Namen). Ohne diese Schnittstelle blendet die neue Ansicht kurz ein, bei „Bewegung reduzieren“ gar nichts. */
-const inView = el => { const r = el.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight && r.width > 0; };
+/* Bibliothek → Notizbuch: Das Cover wächst zur Seite (View Transitions, nur das, was sich bewegt, bekommt einen Namen).
+   Zurück zur Bibliothek geht es ohne Bewegung, wie zwischen zwei Tabs. Ohne diese Schnittstelle blendet die neue Ansicht kurz ein, bei „Bewegung reduzieren“ gar nichts. */
 function morphView(from, update, findTo, fallback) {
   if (calm.matches) { update(); return; }
   if (!document.startViewTransition) { update(); play(fallback(), [{ opacity: 0 }, { opacity: 1 }], 220); return; }
@@ -190,13 +189,6 @@ function morphView(from, update, findTo, fallback) {
 const pageEl = pid => pid ? $(`.page[data-p="${CSS.escape(pid)}"]`, book) : null;
 function zoomOpen(thumb, id) {
   morphView($('.art > :first-child', thumb), () => openNotebook(id), () => pageEl(ui.pos[id]) || $('.page', book), () => $('.layout'));
-}
-function zoomHome() {
-  const n = nb();
-  morphView(pageEl(ui.currentPage), showLibrary, () => {
-    const c = n !== NONE && $(`.item[data-key="nb:${CSS.escape(n.id)}"] .art > :first-child`, $('#libGrid'));
-    return c && inView(c) ? c : null;
-  }, () => $('#lib'));
 }
 function showLibrary() {
   if (editing) finishText();
@@ -265,11 +257,11 @@ function tabAddMenu() {
 }
 $('#tabAdd').onclick = tabAddMenu;
 
-function goHome() { if (history.state?.xnotes === 'nb') history.back(); else zoomHome(); }
+function goHome() { if (history.state?.xnotes === 'nb') history.back(); else showLibrary(); }
 addEventListener('popstate', e => {
   const st = e.state, n = st?.xnotes === 'nb' ? nbById(st.id) : null;
   if (n && !n.trashed) { if (ui.view !== 'nb' || store.current !== n.id) openNotebook(n.id, true); }
-  else if (ui.view === 'nb') { if (e.hasUAVisualTransition) showLibrary(); else zoomHome(); } // Wischgeste: Der Browser zeigt schon seine eigene Bewegung
+  else if (ui.view === 'nb') showLibrary();
 });
 // Ordner für ein neues Notizbuch: der offene Ordner der Bibliothek, sonst der Ordner des offenen Notizbuchs
 function targetFolder() {
